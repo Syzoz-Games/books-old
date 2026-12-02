@@ -1,5 +1,6 @@
 """Anonymous Steam collector. Website owns durable checkpoints; no empty-gap stop."""
 import http.client
+import ssh_transport
 import random
 import argparse,base64,gzip,json,os,re,time,unicodedata,urllib.request,urllib.error,urllib.parse
 from pathlib import Path
@@ -30,6 +31,7 @@ class Transport:
    if remaining<=0:raise CheckpointUnavailable(f'Catalog checkpoint {action} deferred after retry budget: {reason}')
    attempt+=1
    try:
+    if ssh_transport.enabled():return ssh_transport.request(data,self.token,min(25,remaining))
     with urllib.request.build_opener(NoRedirect).open(req,timeout=min(25,remaining)) as r:
      raw=r.read();kind=r.headers.get('Content-Type','').split(';',1)[0].lower()
     try:reply=json.loads(raw)
