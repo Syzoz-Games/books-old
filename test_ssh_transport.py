@@ -1,0 +1,26 @@
+import ast,http.client,json,os,random,subprocess,time,unittest,urllib.request,urllib.error
+from pathlib import Path
+from unittest.mock import patch
+import ssh_transport
+class TransportTests(unittest.TestCase):
+ def setUp(self):
+  self.env=patch.dict(os.environ,{'STEAM_SSH_KEY_FILE':'/key','STEAM_SSH_KNOWN_HOSTS_FILE':'/pinned'});self.env.start()
+ def tearDown(self):self.env.stop()
+ def test_payload_and_pinned_command(self):
+  with patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,b'{"saved":1}',b'')) as run:
+   self.assertEqual(ssh_transport.request({'action':'ratings'},'secret',25),{'saved':1})
+   args,kw=run.call_args;self.assertIn('StrictHostKeyChecking=yes',args[0]);self.assertIn('UserKnownHostsFile=/pinned',args[0]);self.assertNotIn('secret',str(args));self.assertEqual(json.loads(kw['input'])['token'],'secret');self.assertNotIn('shell',kw)
+ def test_errors(self):
+  for rc,error in [(2,RuntimeError),(75,OSError),(255,OSError)]:
+   with patch('subprocess.run',return_value=subprocess.CompletedProcess([],rc,b'',b'secret')),self.assertRaises(error) as caught:ssh_transport.request({},'secret',25)
+   self.assertNotIn('secret',str(caught.exception))
+ def test_bad_reply(self):
+  for body,error in [(b'<html>',OSError),(b'[]',RuntimeError),(b'{"error":"secret"}',RuntimeError)]:
+   with patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,body,b'')),self.assertRaises(error):ssh_transport.request({},'secret',25)
+ def test_existing_transport_routes_ssh_without_http(self):
+  tree=ast.parse(Path('collect.py').read_text());nodes=[x for x in tree.body if isinstance(x,(ast.ClassDef,ast.FunctionDef)) and x.name in ('Transport','BatchDataError','CheckpointUnavailable','NoRedirect','wire_json')]
+  scope=dict(Path=Path,json=json,time=time,random=random,urllib=__import__('urllib'),http=__import__('http'),ssh_transport=ssh_transport)
+  exec(compile(ast.Module(body=nodes,type_ignores=[]),'collect.py','exec'),scope)
+  with patch('ssh_transport.request',return_value={'records':[]}) as call,patch('urllib.request.build_opener',side_effect=AssertionError('HTTP used')):
+   self.assertEqual(scope['Transport']('https://example.invalid','secret').call('release-candidates',limit=50),{'records':[]});self.assertEqual(call.call_args.args[0],{'action':'release-candidates','limit':50})
+if __name__=='__main__':unittest.main()

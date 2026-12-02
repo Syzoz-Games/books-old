@@ -1,0 +1,21 @@
+"""Authenticated catalog requests through a pinned, forced-command SSH key."""
+import json,os,subprocess
+
+def enabled():
+    return bool(os.environ.get('STEAM_SSH_KEY_FILE'))
+
+def request(data,token,timeout):
+    key=os.environ['STEAM_SSH_KEY_FILE'];known=os.environ['STEAM_SSH_KNOWN_HOSTS_FILE']
+    command=['ssh','-T','-p','21098','-i',key,'-o','BatchMode=yes','-o','IdentitiesOnly=yes',
+             '-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+known,
+             '-o','ConnectTimeout=15','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2',
+             'syzondmr@business49.web-hosting.com','steam-catalog-v1']
+    wire=json.dumps({'token':token,'request':data},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()
+    try:result=subprocess.run(command,input=wire,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
+    except subprocess.TimeoutExpired:raise OSError('SSH checkpoint timed out') from None
+    if result.returncode==2:raise RuntimeError('Catalog checkpoint rejected the request')
+    if result.returncode:raise OSError('SSH checkpoint unavailable (exit %d)'%result.returncode)
+    try:reply=json.loads(result.stdout)
+    except (ValueError,UnicodeError):raise OSError('SSH checkpoint returned invalid JSON') from None
+    if not isinstance(reply,dict) or 'error' in reply:raise RuntimeError('Catalog checkpoint returned an application error')
+    return reply
