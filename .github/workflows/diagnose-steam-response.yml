@@ -5,6 +5,11 @@ permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        worker: [0, 1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -14,22 +19,10 @@ jobs:
           python-version: '3.12'
       - name: Transport regression tests
         run: python -m unittest -v test_ssh_transport
-      - name: Prepare existing restricted SSH credential
+      - name: Configure catalog-only SSH
         env:
-          CATALOG_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
-        run: |
-          test -n "$CATALOG_KEY" || { echo 'Missing existing Steam SSH key'; exit 1; }
-          umask 077
-          key_dir=$(mktemp -d "$RUNNER_TEMP/steam-ssh.XXXXXX")
-          printf '%s\n' "$CATALOG_KEY" > "$key_dir/key"
-          cat > "$key_dir/known_hosts" <<'HOSTKEYS'
-          [business49.web-hosting.com]:21098 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP38POQHHqXzkj9aHS8Sx2YXZ1e7o3iPpdrQnFew7N1A
-          [business49.web-hosting.com]:21098 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDwNA/NY2rg5/zfXji5b+d9QxyXad9YhgmSK949zfHncaVldYXm6ZoSoKW29Xre7jsqCaojERt0kaStxi9Cx6fexDAWpvbbKF8slziQq3a3RJl3F2Aaa7Jro/tXAxSw1AMMMttjG1OlW3SfDND5VuscgWOcLmsqZ+wKa7hQcrScCu67sKDCPAXNTDS5LmDPEtJck3uhXle+ttF67Rs99zuEzCrJ/zsh6cNurZ2Cuyx6h3hRbJyr8e3xfmk5bM0Yoz58nQiECqpvoJjPa7ZAaQQylW6d3dIWHD1sj+Eaii9hx2NfwLF+3DHiQOt6uY72AQZfQSCrxNlDrOKFhRZjp5pSl4I1KWNB3cZjADqp0N4y+jzCL9KEwz45bZIK0Tbtdb7xn616WTdd58b8cNDi2chSZPLSrujCmwpr9MQreT3WGthU9eegj+JpSZGiddt1XQS8ZON0DboqcvoiaDpWN0vMaz7F5PxuyFEs+XXriZvKwsMCLTtKTpxcRpiBGCccIZM=
-          [business49.web-hosting.com]:21098 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBHcUwBUV9nfZosVSqsxXNXiJXRxo9xDzdSEQxuP0y/Sm2GdpGUinN/swQV8j25fQwkxT+7cGFSrVXDfx74Rxln8=
-          HOSTKEYS
-          printf 'STEAM_SSH_KEY_FILE=%s\nSTEAM_SSH_KNOWN_HOSTS_FILE=%s\n' "$key_dir/key" "$key_dir/known_hosts" >> "$GITHUB_ENV"
-      - name: Show public identity for restricted server registration
-        run: ssh-keygen -y -f "$STEAM_SSH_KEY_FILE"
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python3 setup_steam_ssh.py
       - name: Verify authenticated connection without changing catalog
         env:
           STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
@@ -37,9 +30,10 @@ jobs:
           python - <<'PY'
           import json, os
           from ssh_transport import request
-          result = request({'action': 'transport-health'}, os.environ['STEAM_SYNC_TOKEN'], 30)
-          assert result.get('transport') == 'ssh', result
-          print(json.dumps(result))
+          for i in range(3):
+              result = request({'action': 'transport-health'}, os.environ['STEAM_SYNC_TOKEN'], 30)
+              assert result == {'transport': 'ssh', 'paused': True}, result
+              print(json.dumps(result))
           PY
       - name: Remove temporary key
         if: always()
