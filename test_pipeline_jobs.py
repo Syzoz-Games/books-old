@@ -68,7 +68,7 @@ class JobsTests(unittest.TestCase):
             raw=Path('.github/workflows/catalog-'+provider+'.yml').read_text()
             workflow=yaml.load(raw,Loader=yaml.BaseLoader)
             self.assertNotIn('PIPELINE_DISPATCH_TOKEN',workflow['env'])
-            self.assertEqual(workflow['jobs']['workers']['strategy']['max-parallel'],'60')
+            self.assertEqual(workflow['jobs']['workers']['strategy']['max-parallel'],'8')
             self.assertEqual(workflow['jobs']['workers']['strategy']['matrix']['worker'],[str(i) for i in range(60)])
             for job in workflow['jobs'].values():
                 first=job['steps'][0]

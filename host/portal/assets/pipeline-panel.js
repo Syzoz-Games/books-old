@@ -99,5 +99,14 @@
     const theme=()=>{document.documentElement.dataset.theme=parentRoot.dataset.theme==='light'?'light':'dark';};theme();
     const observer=new MutationObserver(theme);observer.observe(parentRoot,{attributes:true,attributeFilter:['data-theme']});window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
   }catch(_){document.documentElement.dataset.theme='dark';}
+  // Fit the embedded panel instead of leaving the old fixed-height canvas visible.
+  try {
+    const frame=window.frameElement,panel=document.querySelector('.pipeline-panel');
+    if(frame&&panel){
+      const fit=()=>{frame.style.minHeight='0';frame.style.height=Math.ceil(panel.getBoundingClientRect().height)+2+'px';};
+      fit();const sizing=new ResizeObserver(fit);sizing.observe(panel);
+      window.addEventListener('pagehide',()=>sizing.disconnect(),{once:true});
+    }
+  }catch(_){}
   load();
 })();
