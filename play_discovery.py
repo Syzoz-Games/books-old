@@ -64,6 +64,11 @@ def get(url, parser, missing_ok=False):
             time.sleep(2 ** (attempt + 1))
 
 
+def sitemap_url(tag, index, total):
+    """Google publishes zero-padded page numbers, even for the first pages."""
+    return BASE + f"play_sitemaps_{tag}-{index:05}-of-{total}.xml.gz"
+
+
 def manifest():
     indexes = get("https://play.google.com/robots.txt", lambda r: [
         line.split(":", 1)[1].strip() for line in r.read().decode().splitlines()
@@ -295,7 +300,7 @@ def collect(slot):
                 if retries["packages"]:
                     continue
                 return
-            ids, state = sitemap(BASE+f"play_sitemaps_{tag}-{index:05}-of-{total}.xml.gz", previous)
+            ids, state = sitemap(sitemap_url(tag, index, total), previous)
             for offset in range(0, len(ids or []), 40):
                 if not process_batch(pool, post, ids[offset:offset+40], index):
                     return

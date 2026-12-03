@@ -1,7 +1,7 @@
 """Play sitemap discovery sharing the canonical listing parser and database writer."""
 import hashlib
 import time
-from play_discovery import BASE, manifest, sitemap
+from play_discovery import manifest, sitemap, sitemap_url
 from .worker import Worker, fetch_play, PendingWork
 
 
@@ -22,7 +22,7 @@ class PlayDiscovery:
         return self.call('discovery-plan', deadline, manifest={'snapshot': tag, 'pages': pages})
 
     def run_page(self, plan, number, deadline):
-        url = f"{BASE}play_sitemaps_{plan['snapshot']}-{number}-of-{plan['pages']}.xml.gz"
+        url = sitemap_url(plan['snapshot'], number, plan['pages'])
         packages, _ = sitemap(url)
         if packages is None:
             raise ValueError('Expected full discovery page')
