@@ -4,6 +4,9 @@
 /* Reference proportions: compact sections and a single horizontal network shelf. */
 @media(min-width:901px){
  dialog.game-detail{width:min(1180px,calc(100vw - 220px));max-width:1180px;max-height:96dvh;padding:28px 36px;border-radius:24px}
+ dialog.game-detail .game-heading{gap:28px;padding-right:18px}
+ dialog.game-detail .game-heading>.interactive-install-chart{margin-top:0}
+ dialog.game-detail .interactive-install-chart .install-plot svg{height:130px;width:100%}
  dialog.game-detail .game-stats{margin:18px 0;padding:14px 0;min-height:108px}
  dialog.game-detail .game-stats>div{padding:0 28px}
  dialog.game-detail .game-stats small{margin-bottom:5px}
@@ -36,11 +39,15 @@
 .ad-network-card,.ad-networks-skeleton>span{min-height:116px;padding:11px 12px}
 .ad-network-declared{font-size:12px;margin:8px 0}.ad-network-counts span{font-size:10px}
 .ad-networks-heading h3{font-size:19px}.ad-networks-heading p{font-size:12px}
+dialog.game-detail .interactive-install-chart .chart-heading strong{font-size:17px;line-height:1.35}
+dialog.game-detail .interactive-install-chart .chart-heading>span{font-size:12px;line-height:1.4;white-space:nowrap;color:#c5d2e5}
+dialog.game-detail .interactive-install-chart .install-history-note{font-size:11px}
+dialog.game-detail .interactive-install-chart .chart-periods button{font-size:11px}
 @media(min-width:901px){dialog.game-detail .game-heading h2{font-size:32px}.game-identity .game-icon{width:152px;height:152px}.game-identity{width:152px}}
-@media(max-width:650px){.ad-network-name{font-size:13px}}
+@media(max-width:650px){.ad-network-name{font-size:13px}dialog.game-detail .interactive-install-chart .chart-heading strong{font-size:15px}dialog.game-detail .interactive-install-chart .chart-heading>span{font-size:11px}}
 
 
-dialog.game-detail{padding:0;background:#111823;border:1px solid #ffffff33;box-shadow:inset 0 1px 0 #ffffff20,0 24px 64px #0008}
+dialog.game-detail{padding:0;background:#111823;border:1px solid #c7d3e74d;box-shadow:0 24px 80px #0009}
 dialog.game-detail.has-icon-backdrop>.popup-icon-backdrop:before{opacity:.62;filter:blur(48px) saturate(1.3)}
 dialog.game-detail.has-icon-backdrop>.popup-icon-backdrop:after{background:linear-gradient(155deg,#0b1525b0,#0b1424d6 65%,#090f1be8)}
 dialog.game-detail .game-stats,dialog.game-detail .revenue-demo-chart,.ad-networks-panel{position:relative;isolation:isolate;border:1px solid transparent;background:linear-gradient(140deg,#ffffff09,#00000009 55%,#ffffff04),#101a279e;box-shadow:0 4px 16px #0002}
@@ -48,6 +55,7 @@ dialog.game-detail .game-stats,dialog.game-detail .revenue-demo-chart,.ad-networ
 dialog.game-detail .game-stats:before,dialog.game-detail .game-stats:after,dialog.game-detail .revenue-demo-chart:before,dialog.game-detail .revenue-demo-chart:after,.ad-networks-panel:before,.ad-networks-panel:after{content:none}
 dialog.game-detail .game-stats>div{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 dialog.game-detail .game-stats .install-threshold{color:#79e7ae;font-weight:600}
+dialog.game-detail .interactive-install-chart .chart-heading{padding-right:34px;gap:12px}
 .ad-networks-panel{color:#edf2ff}
 .ad-network-card{position:relative;isolation:isolate;box-sizing:border-box;flex:0 0 auto;min-width:180px;min-height:116px;padding:12px;border:1px solid #d8dce566;background:linear-gradient(150deg,#ffffff1b,#ffffff03 50%,#ffffff0c),#27303b70;box-shadow:inset 0 5px 8px -7px #ffffff9c,0 3px 9px #0002}
 .ad-network-name{position:relative;padding-right:15px;white-space:nowrap;min-height:36px;gap:10px}.ad-network-name strong{white-space:nowrap;flex:none}.ad-network-link-arrow{position:absolute;right:0;top:-4px;font-size:13px;color:#d3deed;opacity:.5}
@@ -55,33 +63,82 @@ dialog.game-detail .game-stats .install-threshold{color:#79e7ae;font-weight:600}
 a.ad-network-card{display:block;text-decoration:none;color:inherit;cursor:pointer;transition:background-color .16s ease,box-shadow .16s ease}
 a.ad-network-card:hover,a.ad-network-card:focus-visible{background-color:#ffffff20;box-shadow:inset 0 1px 0 #ffffff60,0 0 12px #ffffff15;text-decoration:none}
 a.ad-network-card:focus-visible{outline:2px solid #e2edff;outline-offset:-3px}a.ad-network-card:hover .ad-network-link-arrow{opacity:1}
-/* The dialog already has one icon-derived, blurred backdrop. Scrolling panels
-   reuse its colors through translucent fills instead of filtering it again.
-   A static masked artwork rim replaces six large animated blur textures. */
-dialog.game-detail :is(.game-stats,.revenue-demo-chart,.ad-networks-panel){
+/* Dedicated non-text element avoids inherited span margins. The mask is the
+   only outline; the rotating light never crosses the panel content. */
+dialog.game-detail .glass-motion{display:block;position:absolute;inset:-1px;margin:0;padding:1px;width:auto;height:auto;border:0;border-radius:inherit;pointer-events:none;z-index:2;overflow:hidden;contain:strict;background:linear-gradient(115deg,#ffffff55,#ffffff10 40%,#ffffff18 65%,#ffffff60);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
+.glass-motion:before{content:'';position:absolute;left:50%;top:50%;width:110%;aspect-ratio:1;background:conic-gradient(from 0deg,transparent 0deg,transparent 25deg,#ffffff18 34deg,#ffffffa8 40deg,#ffffff20 47deg,transparent 60deg,transparent 205deg,#ffffff12 215deg,#ffffff90 222deg,#ffffff1a 230deg,transparent 242deg);transform:translate3d(-50%,-50%,0) rotate(0deg);animation:syzoz-outline-reflection 26s linear infinite paused}
+.ad-networks-panel>.glass-motion:before{animation-delay:-6s}.revenue-demo-chart>.glass-motion:before{animation-delay:-12s}
+dialog[open] .glass-motion.is-visible:before{animation-play-state:running}html.glass-motion-paused .glass-motion:before{animation-play-state:paused}
+@keyframes syzoz-outline-reflection{to{transform:translate3d(-50%,-50%,0) rotate(360deg)}}
+@media(min-width:901px){dialog.game-detail #detail-body>.popup-pane{padding:28px 36px}dialog.game-detail .game-heading>div:nth-child(2){max-width:245px}dialog.game-detail .game-stats{padding:7px 0}}
+@media(max-width:650px){dialog.game-detail .interactive-install-chart .chart-heading{padding-right:0}}
+@media(prefers-reduced-motion:reduce){.glass-motion:before{animation:none}a.ad-network-card{transition:none}}
+@media(prefers-reduced-transparency:reduce){dialog.game-detail{backdrop-filter:none;background:#192332}dialog.game-detail .game-stats,dialog.game-detail .revenue-demo-chart,.ad-networks-panel{background:#192332}}
+
+
+/* Neutral glass transmits and amplifies the actual backdrop beneath each area. */
+dialog.game-detail{border-color:#ffffff33;box-shadow:inset 0 1px 0 #ffffff20,0 0 28px #ffffff0b,0 24px 80px #0009}
+dialog.game-detail .game-stats,dialog.game-detail .revenue-demo-chart,dialog.game-detail .ad-networks-panel{
  background:linear-gradient(135deg,#ffffff0d,#080b1152 60%,#ffffff05);
- backdrop-filter:none;-webkit-backdrop-filter:none;
- box-shadow:inset 0 1px 0 #ffffff1c,0 4px 14px #0002
+ -webkit-backdrop-filter:blur(18px) saturate(1.6) brightness(1.12);backdrop-filter:blur(18px) saturate(1.6) brightness(1.12);
+ box-shadow:inset 0 1px 0 #ffffff1c,0 6px 20px #0003
 }
-dialog.game-detail .glass-motion{
- display:block;position:absolute;inset:-1px;margin:0;padding:1px;width:auto;height:auto;
- border:0;border-radius:inherit;pointer-events:none;z-index:2;overflow:hidden;contain:strict;
- background-image:linear-gradient(115deg,#ffffff44,#ffffff08 40%,#ffffff24 65%,#ffffff55),var(--popup-icon-image);
- background-size:cover;background-position:center;background-repeat:no-repeat;opacity:.7;
- -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;
- mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude
+dialog.game-detail .game-stats:before,dialog.game-detail .revenue-demo-chart:before,dialog.game-detail .ad-networks-panel:before{
+ content:'';position:absolute;inset:-3px;border-radius:inherit;padding:3px;pointer-events:none;z-index:-1;background:#ffffff12;
+ -webkit-backdrop-filter:blur(22px) saturate(2) brightness(2.1);backdrop-filter:blur(22px) saturate(2) brightness(2.1);
+ -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;
+ filter:blur(3px);opacity:.85
 }
-dialog.game-detail .glass-motion:before,dialog.game-detail .glass-aura:before{content:none}
-dialog.game-detail .glass-aura{display:none}
-dialog.game-detail .ad-network-card[data-state=declared]{border-color:#ffffff50;background:linear-gradient(145deg,#ffffff20,#ffffff04 60%,#00000012);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:inset 0 1px 0 #ffffff40,0 3px 9px #0002}
+dialog.game-detail .glass-motion{-webkit-backdrop-filter:blur(14px) saturate(1.8) brightness(1.8);backdrop-filter:blur(14px) saturate(1.8) brightness(1.8)}
+dialog.game-detail .ad-network-card[data-state=declared]{border-color:#ffffff50;background:linear-gradient(145deg,#ffffff20,#ffffff04 60%,#00000012);-webkit-backdrop-filter:blur(10px) saturate(1.5);backdrop-filter:blur(10px) saturate(1.5);box-shadow:inset 0 1px 0 #ffffff40,0 4px 12px #0003}
 dialog.game-detail .ad-network-card:not([data-state=declared]){background:#00000022;border-color:#ffffff22;box-shadow:inset 0 1px 0 #ffffff0c}
-.ad-networks-symbol{color:#f1edf8}
+.ad-networks-symbol{color:#f1edf8;filter:drop-shadow(0 0 6px #ffffff55)}
 dialog.game-detail .game-stats>div+div{border-left-color:#ffffff26}
+@media(prefers-reduced-transparency:reduce){dialog.game-detail .game-stats,dialog.game-detail .revenue-demo-chart,dialog.game-detail .ad-networks-panel{background:#192332;backdrop-filter:none;-webkit-backdrop-filter:none}.glass-motion{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+
+/* Blur a separate masked artwork rim so the light spills outside its outline. */
+dialog.game-detail .game-stats:before,dialog.game-detail .revenue-demo-chart:before,dialog.game-detail .ad-networks-panel:before{content:none}
+dialog.game-detail .glass-aura{position:absolute;inset:-1px;display:block;margin:0;border-radius:inherit;pointer-events:none;z-index:2;filter:blur(6px);opacity:.65}
+dialog.game-detail .glass-aura:before{content:'';position:absolute;inset:0;padding:3px;border-radius:inherit;background-image:var(--popup-icon-image);background-size:var(--glass-art-size);background-position:var(--glass-art-position);background-repeat:no-repeat;filter:saturate(1.7) brightness(1.5);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
+dialog.game-detail .glass-motion{background:linear-gradient(110deg,#ffffff45,#ffffff08 45%,#ffffff33);backdrop-filter:none;-webkit-backdrop-filter:none}
+
+
+/* A broad reflection travels around the rim; both layers share its position. */
+
+/* Raster-stable light textures: animate compositor transforms, never inherited
+   custom properties or mask positions across the panel's text and children. */
+@keyframes syzoz-glass-offset{
+ 0%,100%{transform:translate3d(-45%,-40%,0)}
+ 40%{transform:translate3d(45%,-40%,0)}
+ 50%{transform:translate3d(45%,40%,0)}
+ 90%{transform:translate3d(-45%,40%,0)}
+}
+dialog.game-detail :is(.game-stats,.revenue-demo-chart,.ad-networks-panel){animation:none}
+dialog.game-detail .glass-motion{background:transparent}
+dialog.game-detail .glass-motion:before,
+dialog.game-detail .glass-aura-mask:before{
+ content:'';position:absolute;inset:0;width:auto;height:auto;aspect-ratio:auto;padding:0;border-radius:0;
+ background-image:var(--popup-icon-image);background-size:var(--glass-art-size);background-position:center;background-repeat:no-repeat;
+ filter:blur(24px) saturate(1.35) brightness(1.15);
+ mask:radial-gradient(ellipse 28% 85% at 50% 50%,#000 0%,#000b 25%,#0004 60%,transparent 100%);
+ -webkit-mask:radial-gradient(ellipse 28% 85% at 50% 50%,#000 0%,#000b 25%,#0004 60%,transparent 100%);
+ animation:syzoz-glass-offset 26s linear infinite paused;will-change:transform
+}
+dialog.game-detail .glass-aura{mask:none;-webkit-mask:none;filter:blur(8px);opacity:.8}
+dialog.game-detail .glass-aura:before{content:none}
+dialog.game-detail .glass-aura-mask{
+ display:block;position:absolute;inset:0;padding:4px;border-radius:inherit;overflow:hidden;
+ mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;
+ -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor
+}
+dialog.game-detail .ad-networks-panel :is(.glass-motion,.glass-aura-mask):before{animation-delay:-6s}
+dialog.game-detail .revenue-demo-chart :is(.glass-motion,.glass-aura-mask):before{animation-delay:-12s}
+dialog.game-detail .revenue-demo-chart{overflow:visible}
+dialog.game-detail[open] .glass-motion.is-visible:before,
+dialog.game-detail[open] :is(.game-stats,.revenue-demo-chart,.ad-networks-panel):has(>.glass-motion.is-visible) .glass-aura-mask:before{animation-play-state:running}
+html.glass-motion-paused dialog.game-detail :is(.glass-motion,.glass-aura-mask):before{animation-play-state:paused}
+dialog.game-detail .ad-network-card[data-state=declared]{backdrop-filter:none;-webkit-backdrop-filter:none}
+@media(prefers-reduced-motion:reduce){dialog.game-detail :is(.glass-motion,.glass-aura-mask):before{animation:none;will-change:auto}}
 dialog.game-detail .revenue-coming-soon{border-radius:inherit}
 dialog.game-detail .revenue-locked-preview{overflow:hidden;border-radius:inherit}
-@media(min-width:901px){dialog.game-detail #detail-body>.popup-pane{padding:28px 36px}dialog.game-detail .game-stats{padding:7px 0}}
-@media(prefers-reduced-motion:reduce){a.ad-network-card{transition:none}}
-@media(prefers-reduced-transparency:reduce){
- dialog.game-detail,dialog.game-detail :is(.game-stats,.revenue-demo-chart,.ad-networks-panel){background:#192332;backdrop-filter:none;-webkit-backdrop-filter:none}
- dialog.game-detail .glass-motion{background-image:linear-gradient(115deg,#ffffff44,#ffffff08 40%,#ffffff24 65%,#ffffff55)}
-}
+@media(prefers-reduced-motion:reduce){dialog.game-detail :is(.game-stats,.revenue-demo-chart,.ad-networks-panel){animation:none}}

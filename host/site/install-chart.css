@@ -1,5 +1,5 @@
 .interactive-install-chart{min-width:0}.interactive-install-chart .chart-heading{margin-bottom:9px}.interactive-install-chart .chart-heading>span{font-size:10px;color:var(--muted)}.chart-periods{display:flex;gap:5px;margin-bottom:2px}.chart-periods button{font-family:inherit;line-height:1.2;font-size:10px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:4px 9px;background:transparent;cursor:pointer}.chart-periods button:hover{color:var(--text);border-color:#89f0d87a}.chart-periods button[aria-pressed=true]{background:#89f0d81a;border-color:#89f0d86b;color:#a3ffe9}.install-plot{position:relative}.interactive-install-chart .install-plot svg{width:100%;height:auto;max-height:none;margin:0;overflow:visible;touch-action:pan-y;outline-offset:3px}.install-plot svg:focus-visible{outline:1px solid var(--blue);border-radius:6px}.interactive-install-chart .install-line{stroke:#89f0d8;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.interactive-install-chart svg text{font-size:9px}.chart-cursor{pointer-events:none}.interactive-install-chart .chart-cursor rect{fill:#a3ffe9;opacity:.09}.interactive-install-chart .chart-cursor line{stroke:#a3ffe9;stroke-dasharray:3 3;opacity:.6}.interactive-install-chart .chart-cursor circle{fill:#a3ffe9;stroke:#163b34;stroke-width:2}.install-tooltip{position:absolute;top:0;z-index:2;min-width:146px;max-width:calc(100% - 8px);box-sizing:border-box;padding:9px 11px;border:1px solid #9dcabd55;border-radius:9px;background:rgba(24,35,45,.94);backdrop-filter:blur(10px);box-shadow:0 5px 18px #0004;pointer-events:none;color:#eef7f4;font-size:11px;line-height:1.5}.install-tooltip[hidden]{display:none}.install-tooltip time{display:block;color:#c4d6da;margin-bottom:3px}.install-tooltip span{display:flex;gap:6px;align-items:center}.install-tooltip strong{font-size:13px;margin-left:auto}.install-tooltip i{width:6px;height:6px;background:#89f0d8;border-radius:50%}.install-tooltip small{display:block;font-size:9px;color:#a9bcc3;margin-top:3px}:root[data-theme=light] .chart-periods button[aria-pressed=true]{color:#116452;background:#1c9a7a12;border-color:#35897666}:root[data-theme=light] .interactive-install-chart .install-line{stroke:#1b9278}:root[data-theme=light] .interactive-install-chart svg circle{fill:#1b9278}:root[data-theme=light] .install-tooltip{background:rgba(246,253,251,.96);color:#142d28;border-color:#447d6c66}:root[data-theme=light] .install-tooltip time,:root[data-theme=light] .install-tooltip small{color:#526b64}@media(max-width:650px){.interactive-install-chart .chart-heading strong{font-size:13px}.install-tooltip{font-size:10px;min-width:140px}.interactive-install-chart svg text{font-size:10px}}
-.install-history-empty{min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding:10px 0}.install-history-empty strong{font-size:18px;color:var(--text);letter-spacing:-.3px}.install-history-empty span{font-size:11px;line-height:1.6;color:var(--muted);max-width:330px}.install-tooltip .tooltip-label{font-size:10px;font-weight:500}.install-tooltip small{max-width:200px}.chart-periods button{min-width:32px}@media(max-width:650px){.install-history-empty{min-height:110px}.install-history-empty strong{font-size:16px}}
+.install-history-empty{min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding:10px 0}.install-history-empty strong{font-size:18px;color:var(--text);letter-spacing:-.3px}.install-history-empty span{font-size:11px;line-height:1.6;color:var(--muted);max-width:330px}.install-tooltip .tooltip-label{font-size:10px;font-weight:500}.install-tooltip small{max-width:200px}.chart-periods button{min-width:32px}@media(max-width:650px){.install-history-empty{min-height:104px}.install-history-empty strong{font-size:16px}}
 
 .install-history-note{font-size:10px;color:var(--muted);line-height:1.5;margin:8px 0 0}.interactive-install-chart svg .first-snapshot-value{font-size:11px;fill:var(--text);font-weight:650}
 
@@ -28,47 +28,51 @@ dialog.game-detail .game-heading:has(>.interactive-install-chart)>.game-identity
 dialog.game-detail .game-heading:has(>.interactive-install-chart) .game-icon{width:144px;height:144px}
 dialog.game-detail .game-heading:has(>.interactive-install-chart)>div:nth-child(2){min-width:0;max-width:none;overflow-wrap:anywhere}
 dialog.game-detail .game-heading>.interactive-install-chart{
- --install-plot-height:160;width:100%;min-width:0;max-width:none;margin:0;padding:0;align-self:start;
+ --install-plot-height:104;width:100%;min-width:0;max-width:none;margin:0;padding:0;align-self:start;
 }
-dialog.game-detail .interactive-install-chart .chart-heading{
- gap:12px;margin:0 0 10px;padding-right:34px;align-items:baseline;
+dialog.game-detail .game-heading>.interactive-install-chart .chart-heading{
+ gap:12px;margin:0 0 6px;padding-right:34px;align-items:baseline;
 }
-dialog.game-detail .interactive-install-chart .chart-heading strong{font-size:17px;line-height:1.35}
-dialog.game-detail .interactive-install-chart .chart-heading>span{
+dialog.game-detail .game-heading>.interactive-install-chart .chart-heading strong{font-size:17px;line-height:1.35}
+dialog.game-detail .game-heading>.interactive-install-chart .chart-heading>span{
  font-size:11px;line-height:1.4;white-space:nowrap;letter-spacing:0;color:var(--muted);
 }
-dialog.game-detail .interactive-install-chart .chart-periods{
- flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:8px;
+dialog.game-detail .game-heading>.interactive-install-chart .chart-periods{
+ flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:5px;
 }
-dialog.game-detail .interactive-install-chart .chart-periods button{font-size:11px;min-height:28px}
-dialog.game-detail .interactive-install-chart .install-plot>svg{
- display:block;width:100%;height:160px;max-height:none;margin:0;overflow:visible;
+dialog.game-detail .game-heading>.interactive-install-chart .chart-periods button{font-size:11px;min-height:24px}
+dialog.game-detail .game-heading>.interactive-install-chart .install-plot>svg{
+ display:block;width:100%;height:104px;max-height:none;margin:0;overflow:visible;
 }
-dialog.game-detail .interactive-install-chart .install-history-note{font-size:11px;line-height:1.45;margin:6px 0 0}
-.chart-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 8px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
-.chart-summary>div{min-width:0}
-.chart-summary small{display:block;font-size:10px;line-height:1.4;color:var(--muted);margin-bottom:3px}
-.chart-summary strong{display:block;font-size:15px;line-height:1.3;color:var(--text);font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-dialog.game-detail .interactive-install-chart svg text{font-size:11px}
-dialog.game-detail .interactive-install-chart .install-plot>svg>line{stroke:var(--line);stroke-width:1;opacity:.65}
+dialog.game-detail .game-heading>.interactive-install-chart .install-history-note{font-size:10px;line-height:1.4;margin:4px 0 0}
+/* Summary stays on one compact line; widening the plot must not grow the header. */
+.chart-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 18px;margin:0 0 4px;padding:0;border:0;min-height:16px}
+.chart-summary>div{display:flex;align-items:baseline;gap:5px;min-width:0}
+.chart-summary small{display:inline;font-size:10px;line-height:1.4;color:var(--muted);margin:0}
+.chart-summary strong{display:inline;font-size:12px;line-height:1.4;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+dialog.game-detail .game-heading>.interactive-install-chart svg text{font-size:11px}
+dialog.game-detail .game-heading>.interactive-install-chart .install-plot>svg>line{stroke:var(--line);stroke-width:1;opacity:.65}
 .chart-export{font:inherit;font-size:11px;line-height:1.2;white-space:nowrap;min-height:26px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
 .chart-export:hover{color:var(--text);border-color:#89f0d87a}
 .chart-export:disabled{opacity:.45;cursor:default}
 .chart-export:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-@media(max-width:1200px){
+@media(min-width:901px) and (max-width:1200px){
+ dialog.game-detail .game-heading:has(>.interactive-install-chart){grid-template-columns:144px minmax(160px,180px) minmax(0,1fr);gap:20px}
+}
+@media(max-width:900px){
  dialog.game-detail .game-heading:has(>.interactive-install-chart){grid-template-columns:144px minmax(0,1fr);gap:20px}
  dialog.game-detail .game-heading>.interactive-install-chart{grid-column:1/-1;padding-top:16px;border-top:1px solid var(--line)}
- dialog.game-detail .interactive-install-chart .chart-heading{padding-right:0}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading{padding-right:0}
 }
 @media(max-width:650px){
  dialog.game-detail .game-heading:has(>.interactive-install-chart){grid-template-columns:104px minmax(0,1fr);gap:16px}
  dialog.game-detail .game-heading:has(>.interactive-install-chart)>.game-identity{width:104px}
  dialog.game-detail .game-heading:has(>.interactive-install-chart) .game-icon{width:104px;height:104px}
- dialog.game-detail .interactive-install-chart .chart-heading{flex-wrap:wrap;gap:4px 10px}
- dialog.game-detail .interactive-install-chart .chart-heading strong{font-size:16px}
- dialog.game-detail .interactive-install-chart .chart-heading>span{display:none}
- dialog.game-detail .interactive-install-chart .chart-periods{gap:5px}
- dialog.game-detail .game-heading>.interactive-install-chart{--install-plot-height:150}
- dialog.game-detail .interactive-install-chart .install-plot>svg{height:150px}
- dialog.game-detail .interactive-install-chart .install-history-note{font-size:10px}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading{flex-wrap:wrap;gap:4px 10px}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading strong{font-size:16px}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading>span{display:none}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-periods{gap:4px}
+ dialog.game-detail .game-heading>.interactive-install-chart{--install-plot-height:104}
+ dialog.game-detail .game-heading>.interactive-install-chart .install-plot>svg{height:104px}
+ dialog.game-detail .game-heading>.interactive-install-chart .install-history-note{font-size:10px}
 }

@@ -41,3 +41,17 @@ assert.equal((markup.match(/data-chart-export/g)||[]).length,1);
 assert.ok(markup.includes('aria-label="Selected period summary"'));
 assert.ok(markup.indexOf('data-chart-export')<markup.indexOf('chart-periods'),'CSV lives in header, not another mobile control row');
 console.log('Chart feature tests: summary baseline/zero/source/peak, exact CSV observations, units, missing values, responsive geometry and accessible markup passed');
+// Width changes retain the selected observation even when geometry is rebuilt.
+const selectionPoints=[{date:new Date(1000)},{date:new Date(2000)},{date:new Date(3000)}];
+assert.equal(context.chartSelectionIndex(selectionPoints,2000),1);
+assert.equal(context.chartSelectionIndex(selectionPoints,2200),1);
+assert.equal(context.chartSelectionIndex(selectionPoints,null),2);
+assert.equal(context.chartSelectionIndex([],2000),-1);
+assert.ok(!markup.includes('data-chart-expand'),'Compact chart must not add a height-expanding control');
+assert.equal(context.chartObservationNote({interval:2}), 'Average over 2 days · UTC');
+assert.equal(context.chartObservationNote({interval:.25}), 'Average over 6 hours · UTC');
+assert.equal(context.chartObservationNote({baseline:true}), 'Baseline · daily change unavailable');
+assert.equal(context.chartObservationNote({sourceChanged:true,interval:2}), 'Source changed · new baseline · UTC');
+assert.equal(context.chartObservationNote({revised:true}), 'Total revised; growth unavailable');
+assert.equal(context.chartObservationNote(null), 'No saved observation in this period.');
+console.log('Chart resize: selected observation restoration and shared interval/quality explanations passed');

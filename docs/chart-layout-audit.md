@@ -18,3 +18,14 @@ Local headless Chrome fixtures used the actual theme, shared button CSS and char
 Screenshots: `/tmp/install-chart-layout/{before,after}-{1440,1100,390}.png`. Reproduction script: `/tmp/install-chart-layout/render.cjs`.
 
 `node test_chart_features.cjs` and `node test_chart_reviews.cjs` pass. No data interpretation, baseline/gap rules or sampling changed by CSS work. Authenticated live validation remains for root after deployment.
+
+## Compact-height correction after owner review
+
+The first wider layout grew the desktop header to 313px; the owner explicitly rejected that height increase. The final layout keeps the wider plot but returns the header to its original height. No expand/full-row desktop control is included.
+
+- Plot height is 104px with a pixel-width viewBox. The three metrics share one compact inline summary row.
+- Desktop1440 fixture: original header202.625px → corrected203.797px, chart500px →674px.
+- Desktop1100 fixture: original header202.625px → corrected203.797px, chart400px →442px; title column180px and chart remain beside the icon.
+- Full-row responsive chart now starts only at <=900px. Mobile390 overall header409.297px versus477.219px in the original fixture, with no horizontal overflow.
+- The restored original glass stylesheet is loaded AFTER chart CSS in the final fixture. Scoped chart selectors override its old130px chart rule without `!important` or editing any glass effect. Actual SVG viewBox674×104 confirmed.
+- Re-rendered final screenshots overwrite `/tmp/install-chart-layout/after-{1440,1100,390}.png`. Feature and review regression tests pass.
