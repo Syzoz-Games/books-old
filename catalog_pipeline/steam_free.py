@@ -1,4 +1,4 @@
-"""Shared explicit Store appdetails free/paid observation; no Steam client dependency."""
+"""Shared verified Store appdetails observations; no Steam client dependency."""
 from contextlib import nullcontext
 import json
 import time
@@ -52,6 +52,18 @@ def listing_status_fields(appid, document):
         out['release_label'] = release['release_label']
         if release['release_ts'] is not None:
             out['release_ts'] = release['release_ts']
+    # These independent optional observations share the same verified response.
+    for field in ('genres', 'categories'):
+        entries = data.get(field)
+        if isinstance(entries, list) and len(entries) <= 1000 and all(
+            isinstance(entry, dict) and isinstance(entry.get('description'), str)
+            and 0 < len(entry['description'].strip()) <= 700 for entry in entries
+        ):
+            out[field] = list(dict.fromkeys(entry['description'].strip() for entry in entries))
+    achievements = data.get('achievements')
+    total = achievements.get('total') if isinstance(achievements, dict) else None
+    if type(total) is int and 0 <= total < 2**32:
+        out['achievements'] = total
     return out or None
 
 

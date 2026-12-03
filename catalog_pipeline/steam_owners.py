@@ -3,7 +3,7 @@ import json
 import time
 from urllib.request import Request, urlopen
 from .steam_fields import owner_fields
-from .worker import Worker, PendingWork
+from .worker import Worker, PendingWork, BudgetExhausted
 
 FIELDS = ('appid','installs','installs_max','installs_estimated','installs_source','installs_checked_at')
 
@@ -44,8 +44,11 @@ class SteamOwners:
     def run(self,deadline):
         state=self.call('owners-state',deadline)
         empty_page=None
+        source_failure=False
         while state['state']!='done':
-            if self.worker.clock()>=deadline-65:raise PendingWork('Ownership lane checkpointed before deadline')
+            if self.worker.clock()>=deadline-65:
+                error = PendingWork if source_failure else BudgetExhausted
+                raise error('Ownership lane checkpointed before deadline')
             page=int(state['next_page'])
             permit=self.call('owners-reserve',deadline,page=page)
             if permit['state']=='done':return permit
@@ -57,9 +60,11 @@ class SteamOwners:
             # Every network retry obtains a new host reservation; never burst after HTTP429/timeouts.
             try:payload=parse_page(self.fetch(page,timeout=30),permit['checked_at'])
             except (OSError,ValueError) as error:
+                source_failure=True
                 print(json.dumps({'phase':'owners_retry','page':page,'error':type(error).__name__}),flush=True)
                 empty_page=None
                 state=self.call('owners-state',deadline);continue
+            source_failure=False
             if payload['source_rows']>0 and not payload['records']:
                 raise PendingWork('Ownership page contains no verified estimates; saved cursor retained')
             if payload['source_rows']>0:

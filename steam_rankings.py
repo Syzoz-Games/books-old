@@ -49,6 +49,10 @@ class Rows(HTMLParser):
         self.rows.append({'key': identity, 'appid': app})
 
 
+class RankingBudgetExhausted(RankingValidationTimeout):
+    """Clean partition boundary reached its slice deadline."""
+
+
 def request(url, data=None, headers=None, deadline=None):
     for attempt in range(6):
         remaining = None if deadline is None else deadline - time.monotonic()
@@ -126,7 +130,7 @@ def worker(folder, slot, deadline=None):
     pages = []
     for name, start in manifest['tasks'][slot::WORKERS]:
         if deadline is not None and time.monotonic() >= deadline:
-            raise RankingValidationTimeout('Ranking worker deadline reached; artifact not complete')
+            raise RankingBudgetExhausted('Ranking worker deadline reached; artifact not complete')
         page = manifest['first'][name] if start == 0 else fetch(name, start, deadline=deadline)
         pages.append(page)
         print(f'Worker {slot}: {name} {start + len(page["rows"])}/{page["total"]}', flush=True)

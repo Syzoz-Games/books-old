@@ -10,7 +10,7 @@ class PlayDiscoveryURLs(unittest.TestCase):
     def test_actual_published_filename(self):
         self.assertEqual(sitemap_url("2026-12-02_123456789",4,80),"https://play.google.com/sitemaps/play_sitemaps_2026-12-02_123456789-00004-of-80.xml.gz")
     def test_worker_uses_shared_builder(self):
-        worker=PlayDiscovery(1,lambda payload,timeout:{"processed":0},clock=lambda:0)
+        worker=PlayDiscovery(1,lambda payload,timeout:({"pages":[]} if payload["action"]=="discovery-pages-current" else {"processed":0}),clock=lambda:0)
         with patch("catalog_pipeline.discovery.sitemap",return_value=([],{})) as fetch:
             worker.run_page({"snapshot":"2026-12-02_123456789","pages":80},4,120)
         fetch.assert_called_once_with(sitemap_url("2026-12-02_123456789",4,80),deadline=85)
@@ -23,7 +23,7 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
     def rpc(self,payload,timeout):
         self.calls.append(payload)
         action=payload['action']
-        if action=='discovery-page-current':return {'page':None}
+        if action=='discovery-pages-current':return {'pages':[]}
         if action=='discovery-page':return {'processed':0,'total':1}
         if action=='discovery-known':return {'packages':[]}
         if action=='discovery-submit':return {'processed':1}
@@ -31,7 +31,7 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
     def worker(self):
         return PlayDiscovery(1,self.rpc,clock=lambda:self.clock,sleep=lambda n:setattr(self,'clock',self.clock+n))
     def test_completed_page_does_not_redownload_or_refetch(self):
-        worker=PlayDiscovery(1,lambda *a:{'page':{'processed':39,'total':39}})
+        worker=PlayDiscovery(1,lambda *a:{'pages':[{'page':0,'processed':39,'total':39}]})
         with patch('catalog_pipeline.discovery.sitemap') as sitemap:
             self.assertEqual(worker.run_page(self.plan,0,10**20),{'page':0,'processed':39})
             sitemap.assert_not_called()
@@ -55,7 +55,7 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
         self.assertEqual(mocked.call_count,1)
         self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
     def test_bad_saved_cursor_is_rejected(self):
-        worker=PlayDiscovery(1,lambda *a:{'page':{'processed':2,'total':1}})
+        worker=PlayDiscovery(1,lambda *a:{'pages':[{'page':0,'processed':2,'total':1}]})
         with patch('catalog_pipeline.discovery.sitemap') as fetch:
             with self.assertRaises(ValueError):worker.run_page(self.plan,0,10**20)
             fetch.assert_not_called()
@@ -63,6 +63,52 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
         with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',return_value=({'com.other.game':{}},{})):
             with self.assertRaises(ValueError):self.worker().run_page(self.plan,0,200)
         self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+
+class PlayDiscoveryBatchTests(unittest.TestCase):
+    plan={'snapshot':'2026-12-02_123456789','pages':88105}
+    def test_fifty_partition_pages_reuse_one_lookup(self):
+        calls=[]
+        def rpc(payload,timeout):
+            calls.append(payload)
+            return {'pages':[{'page':p,'processed':2,'total':2} for p in payload['pages']]}
+        worker=PlayDiscovery(1,rpc,page_stride=60)
+        with patch('catalog_pipeline.discovery.sitemap') as download:
+            for page in range(4,4+50*60,60):worker.run_page(self.plan,page,10**20)
+            download.assert_not_called()
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0]['pages'],list(range(4,3004,60)))
+    def test_registration_known_lookup_skips_separate_rpc(self):
+        calls=[];packages=['com.example.a','com.example.b']
+        def rpc(payload,timeout):
+            calls.append(payload)
+            if payload['action']=='discovery-pages-current':return {'pages':[]}
+            if payload['action']=='discovery-page':
+                self.assertEqual(payload['packages'],packages)
+                return {'processed':0,'total':2,'known_offset':0,'known':packages}
+            if payload['action']=='discovery-submit':return {'processed':2}
+            self.fail('Extra RPC '+payload['action'])
+        worker=PlayDiscovery(1,rpc)
+        with patch('catalog_pipeline.discovery.sitemap',return_value=(packages,{})),patch('catalog_pipeline.discovery.fetch_play') as fetch:
+            worker.run_page(self.plan,4,10**20);fetch.assert_not_called()
+        self.assertEqual(len(calls),3)
+    def test_large_page_keeps_bounded_known_lookups(self):
+        packages=[f'com.example.p{i:04}' for i in range(1001)];calls=[]
+        def rpc(payload,timeout):
+            calls.append(payload)
+            if payload['action']=='discovery-pages-current':return {'pages':[]}
+            if payload['action']=='discovery-page':
+                self.assertNotIn('packages',payload);return {'processed':1000,'total':1001}
+            if payload['action']=='discovery-known':return {'packages':payload['packages']}
+            if payload['action']=='discovery-submit':return {'processed':1001}
+        with patch('catalog_pipeline.discovery.sitemap',return_value=(packages,{})):
+            PlayDiscovery(1,rpc).run_page(self.plan,0,10**20)
+        lookups=[p for p in calls if p['action']=='discovery-known']
+        self.assertEqual(lookups[0]['packages'],packages[1000:])
+    def test_unrequested_or_duplicate_page_reply_rejected(self):
+        for reply in [[{'page':100000,'processed':0,'total':1}],[{'page':0,'processed':0,'total':1}]*2]:
+            with self.subTest(reply=reply):
+                worker=PlayDiscovery(1,lambda *args:{'pages':reply})
+                with self.assertRaises(ValueError):worker.run_page(self.plan,0,10**20)
 
 class SitemapDeadlineTests(unittest.TestCase):
     def test_long_retry_after_does_not_sleep_past_deadline(self):

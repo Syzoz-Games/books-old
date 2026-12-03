@@ -26,6 +26,10 @@ function pipeline_claim(int $cycle,string $provider,int $limit=50,int $leaseSeco
   }
   $marks=implode(',',array_fill(0,count($ids),'?'));$q=$d->prepare("SELECT id,package,availability FROM games WHERE id IN ($marks) ORDER BY id");$q->execute($ids);$games=$q->fetchAll();
   if(count($games)!==count($ids))throw new RuntimeException('Claimed game disappeared');
+  if($provider==='google_play'){
+   $q=$d->prepare("SELECT game_id,market_code FROM game_market_ratings WHERE game_id IN ($marks) AND market_code<>'US' AND (checked_at IS NULL OR checked_at<=?) ORDER BY game_id,market_code");$q->execute([...$ids,$now-21600]);$due=[];foreach($q as $market)$due[(int)$market['game_id']][]=$market['market_code'];
+   foreach($games as &$game)if(isset($due[(int)$game['id']]))$game['market_codes']=$due[(int)$game['id']];unset($game);
+  }
   return ['state'=>'claimed','cycle'=>$cycle,'provider'=>$provider,'batch'=>$id,'lease_token'=>$token,'lease_until'=>$now+$leaseSeconds,'games'=>$games];
  });
 }

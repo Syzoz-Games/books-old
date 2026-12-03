@@ -8,6 +8,7 @@ function v2_detail(string $package,bool $versionsOnly=false):array{
 function v2_detail_snapshot(string $package,bool $versionsOnly=false):array{
  if(strlen($package)>250||!preg_match('/^(?:steam:[1-9][0-9]{0,9}|[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)$/D',$package))throw new InvalidArgumentException('Invalid package');
  $d=catalog_v2_db();$q=$d->prepare('SELECT * FROM catalog_games WHERE package=?');$q->execute([$package]);$out=$q->fetch();if(!$out)throw new InvalidArgumentException('Unknown game');$id=(int)$out['id'];
+ if(!$versionsOnly)$out['iap_range']=v2_iap_range_read($id);
  if($out['platform']==='windows'){
   require_once __DIR__.'/review-history.php';$out['review_history']=v2_review_history_read($package,$id);$out['steam']=v2_steam_detail($id);$out['install_history']=$out['installs']===null&&$out['installs_source']==='steamspy'?['package'=>$package,'points'=>[],'unavailable'=>true]:v2_history_read($package,$id);
   $out['install_history']['estimated']=($out['installs_source']??null)==='steamspy';$out['install_history']['source']=$out['installs_source']??'uploaded';return $out;

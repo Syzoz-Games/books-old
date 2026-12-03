@@ -1,10 +1,10 @@
 # Minimal Play contact and IAP-range integration plan
 
-Planning only; no implementation, schema migration, deployment or data mutation. Inspected the current site helper, canonical writers/readers, and live Play projection on 2026-12-03.
+Plan and local implementation notes; no schema migration, deployment or production data mutation. Inspected the current site helper, canonical writers/readers, and live Play projection on 2026-12-03.
 
 ## Recommendation
 
-Use the existing `play_details` row for the six displayed contact values and a separate contact observation clock. Move the one existing IAP-range value from `apk_details` to `game_commerce`, where the canonical IAP flag already lives. Do not add content-rating, privacy-policy, or Android SDK columns for this change: the current UI does not display them, and the user asked to avoid unused fields.
+Use the existing `play_details` row for the five displayed contact values and a separate contact observation clock. Move the one existing IAP-range value from `apk_details` to `game_commerce`, where the canonical IAP flag already lives. Do not add content-rating, privacy-policy, or Android SDK columns for this change: the current UI does not display them, and the user asked to avoid unused fields.
 
 ### Contacts: one authoritative listing-scoped record
 
@@ -30,7 +30,7 @@ Text bounds should match the current helper's contract (website/email validators
 ### Contact ownership and write contract
 
 1. Add field **70** to the worker's requested projection. Field 69 is already requested for developer name/link.
-2. A successfully verified, recognized contact structure supplies a `contacts` patch containing the six displayed nullable values. Explicit absent subfields in that complete structure clear old values. An absent/unrecognized whole contact observation preserves the previous record, rather than inventing an empty account.
+2. A successfully verified, recognized contact structure supplies a `contacts` patch containing the five displayed nullable values. Explicit absent subfields in that complete structure clear old values. An absent/unrecognized whole contact observation preserves the previous record, rather than inventing an empty account.
 3. Write contact changes in the existing game-update transaction, only when the incoming contact observation is newer than `contacts_checked_at`. Keep the clock separate: refreshing contacts must not mark descriptions fresh, and a site description refresh must not prevent a later contact-only update.
 4. The site's on-demand contact fetch must use the **same parser/validator/write semantics and canonical contact writer**, not a separate authoritative JSON copy. Newer site observations can replace older worker observations and vice versa; failed/not-found responses preserve the last verified contacts.
 5. `developer-info-lib.php` reads the canonical row first and returns its existing API shape. If missing/stale, its on-demand fetch may populate through that same writer. Return saved values with stale/source timing on a transient error rather than replacing a verified record with `status:unknown`.
@@ -82,3 +82,15 @@ Minimal coordinated migration sequence:
 - Detail displays the canonical range for new Play-only games without requiring an `apk_details` row.
 - No description writes/freshness changes; no content-rating/privacy/SDK storage introduced in this scoped change.
 - Main card payload/query stays unchanged in size; single-game contact reads use the existing primary key.
+
+
+## Local contacts implementation validation (2026-12-03)
+
+- Additive `host/play-contacts-schema.sql` adds only five contacts and the independent observation clock to `play_details`. Existing developer name and publisher link remain canonical in their existing columns.
+- `host/play-contacts.php` shares validation, timestamp ordering, nullable clear semantics, and the API projection. `host/play-worker-patch.php` writes contacts even when the independent core/description observations are newer.
+- `host/site/developer-info-lib.php` reads canonical contacts first; fresh rows need no provider request. Refresh cache markers contain status only, and missing/malformed/failed responses preserve saved contacts. Removed games retain their last verified values.
+- Local Python contract tests: 25 passed, including sparse/dense contacts, malformed optional fields, explicit clears and absent preservation.
+- `php host/play-contacts-test.php --sqlite` passed independent clock, stale/equal rejection, canonical identity, separate app support addresses, nullable clear, removed retention, transaction rollback and description preservation.
+- `php host/developer-contacts-api-test.php` passed fresh/no-fetch, failed/missing preservation, empty clear, concurrent worker win, status-only cache and surfaced programming error cases.
+- A bounded current Minecraft Play projection supplied all five contact fields and passed both Python parsing and PHP validation; no values were logged.
+- Deployment order: additive schema, canonical helper, worker validator/writer, developer API helper, then worker parser. No production migration or deployment was performed by this implementation task.

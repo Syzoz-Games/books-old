@@ -4,7 +4,7 @@ import re
 import time
 from .worker import Worker
 from .steam import fetch_items, listing_record, neutral_listing_issue
-from .steam_enrichment import BUILD_FIELDS, needs_listing_status, apply_listing_status
+from .steam_enrichment import BUILD_FIELDS, apply_listing_status
 
 
 class SteamWorker(Worker):
@@ -47,16 +47,16 @@ class SteamWorker(Worker):
         if not records or deadline-self.clock() < 35:
             return records
         if self.free_status is not None:
-            missing = [item['row']['appid'] for item in records.values() if needs_listing_status(item['row'])]
-            if missing:
-                flags = self.free_status.fetch(missing, timeout=min(10, deadline-self.clock()-15))
-                if set(flags)-set(missing):
+            requested = [item['row']['appid'] for item in records.values()]
+            if requested:
+                flags = self.free_status.fetch(requested, timeout=min(10, deadline-self.clock()-15))
+                if set(flags)-set(requested):
                     raise ValueError('Invalid supplemental free-status observation')
                 for item in records.values():
                     appid = item['row']['appid']
                     if appid in flags:
                         apply_listing_status(item['row'], item['detail'], flags[appid])
-                print(json.dumps({'phase':'free_status','requested':len(missing),'observed':len(flags),'missing_values':'preserved'}), flush=True)
+                print(json.dumps({'phase':'free_status','requested':len(requested),'observed':len(flags),'missing_values':'preserved'}), flush=True)
         if self.builds is None or deadline-self.clock()<35:
             return records
         ids = [item['row']['appid'] for item in records.values()]

@@ -1,12 +1,14 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/mobile-write.php';
+require_once __DIR__.'/play-contacts.php';
 /** Worker listing fields deliberately do not assert description freshness. */
 function v2_validate_play_worker_patch(array $a,string $package):void {
  if(($a['package']??null)!==$package||!is_int($a['checked_at']??null)||$a['checked_at']<1||$a['checked_at']>time()+300)throw new InvalidArgumentException('Invalid worker Play observation');
  if(array_key_exists('description',$a))throw new InvalidArgumentException('Play descriptions are refreshed by the website');
- $allowed=['package','checked_at','source','install_count','install_floor','install_display','rating','rating_count','release_ts','release_fallback_ts','release_date','category','publisher_url','screenshots','video','header_image'];
+ $allowed=['package','checked_at','source','install_count','install_floor','install_display','rating','rating_count','release_ts','release_fallback_ts','release_date','category','publisher_url','screenshots','video','header_image','contacts'];
  if(array_diff(array_keys($a),$allowed))throw new InvalidArgumentException('Unknown worker Play field');
+ if(array_key_exists('contacts',$a)){if(!is_array($a['contacts']))throw new InvalidArgumentException('Invalid worker contacts');v2_validate_play_contacts($a['contacts']);}
  if(isset($a['release_fallback_ts'])&&(!is_int($a['release_fallback_ts'])||$a['release_fallback_ts']<1||$a['release_fallback_ts']>time()+300||isset($a['release_ts'])))throw new InvalidArgumentException('Invalid update-date fallback');
  foreach(['source','install_display','release_date','category','publisher_url','video','header_image'] as $field)if(array_key_exists($field,$a)&&$a[$field]!==null&&(!is_string($a[$field])||!preg_match('//u',$a[$field])||strlen($a[$field])>8192))throw new InvalidArgumentException('Invalid '.$field);
  foreach(['publisher_url','video','header_image'] as $field)if(isset($a[$field])&&(!filter_var($a[$field],FILTER_VALIDATE_URL)||parse_url($a[$field],PHP_URL_SCHEME)!=='https'))throw new InvalidArgumentException('Invalid media URL');
@@ -16,10 +18,12 @@ function v2_validate_play_worker_patch(array $a,string $package):void {
  }
 }
 function v2_save_play_worker_patch(int $id,array $a,bool $catalogApplied):int {
- if(!$catalogApplied)return 0;$d=catalog_v2_db();
+ $d=catalog_v2_db();
  if(!$d->inTransaction())throw new LogicException('Worker patch requires parent transaction');
+ $contactsSaved=array_key_exists('contacts',$a)?(int)v2_save_play_contacts($d,$id,$a['contacts'],(int)$a['checked_at']):0;
+ if(!$catalogApplied)return $contactsSaved;
  $q=$d->prepare("SELECT checked_at FROM store_details WHERE game_id=? AND source='play'");$q->execute([$id]);$siteClock=$q->fetchColumn();
- if($siteClock!==false&&(int)$siteClock>=(int)$a['checked_at'])return 0;
+ if($siteClock!==false&&(int)$siteClock>=(int)$a['checked_at'])return $contactsSaved;
  // A null detail clock keeps on-demand description fetching due for new games.
  $d->prepare("INSERT IGNORE INTO store_details(game_id,source,checked_at) VALUES(?,'play',NULL)")->execute([$id]);
  $d->prepare('INSERT IGNORE INTO play_details(game_id,listing_only) VALUES(?,1)')->execute([$id]);

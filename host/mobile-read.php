@@ -21,5 +21,10 @@ function v2_apk_read(int $id):?array{
  return v2_atomic(catalog_v2_db(),fn()=>v2_apk_read_snapshot($id));
 }
 function v2_apk_read_snapshot(int $id):?array{
- $d=catalog_v2_db();$q=$d->prepare('SELECT c.ads_supported,c.is_free,c.price,c.iap,a.iap_range,x.architectures,a.checked_at FROM apk_details a JOIN game_commerce c ON c.game_id=a.game_id JOIN game_details x ON x.game_id=a.game_id WHERE a.game_id=?');$q->execute([$id]);$r=$q->fetch();if(!$r)return null;if($r['iap']!==null)$r['iap_range']=(bool)$r['iap']?($r['iap_range']?:'Available'):null;unset($r['iap']);foreach(['ads_supported','is_free'] as $k)$r[$k]=$r[$k]===null?null:(bool)$r[$k];foreach(['architectures'] as $k)$r[$k]=json_decode($r[$k]??'[]',true,64,JSON_THROW_ON_ERROR);$q=$d->prepare("SELECT url FROM game_media WHERE game_id=? AND source='apk' AND kind='screenshot' ORDER BY position");$q->execute([$id]);$r['screenshots']=array_values(array_unique($q->fetchAll(PDO::FETCH_COLUMN),SORT_STRING));return $r;
+ $d=catalog_v2_db();$q=$d->prepare('SELECT c.ads_supported,c.is_free,c.price,c.iap,c.iap_range,x.architectures,a.checked_at FROM apk_details a JOIN game_commerce c ON c.game_id=a.game_id JOIN game_details x ON x.game_id=a.game_id WHERE a.game_id=?');$q->execute([$id]);$r=$q->fetch();if(!$r)return null;if($r['iap']!==null)$r['iap_range']=(bool)$r['iap']?$r['iap_range']:null;unset($r['iap']);foreach(['ads_supported','is_free'] as $k)$r[$k]=$r[$k]===null?null:(bool)$r[$k];foreach(['architectures'] as $k)$r[$k]=json_decode($r[$k]??'[]',true,64,JSON_THROW_ON_ERROR);$q=$d->prepare("SELECT url FROM game_media WHERE game_id=? AND source='apk' AND kind='screenshot' ORDER BY position");$q->execute([$id]);$r['screenshots']=array_values(array_unique($q->fetchAll(PDO::FETCH_COLUMN),SORT_STRING));return $r;
+}
+
+/** Single-game commerce projection; never included in card/list queries. */
+function v2_iap_range_read(int $id):?string{
+ $q=catalog_v2_db()->prepare('SELECT iap_range FROM game_commerce WHERE game_id=?');$q->execute([$id]);$value=$q->fetchColumn();return is_string($value)&&trim($value)!==''?$value:null;
 }

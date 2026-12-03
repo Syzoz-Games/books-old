@@ -6,7 +6,7 @@ function v2_catalog_fields():array {
  return [
   'games'=>['title'=>1024,'developer'=>1024,'category'=>255],
   'game_details'=>['url'=>'url','icon'=>'url','card_image'=>'url','artwork_fallback'=>'url','version'=>255,'size'=>255,'updated_date'=>100,'updated_source'=>64,'tags'=>'labels','architectures'=>'labels'],
-  'game_commerce'=>['is_free'=>'bool','price'=>255,'ads_supported'=>'bool','iap'=>'bool'],
+  'game_commerce'=>['is_free'=>'bool','price'=>255,'ads_supported'=>'bool','iap'=>'bool','iap_range'=>'iap_range'],
  ];
 }
 function v2_validate_catalog_record(array $r):array {
@@ -14,12 +14,15 @@ function v2_validate_catalog_record(array $r):array {
  $package=$r['package']??null;if(!is_string($package)||strlen($package)>250||!preg_match($platform==='windows'?'/^steam:[1-9][0-9]{0,9}$/D':'/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D',$package)||($platform==='windows'&&(int)substr($package,6)>4294967295))throw new InvalidArgumentException('Invalid package');
  $at=$r['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid catalog timestamp');
  $fields=$r['fields']??null;if(!is_array($fields)||!$fields||array_is_list($fields))throw new InvalidArgumentException('No catalog fields');
+ if(array_key_exists('iap_range',$fields)&&!array_key_exists('iap',$fields))throw new InvalidArgumentException('IAP range requires its observed flag');
+ if(array_key_exists('iap',$fields)&&$fields['iap']!==true)$fields['iap_range']=null;
  $rules=[];foreach(v2_catalog_fields() as $table=>$columns)foreach($columns as $name=>$type)$rules[$name]=[$table,$type];$normalized=[];
  foreach($fields as $name=>$value){if(!isset($rules[$name]))throw new InvalidArgumentException('Unknown catalog field: '.$name);[$table,$type]=$rules[$name];
   if($name==='title'&&(!is_string($value)||trim($value)===''))throw new InvalidArgumentException('Title is required');
   if($value!==null){
    if($type==='bool'){if(!is_bool($value))throw new InvalidArgumentException('Invalid flag '.$name);$value=(int)$value;}
    elseif($type==='labels'){if(!is_array($value)||!array_is_list($value)||count($value)>1000)throw new InvalidArgumentException('Invalid labels');foreach($value as $label)if(!is_string($label)||!preg_match('//u',$label)||mb_strlen($label)>255||trim($label)==='')throw new InvalidArgumentException('Invalid label');$value=json_encode(array_values(array_unique($value)),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
+   elseif($type==='iap_range'){if(!is_string($value)||strlen($value)>8192||!preg_match('//u',$value))throw new InvalidArgumentException('Invalid IAP range');$value=trim($value);if($value==='')$value=null;}
    elseif($type==='url'){if(!is_string($value)||strlen($value)>8192||!filter_var($value,FILTER_VALIDATE_URL)||!in_array(parse_url($value,PHP_URL_SCHEME),['https','http'],true))throw new InvalidArgumentException('Invalid URL '.$name);}
    elseif(!is_string($value)||!preg_match('//u',$value)||mb_strlen($value)>$type)throw new InvalidArgumentException('Invalid text '.$name);
   }

@@ -15,5 +15,8 @@ def main():
     with open(os.environ['GITHUB_ENV'],'a') as out:
         out.write('STEAM_SSH_KEY_FILE='+str(folder/'key')+'\n')
         out.write('STEAM_SSH_KNOWN_HOSTS_FILE='+str(folder/'known_hosts')+'\n')
+        # A private, per-job socket reuses authentication for bounded RPCs.
+        # OpenSSH expires the idle master after one minute.
+        out.write('STEAM_SSH_CONTROL_PATH='+str(folder/'control')+'\n')
     print('Configured pinned, catalog-only SSH transport')
 if __name__=='__main__':main()

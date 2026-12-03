@@ -4,12 +4,16 @@ import hashlib
 import json
 import time
 from play_discovery import manifest, sitemap, sitemap_url
-from .worker import Worker, fetch_play, PendingWork
+from .worker import Worker, fetch_play, PendingWork, BudgetExhausted
 
 
 class PlayDiscovery:
-    def __init__(self, cycle, rpc, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, cycle, rpc, clock=time.monotonic, sleep=time.sleep, page_stride=1):
+        if type(page_stride) is not int or not 1 <= page_stride <= 100000:
+            raise ValueError("Invalid discovery page stride")
         self.cycle = cycle
+        self.page_stride = page_stride
+        self.page_states = {}
         self.worker = Worker(cycle, rpc, clock=clock, sleep=sleep)
 
     def call(self, action, deadline, **fields):
@@ -24,28 +28,50 @@ class PlayDiscovery:
         return self.call('discovery-plan', deadline, manifest={'snapshot': tag, 'pages': pages})
 
     def run_page(self, plan, number, deadline):
-        saved = self.call('discovery-page-current', deadline, page=number).get('page')
+        if number not in self.page_states:
+            requested = list(range(number, min(plan['pages'], number+50*self.page_stride), self.page_stride))
+            reply = self.call('discovery-pages-current', deadline, pages=requested).get('pages')
+            if not isinstance(reply, list):
+                raise ValueError('Invalid discovery page batch reply')
+            states = dict.fromkeys(requested)
+            seen = set()
+            for state in reply:
+                page = state.get('page') if isinstance(state, dict) else None
+                if type(page) is not int or page not in states or page in seen:
+                    raise ValueError('Invalid discovery page batch identity')
+                seen.add(page)
+                if type(state.get('processed')) is not int or type(state.get('total')) is not int or not 0 <= state['processed'] <= state['total'] <= 100000:
+                    raise ValueError('Invalid saved discovery page')
+                states[page] = {'processed':state['processed'], 'total':state['total']}
+            self.page_states.update(states)
+        saved = self.page_states[number]
         if saved is not None:
             if not isinstance(saved, dict) or type(saved.get('processed')) is not int or type(saved.get('total')) is not int or not 0 <= saved['processed'] <= saved['total'] <= 100000:
                 raise ValueError('Invalid saved discovery page')
             if saved['processed'] == saved['total']:
                 return {'page': number, 'processed': saved['processed']}
         if self.worker.clock() > deadline-65:
-            raise PendingWork('Discovery page remains unfinished')
+            raise BudgetExhausted('Discovery page remains unfinished')
         url = sitemap_url(plan['snapshot'], number, plan['pages'])
         packages, _ = sitemap(url, deadline=deadline-35)
         if packages is None:
             raise ValueError('Expected full discovery page')
         digest = hashlib.sha256('\n'.join(packages).encode()).hexdigest()
-        state = self.call('discovery-page', deadline, page=number, content_hash=digest, total=len(packages))
+        registration = {'page':number, 'content_hash':digest, 'total':len(packages)}
+        if len(packages) <= 1000:
+            registration['packages'] = packages
+        state = self.call('discovery-page', deadline, **registration)
         offset = state['processed']
         if type(offset) is not int or not 0 <= offset <= len(packages):
             raise ValueError('Invalid discovery cursor')
         while offset < len(packages):
             if self.worker.clock() > deadline-65:
-                raise PendingWork('Discovery page remains unfinished')
+                raise BudgetExhausted('Discovery page remains unfinished')
             chunk = packages[offset:offset+50]
-            known = self.call('discovery-known', deadline, packages=chunk)['packages']
+            if state.get('known_offset') == offset and 'known' in state:
+                known = state['known']
+            else:
+                known = self.call('discovery-known', deadline, packages=chunk)['packages']
             if not isinstance(known, list) or set(known)-set(chunk):
                 raise ValueError('Invalid known identity reply')
             needed = [p for p in chunk if p not in known]
@@ -80,4 +106,5 @@ class PlayDiscovery:
             if receipt.get('processed') != offset+len(chunk):
                 raise ValueError('Invalid discovery receipt')
             offset = receipt['processed']
+        self.page_states[number] = {'processed':offset, 'total':len(packages)}
         return {'page': number, 'processed': offset}

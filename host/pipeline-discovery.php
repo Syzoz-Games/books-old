@@ -21,15 +21,22 @@ function pipeline_discovery_plan(int $cycle,string $provider,array $manifest):ar
   $d->prepare('INSERT INTO pipeline_discovery_plans(cycle_id,provider,manifest,manifest_hash,page_count) VALUES(?,?,?,?,?)')->execute([$cycle,$provider,$wire,$hash,$manifest['pages']]);return $manifest;
  });
 }
+/** Bounded primary-key lookups; completed receipts are immutable within a cycle. */
+function pipeline_discovery_pages_current(int $cycle,string $provider,array $pages):array {
+ pipeline_provider($provider);if(!array_is_list($pages)||!$pages||count($pages)>50||count(array_unique($pages,SORT_REGULAR))!==count($pages))throw new InvalidArgumentException('Invalid discovery page batch');
+ foreach($pages as $page)if(!is_int($page)||$page<0||$page>=100000)throw new InvalidArgumentException('Invalid discovery page number');
+ $marks=implode(',',array_fill(0,count($pages),'?'));$q=catalog_v2_db()->prepare('SELECT page_number,processed,total_items FROM pipeline_discovery_pages WHERE cycle_id=? AND provider=? AND page_number IN ('.$marks.') ORDER BY page_number');$q->execute(array_merge([$cycle,$provider],$pages));$out=[];
+ foreach($q as $r)$out[]=['page'=>(int)$r['page_number'],'processed'=>(int)$r['processed'],'total'=>(int)$r['total_items']];return ['pages'=>$out];
+}
 function pipeline_discovery_page(int $cycle,string $provider,int $page,string $hash,int $total,?array $packages=null):array {
  if(!preg_match('/^[a-f0-9]{64}$/D',$hash)||$total<0||$total>100000)throw new InvalidArgumentException('Invalid discovery page');$d=catalog_v2_db();
- if($provider==='steam'){if($packages===null||!array_is_list($packages)||count($packages)>100||count($packages)!==$total||count(array_unique($packages))!==$total)throw new InvalidArgumentException('Invalid Steam page identities');$ordered=$packages;sort($ordered,SORT_STRING);if($ordered!==$packages||hash('sha256',implode("\n",$packages))!==$hash)throw new InvalidArgumentException('Invalid Steam page identity hash');foreach($packages as $p)if(!is_string($p)||!preg_match('/^steam:[1-9][0-9]{0,9}$/D',$p))throw new InvalidArgumentException('Invalid Steam page identity');}
+ if($provider==='steam'||$packages!==null){$max=$provider==='steam'?100:1000;if($packages===null||!array_is_list($packages)||count($packages)>$max||count($packages)!==$total)throw new InvalidArgumentException('Invalid discovery page identities');foreach($packages as $p)if(!is_string($p)||strlen($p)>250||!preg_match($provider==='steam'?'/^steam:[1-9][0-9]{0,9}$/D':'/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D',$p))throw new InvalidArgumentException('Invalid discovery page identity');if(count(array_unique($packages))!==$total)throw new InvalidArgumentException('Duplicate discovery page identity');$ordered=$packages;sort($ordered,SORT_STRING);if($ordered!==$packages||hash('sha256',implode("\n",$packages))!==$hash)throw new InvalidArgumentException('Invalid discovery page identity hash');}
  return v2_atomic($d,function()use($d,$cycle,$provider,$page,$hash,$total,$packages){
   pipeline_require_active($cycle,$provider);$q=$d->prepare('SELECT page_count FROM pipeline_discovery_plans WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$count=$q->fetchColumn();if($count===false||$page<0||$page>=(int)$count)throw new InvalidArgumentException('Unplanned discovery page');
-  $d->prepare('INSERT IGNORE INTO pipeline_discovery_pages(cycle_id,provider,page_number,content_hash,total_items,packages) VALUES(?,?,?,?,?,?)')->execute([$cycle,$provider,$page,$hash,$total,$packages===null?null:json_encode($packages,JSON_THROW_ON_ERROR)]);
+  $d->prepare('INSERT IGNORE INTO pipeline_discovery_pages(cycle_id,provider,page_number,content_hash,total_items,packages) VALUES(?,?,?,?,?,?)')->execute([$cycle,$provider,$page,$hash,$total,$provider==='steam'?json_encode($packages,JSON_THROW_ON_ERROR):null]);
   $q=$d->prepare('SELECT content_hash,total_items,processed,packages FROM pipeline_discovery_pages WHERE cycle_id=? AND provider=? AND page_number=? FOR UPDATE');$q->execute([$cycle,$provider,$page]);$r=$q->fetch();
   if($provider==='steam'&&$r['packages']!==null)return ['processed'=>(int)$r['processed'],'total'=>(int)$r['total_items'],'packages'=>json_decode($r['packages'],true,512,JSON_THROW_ON_ERROR)];
-  if(!hash_equals($r['content_hash'],$hash)||(int)$r['total_items']!==$total)throw new InvalidArgumentException('Discovery page changed; refuse mixed snapshots');return ['processed'=>(int)$r['processed'],'total'=>(int)$r['total_items']];
+  if(!hash_equals($r['content_hash'],$hash)||(int)$r['total_items']!==$total)throw new InvalidArgumentException('Discovery page changed; refuse mixed snapshots');$out=['processed'=>(int)$r['processed'],'total'=>(int)$r['total_items']];if($provider==='google_play'&&$packages!==null){$chunk=array_slice($packages,$out['processed'],50);$out['known_offset']=$out['processed'];$out['known']=$chunk?pipeline_discovery_known($chunk,$provider):[];}return $out;
  });
 }
 function pipeline_discovery_known(array $packages,string $provider='google_play'):array {

@@ -115,13 +115,13 @@ class FreeStatus:
 
 
 class ListingStatus(FreeStatus):
-    """Same bounded request pool; one response supplies free and release state."""
+    """Same bounded request pool; one response supplies mutable Store details and status."""
     def accepts(self, value):
         return valid_listing_status(value)
 
 
 def valid_listing_status(value):
-    if not isinstance(value, dict) or not value or set(value)-{'is_free','coming_soon','release_ts','release_label'}:
+    if not isinstance(value, dict) or not value or set(value)-{'is_free','coming_soon','release_ts','release_label','genres','categories','achievements'}:
         return False
     if any(key in value and type(value[key]) is not bool for key in ('is_free','coming_soon')):
         return False
@@ -131,11 +131,14 @@ def valid_listing_status(value):
         return False
     if ('release_ts' in value or 'release_label' in value) and 'coming_soon' not in value:
         return False
+    if 'achievements' in value and (type(value['achievements']) is not int or not 0 <= value['achievements'] < 2**32):
+        return False
+    for key in ('genres', 'categories'):
+        if key in value and (not isinstance(value[key], list) or len(value[key]) > 1000 or any(
+            not isinstance(label, str) or not label.strip() or len(label) > 700 for label in value[key]
+        )):
+            return False
     return True
-
-
-def needs_listing_status(row):
-    return 'is_free' not in row or 'coming_soon' not in row
 
 
 def apply_listing_status(row, detail, value):
@@ -147,7 +150,7 @@ def apply_listing_status(row, detail, value):
     for key in ('is_free','coming_soon','release_ts'):
         if key in value:
             row[key] = value[key]
-    for key in ('is_free','release_ts','release_label'):
+    for key in ('is_free','release_ts','release_label','genres','categories','achievements'):
         if key in value:
             detail[key] = value[key]
     if value.get('is_free') is True:

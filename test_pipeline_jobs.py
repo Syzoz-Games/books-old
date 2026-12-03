@@ -4,7 +4,13 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 from catalog_pipeline import jobs
-from catalog_pipeline.worker import PendingWork
+from catalog_pipeline.worker import PendingWork, BudgetExhausted
+
+
+class FakeClock:
+    def __init__(self, now=100):self.now=float(now)
+    def time(self):return self.now
+    def sleep(self, seconds):self.now+=seconds
 
 
 class JobsTests(unittest.TestCase):
@@ -83,52 +89,93 @@ class JobsTests(unittest.TestCase):
             self.assertNotIn('${{ github.run_attempt }}',raw)
     def test_steam_ranking_budget_propagates_before_ownership(self):
         events=[]
-        discovery=Mock();worker=Mock();worker.run.return_value={'state':'drained'}
-        owners=Mock();owners.run.side_effect=lambda deadline:events.append(('owners',deadline))
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery',return_value=discovery),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda folder,slot,deadline:events.append(('rankings',deadline))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
+        worker=Mock();worker.run.return_value={'state':'drained'}
+        owners=Mock();owners.run.side_effect=lambda deadline:events.append(('owners',deadline)) or {'state':'done'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda folder,slot,deadline:events.append(('rankings',deadline))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
             jobs.work(1,'steam',0,900)
-        self.assertEqual(events,[('rankings',550),('owners',550)])
+        self.assertEqual(events,[('rankings',400),('owners',995)])
+    def test_refresh_starts_first_and_interleaves_with_discovery(self):
+        clock=FakeClock();events=[];worker=Mock();discovery=Mock()
+        def refresh(seconds):
+            events.append(('refresh',clock.time(),seconds))
+            if worker.run.call_count==1:
+                clock.sleep(seconds-65);raise PendingWork('slice ended')
+            clock.sleep(3);return {'state':'drained'}
+        def page(plan,n,deadline):events.append(('page',clock.time(),n));clock.sleep(5);return {'page':n}
+        worker.run.side_effect=refresh;discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':181},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.work(1,'google_play',0,900)
+        self.assertEqual(events[0],('refresh',100,180))
+        self.assertEqual([e[2] for e in events if e[0]=='page'],[0,60,120,180])
+        self.assertLessEqual(next(e[1] for e in events if e[0]=='page'),280)
+        self.assertEqual(worker.run.call_count,2)
     def test_poisoned_page_does_not_starve_later_pages_or_refresh(self):
-        pages=[];events=[]
-        discovery=Mock()
+        clock=FakeClock();pages=[];events=[];discovery=Mock()
         def run_page(plan,page,deadline):
-            pages.append(page)
+            pages.append(page);clock.sleep(1)
             if page==0:raise PendingWork('malformed listing')
             return {'page':page}
         discovery.run_page.side_effect=run_page
         worker=Mock();worker.run.side_effect=lambda seconds:events.append('refresh') or {'state':'drained'}
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':121},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
-            with self.assertRaisesRegex(PendingWork,'discovery_pages.*1'):jobs.work(1,'google_play',0,900)
-        self.assertEqual(pages,[0,60,120,0]);self.assertEqual(events,['refresh'])
-    def test_discovery_deadline_reserves_refresh_then_uses_spare_time(self):
-        now=[100.0];events=[]
-        discovery=Mock()
-        def run_page(plan,page,deadline):
-            events.append(('page',page,deadline))
-            now[0]=min(now[0]+300,deadline-35)
-            return {'page':page}
-        discovery.run_page.side_effect=run_page
-        worker=Mock();worker.run.side_effect=lambda seconds:events.append(('refresh',seconds)) or {'state':'drained'}
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':241},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=lambda:now[0]),patch('builtins.print'):
-            with self.assertRaises(PendingWork):jobs.work(1,'google_play',0,900)
-        self.assertEqual(events[:3],[('page',0,550),('page',60,550),('refresh',485)])
-        self.assertEqual(events[3],('page',120,995))
-    def test_transient_page_failure_recovers_after_refresh(self):
-        discovery=Mock();discovery.run_page.side_effect=[OSError('timeout'),{'page':0}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':121},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'page:0.*malformed listing'):jobs.work(1,'google_play',0,900)
+        self.assertEqual(pages,[0,60,120,0,0]);self.assertEqual(events,['refresh'])
+    def test_slow_discovery_page_can_borrow_remaining_budget_after_refresh_drains(self):
+        clock=FakeClock();deadlines=[];worker=Mock();discovery=Mock()
+        def refresh(seconds):
+            if worker.run.call_count==1:clock.sleep(115);raise PendingWork('slice ended')
+            clock.sleep(3);return {'state':'drained'}
+        def page(plan,n,deadline):
+            deadlines.append(deadline)
+            if len(deadlines)==1:clock.now=deadline-35;raise PendingWork('page slice ended')
+            clock.sleep(400);return {'page':n}
+        worker.run.side_effect=refresh;discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.work(1,'google_play',0,900)
+        self.assertEqual(deadlines,[395,995]);self.assertLess(clock.time(),1000)
+    def test_transient_page_failure_recovers_without_false_completion(self):
+        clock=FakeClock();discovery=Mock();discovery.run_page.side_effect=[OSError('timeout'),{'page':0}]
         worker=Mock();worker.run.return_value={'state':'drained'}
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
             jobs.work(1,'google_play',0,900)
         self.assertEqual(discovery.run_page.call_count,2);worker.run.assert_called_once()
-    def test_pending_steam_owners_cannot_starve_refresh(self):
-        events=[];owners=Mock();owners.run.side_effect=PendingWork('owner deadline')
-        worker=Mock();worker.run.side_effect=lambda seconds:events.append('refresh') or {'state':'drained'}
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda *a,**kw:events.append('rankings')),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
-            with self.assertRaisesRegex(PendingWork,'owners'):jobs.work(1,'steam',0,900)
-        self.assertEqual(events,['rankings','refresh']);owners.run.assert_called_once_with(550)
-    def test_pending_refresh_is_not_reported_as_success(self):
-        worker=Mock();worker.run.side_effect=PendingWork('lease pending')
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
-            with self.assertRaisesRegex(PendingWork,'refresh'):jobs.work(1,'google_play',0,900)
+    def test_pending_steam_owners_yield_back_to_refresh(self):
+        clock=FakeClock();events=[];owners=Mock();worker=Mock()
+        def refresh(seconds):
+            events.append(('refresh',clock.time()))
+            if worker.run.call_count==1:clock.sleep(115);raise PendingWork('slice ended')
+            clock.sleep(3);return {'state':'drained'}
+        def owner(until):
+            events.append(('owners',clock.time(),until))
+            if owners.run.call_count==1:clock.now=until-65;raise PendingWork('owner slice ended')
+            return {'state':'done'}
+        worker.run.side_effect=refresh;owners.run.side_effect=owner
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda *a,**kw:events.append(('rankings',clock.time()))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.work(1,'steam',0,900)
+        self.assertEqual([e[0] for e in events],['refresh','rankings','owners','refresh','owners'])
+        self.assertEqual(events[2][2]-events[2][1],240)
+        self.assertEqual(owners.run.call_count,2)
+    def test_slow_rankings_borrow_budget_without_blocking_refresh_or_discovery(self):
+        clock=FakeClock();deadlines=[];events=[];worker=Mock();worker.run.return_value={'state':'drained'};discovery=Mock()
+        def rankings(folder,slot,deadline):
+            deadlines.append(deadline)
+            if len(deadlines)==1:clock.now=deadline-35;raise jobs.steam_rankings.RankingValidationTimeout('slow source')
+            clock.sleep(350)
+        discovery.run_page.side_effect=lambda *a:events.append('discovery') or {'page':1}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':2},'tags':{}}),patch.object(jobs,'SteamDiscovery',return_value=discovery),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=rankings),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.work(1,'steam',1,900)
+        self.assertEqual(deadlines,[400,995]);self.assertEqual(events,['discovery']);worker.run.assert_called_once()
+    def test_pending_refresh_and_unvisited_pages_remain_pending_at_deadline(self):
+        clock=FakeClock();worker=Mock();discovery=Mock();budgets=[]
+        def refresh(seconds):budgets.append(seconds);clock.sleep(seconds);raise PendingWork('lease pending')
+        worker.run.side_effect=refresh
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'refresh'):jobs.work(1,'google_play',0,120)
+        self.assertEqual(budgets,[80]);discovery.run_page.assert_not_called();self.assertLess(clock.time(),220)
+    def test_invalid_phase_return_is_not_completion(self):
+        worker=Mock();worker.run.return_value={'state':'pending'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError,'refresh slice'):jobs.work(1,'google_play',0,900)
     def test_rank_worker_network_calls_have_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
             folder=Path(directory);(folder/'plan.json').write_text(json.dumps({'tasks':[['list',100]],'first':{}}))
@@ -138,6 +185,70 @@ class JobsTests(unittest.TestCase):
             with patch.object(jobs.steam_rankings,'fetch') as fetch,patch('time.monotonic',return_value=3):
                 with self.assertRaises(jobs.steam_rankings.RankingValidationTimeout):jobs.steam_rankings.worker(folder,0,deadline=2)
                 fetch.assert_not_called()
+    def test_clean_refresh_budget_returns_checkpoint_without_completion(self):
+        clock=FakeClock();worker=Mock();discovery=Mock()
+        def refresh(seconds):clock.sleep(seconds);raise BudgetExhausted('clean boundary')
+        worker.run.side_effect=refresh
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work(1,'google_play',0,120)
+        self.assertEqual(result,{'state':'checkpointed','discovery_pages':1,'phases':['refresh']})
+        discovery.run_page.assert_not_called()
+    def test_clean_later_slice_does_not_erase_unresolved_source_failure(self):
+        clock=FakeClock();worker=Mock()
+        def refresh(seconds):
+            clock.sleep(seconds)
+            if worker.run.call_count==1:raise PendingWork('provider outage')
+            raise BudgetExhausted('clean boundary')
+        worker.run.side_effect=refresh
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'provider outage'):jobs.work(1,'google_play',0,900)
+        self.assertGreater(worker.run.call_count,1)
+    def test_checkpoint_finalizer_never_assembles_incomplete_rankings(self):
+        worker=Mock();worker.request.return_value={'ready':False,'pending':1}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch.object(jobs.steam_rankings,'assemble') as assemble,patch('builtins.print') as output:
+            jobs.finalize(1,'steam',[{'state':'checkpointed'}])
+        assemble.assert_not_called()
+        self.assertEqual(worker.request.call_args.args[0]['action'],'status')
+        report=json.loads(output.call_args.args[0]);self.assertFalse(report['ready']);self.assertEqual(report['state'],'checkpointed')
+    def test_checkpoint_reports_require_all_slots_and_same_run(self):
+        github={'run_id':'99','sha':'a'*40,'attempt':1}
+        with tempfile.TemporaryDirectory() as directory,patch.object(jobs,'RANKS',Path(directory)),patch.object(jobs,'provenance',return_value=github),patch('builtins.print'):
+            for slot in range(60):jobs.save_report(1,'steam',slot,{'state':'complete','discovery_pages':0,'phases':[]})
+            self.assertEqual(len(jobs.read_reports(1,'steam')),60)
+            path=Path(directory)/'checkpoint-59.json';original=json.loads(path.read_text())
+            for key,value in [('slot',58),('provider','google_play'),('state','checkpointed'),('github',{**github,'run_id':'98'})]:
+                path.write_text(json.dumps({**original,key:value}))
+                with self.assertRaises(ValueError):jobs.read_reports(1,'steam')
+            path.unlink()
+            with self.assertRaises(FileNotFoundError):jobs.read_reports(1,'steam')
+
+    def test_actual_worker_clean_boundary_is_distinct_from_host_failure(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock()
+        with self.assertRaises(BudgetExhausted):Worker(1,Mock(),clock=clock.time,sleep=clock.sleep).run(60)
+        def failed(*args):raise OSError('host unavailable')
+        with self.assertRaises(PendingWork) as error:Worker(1,failed,clock=clock.time,sleep=clock.sleep).run(120)
+        self.assertNotIsInstance(error.exception,BudgetExhausted)
+    def test_actual_owner_source_failure_is_not_clean_budget(self):
+        from catalog_pipeline.steam_owners import SteamOwners
+        clock=FakeClock()
+        def rpc(payload,timeout):
+            return {'state':'pending','next_page':0} if payload['action']=='owners-state' else {'state':'reserved','checked_at':100}
+        def fetch(*args,**kwargs):clock.sleep(40);raise OSError('source failed')
+        with self.assertRaises(PendingWork) as error:SteamOwners(1,rpc,fetch=fetch,clock=clock.time,sleep=clock.sleep).run(200)
+        self.assertNotIsInstance(error.exception,BudgetExhausted)
+        with self.assertRaises(BudgetExhausted):SteamOwners(1,rpc,clock=lambda:135).run(200)
+    def test_checkpoint_artifact_exists_even_without_ranking_partition(self):
+        import yaml
+        for provider in ['google-play','steam']:
+            config=yaml.load(Path('.github/workflows/catalog-'+provider+'.yml').read_text(),Loader=yaml.BaseLoader)
+            uploads=[step for step in config['jobs']['workers']['steps'] if step.get('uses','').startswith('actions/upload-artifact')]
+            self.assertEqual(len(uploads),1)
+            self.assertIn('pipeline-rankings/checkpoint-*.json',uploads[0]['with']['path'])
+            for job in config['jobs'].values():
+                self.assertIn('always()',job['steps'][-1]['if'])
+                self.assertIn('ssh_transport.close()',job['steps'][-1]['run'])
+
     def test_bad_provenance_rejected_locally(self):
         for bad in [{'GITHUB_RUN_ID':'0'}, {'GITHUB_RUN_ID':'１２'}, {'GITHUB_SHA':'z'*40}, {'GITHUB_RUN_ATTEMPT':'-1'}]:
             with patch.dict('os.environ',{'GITHUB_RUN_ID':'9','GITHUB_SHA':'a'*40,'GITHUB_RUN_ATTEMPT':'1',**bad},clear=True):

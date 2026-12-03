@@ -145,7 +145,11 @@ def listing_record(appid, item, checked_at, tag_names):
             detail.pop(company, None)
     if 'iap' not in row:
         detail.pop('categories', None)
-    if 'header' not in assets or 'asset_url_format' not in assets:
+    # Existing Steam cards use the landscape header. Refresh both the preferred
+    # card image and its fallback; absent/malformed assets are not removals.
+    if detail.get('header_image'):
+        detail['card_image'] = detail['header_image']
+    else:
         detail.pop('header_image', None)
     if 'release' not in item or detail.get('release_label') is None:
         detail.pop('release_label', None)

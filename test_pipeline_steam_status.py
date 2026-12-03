@@ -4,7 +4,7 @@ import json
 import time
 import unittest
 from unittest.mock import Mock, patch
-from catalog_pipeline.steam import neutral_listing_issue, query_page
+from catalog_pipeline.steam import neutral_listing_issue, query_page, listing_record
 from catalog_pipeline.steam_free import listing_status_fields, store_listing_status, store_free_status
 from catalog_pipeline.steam_enrichment import ListingStatus, apply_listing_status
 from catalog_pipeline.steam_worker import SteamWorker
@@ -18,6 +18,48 @@ def document(coming=False, date='18 Apr, 2011', free=False):
 
 
 class SteamRealStatusCases(unittest.TestCase):
+    def test_mutable_details_refresh_even_with_known_free_and_release(self):
+        payload=document();payload['10']['data'].update(genres=[{'description':'Adventure'}],
+            categories=[{'description':'Single-player'}],achievements={'total':0})
+        value=listing_status_fields(10,payload)
+        source=Mock();source.fetch.return_value={10:value}
+        worker=SteamWorker(1,lambda *a:None,free_status=source,clock=lambda:0)
+        records={'steam:10':{'row':{'appid':10,'is_free':False,'coming_soon':False},
+            'detail':{'appid':10,'genres':['Old'],'achievements':51}}}
+        worker.enrich_records(records,100)
+        source.fetch.assert_called_once()
+        detail=records['steam:10']['detail']
+        self.assertEqual(detail['genres'],['Adventure'])
+        self.assertEqual(detail['categories'],['Single-player'])
+        self.assertEqual(detail['achievements'],0)
+
+    def test_optional_detail_unknowns_preserve_and_explicit_empty_replaces(self):
+        for fields in ({}, {'genres':None,'achievements':{'total':True}},
+                       {'genres':[{'description':''}],'achievements':{'total':-1}}):
+            payload=document();payload['10']['data'].update(fields)
+            value=listing_status_fields(10,payload)
+            detail={'genres':['Adventure'],'achievements':51}
+            apply_listing_status({},detail,value)
+            self.assertEqual(detail['genres'],['Adventure'])
+            self.assertEqual(detail['achievements'],51)
+        payload=document();payload['10']['data']['genres']=[]
+        detail={'genres':['Adventure']}
+        apply_listing_status({},detail,listing_status_fields(10,payload))
+        self.assertEqual(detail['genres'],[])
+
+    def test_current_landscape_header_updates_preferred_card_and_preserves_unknown(self):
+        item=fixture();item['assets'].update(header='new/header.jpg',
+            asset_url_format='steam/apps/10/${FILENAME}?t=123')
+        _,detail=listing_record(10,item,1800000000,{})
+        self.assertEqual(detail['card_image'],detail['header_image'])
+        self.assertTrue(detail['card_image'].endswith('/new/header.jpg?t=123'))
+        for assets in ({}, {'header':None,'asset_url_format':'steam/apps/10/${FILENAME}'},
+                       {'header':'../bad','asset_url_format':'steam/apps/10/${FILENAME}'}):
+            item['assets']=assets
+            _,detail=listing_record(10,item,1800000000,{})
+            self.assertNotIn('card_image',detail)
+            self.assertNotIn('header_image',detail)
+
     def test_live_query_end_omits_empty_items(self):
         document={'response':{'metadata':{'total_matching_records':203310,'start':203400,'count':0}}}
         with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(document).encode())):

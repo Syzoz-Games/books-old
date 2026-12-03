@@ -10,7 +10,7 @@ model=context.gameDetailView({...base,is_free:null,ads_supported:null,iap:null})
 assert.equal(model.apk.is_free,null);assert.equal(model.apk.ads_supported,null);assert.equal(model.apk.iap_supported,null);assert.equal(model.apk.iap_range,null);
 html=context.detailBadges(base,model);assert.ok(html.includes('In-app purchase status unknown'));assert.ok(html.includes('Ads status unknown'));assert.ok(!html.includes('No in-app purchases reported'));
 model=context.gameDetailView({...base,is_free:'1',ads_supported:'0',iap:'1'});
-assert.equal(model.apk.is_free,true);assert.equal(model.apk.ads_supported,false);assert.equal(model.apk.iap_supported,true);assert.equal(model.apk.iap_range,'$0.99–$9.99');
+assert.equal(model.apk.is_free,true);assert.equal(model.apk.ads_supported,false);assert.equal(model.apk.iap_supported,true);assert.equal(model.apk.iap_range,'Available','canonical flag without canonical range must not reuse stale APK prices');
 assert.equal(model.fields.screenshots[0],base.apk.screenshots[0],'missing Play media may use APK fallback');
 model=context.gameDetailView({...base,play:{screenshots:null}});assert.equal(model.fields.screenshots[0],base.apk.screenshots[0]);
 model=context.gameDetailView({...base,play:{screenshots:['https://example.com/new.png']}});assert.equal(model.fields.screenshots[0],'https://example.com/new.png');
@@ -19,3 +19,8 @@ assert.equal(model.apk.is_free,false);assert.equal(model.apk.iap_supported,null,
 model=context.gameDetailView({platform:'windows',package:'steam:570',steam:{categories:['In-App Purchases']}});assert.equal(model.apk.iap_supported,true,'legacy payload without canonical field remains supported');
 model=context.gameDetailView({platform:'mobile',package:'com.example.new',listing_source:'google_play',iap:true});assert.equal(model.apk.iap_range,'Available');
 console.log('Detail data: canonical commerce precedence, zero/unknown flags and explicit empty media passed');
+
+model=context.gameDetailView({...base,iap:true,iap_range:'$1.99–$49.99'});assert.equal(model.apk.iap_range,'$1.99–$49.99');
+model=context.gameDetailView({...base,iap:true,iap_range:null});assert.equal(model.apk.iap_range,'Available','explicit canonical unknown range suppresses old APK range');
+model=context.gameDetailView({...base,iap:false,iap_range:'$1.99–$49.99'});assert.equal(model.apk.iap_range,null,'false always suppresses contradictory range');
+model=context.gameDetailView({platform:'mobile',package:'com.example.playonly',iap:true,iap_range:'€0.99–€5.99'});assert.equal(model.apk.iap_range,'€0.99–€5.99','Play-only game requires no APK row');

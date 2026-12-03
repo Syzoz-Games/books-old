@@ -15,6 +15,10 @@ class PendingWork(RuntimeError):
     """Leave the host-owned lease pending; never report partial work as complete."""
 
 
+class BudgetExhausted(PendingWork):
+    """A clean checkpoint boundary reached its allotted runtime."""
+
+
 def fetch_play(packages, timeout=30, discovery=False):
     request = Request(PLAY_URL, data=request_body(packages), headers={
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -47,7 +51,8 @@ class Worker:
         return {'records': records}
 
     def enrich_records(self, records, deadline):
-        return records
+        from .market_ratings import enrich_market_ratings
+        return enrich_market_ratings(records, getattr(self, "market_codes", {}), deadline, clock=self.clock)
 
     def request(self, payload, deadline):
         """Keep this exact object through all retries after an ambiguous response."""
@@ -80,6 +85,7 @@ class Worker:
                 raise RuntimeError('Invalid claim response')
             packages = [g['package'] for g in claim['games']]
             self.validate_packages(packages)
+            self.market_codes = {g["package"]: g.get("market_codes", []) for g in claim["games"]}
             self.begin_batch()
             records, remaining = {}, packages
             failures = {}
@@ -121,7 +127,7 @@ class Worker:
             deferred_total += len(deferred)
             if deferred:
                 print(f'::warning::{len(deferred)} {self.provider} observations deferred; saved values retained and issues recorded.', flush=True)
-        raise PendingWork('Runtime ended before the host scan drained')
+        raise BudgetExhausted('Runtime ended before the host scan drained')
 
 
 def main():

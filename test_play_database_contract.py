@@ -2,6 +2,7 @@ import copy
 import json
 import unittest
 from urllib.parse import parse_qs
+from unittest.mock import patch
 from catalog_pipeline.play import FIELDS, listing_record, parse_response, request_body
 
 PACKAGE = 'com.example.game'
@@ -28,6 +29,33 @@ def response(data, package=PACKAGE):
 
 
 class PlayDatabaseContractTests(unittest.TestCase):
+    def test_contacts_projection_and_explicit_clear(self):
+        data = fixture()
+        data[1][2][69] = [[None, None, None, None, None, [None, None, 'https://example.com']], ['support@example.com'], None, None,
+                          [None, ['legal@example.com'], ['United Kingdom'], '+44 123']]
+        record = listing_record(data, PACKAGE, NOW)
+        self.assertIn(70, FIELDS)
+        self.assertEqual(record['play']['contacts'], {'website': 'https://example.com', 'support_email': 'support@example.com',
+                          'developer_email': 'legal@example.com', 'phone': '+44 123', 'address': 'United Kingdom'})
+        # A sparse projection uses the same verified mapping.
+        data[1][2] = [{str(i+1): v for i, v in enumerate(data[1][2]) if v is not None}]
+        self.assertEqual(listing_record(data, PACKAGE, NOW)['play']['contacts'], record['play']['contacts'])
+        for empty in ([], [None, None, None, None, []]):
+            data = fixture();data[1][2][69] = empty
+            self.assertEqual(listing_record(data, PACKAGE, NOW)['play']['contacts'], dict.fromkeys(record['play']['contacts']))
+        self.assertNotIn('contacts', listing_record(fixture(), PACKAGE, NOW)['play'])
+
+    def test_malformed_optional_contacts_preserve_valid_listing(self):
+        for contact in ({'bad': 'shape'}, ['unexpected text'], [None, [123]],
+                        [None, ['bad@example..com']], [[None, None, None, None, None, [None, None, 'javascript:alert(1)']]]):
+            data = fixture();data[1][2][69] = contact
+            with patch('builtins.print') as warning:
+                record = listing_record(data, PACKAGE, NOW)
+            self.assertEqual(record['metadata']['title'], 'Original game')
+            self.assertNotIn('contacts', record['play'])
+            warning.assert_called_once()
+            self.assertNotIn('bad@example', warning.call_args.args[0])
+
     def test_identity_metadata_metrics_media_and_dates(self):
         record = listing_record(fixture(), PACKAGE, NOW)
         self.assertEqual(record['metadata']['title'], 'Original game')
@@ -157,6 +185,14 @@ class PlayDatabaseContractTests(unittest.TestCase):
                 data = fixture(); data[1][2][13] = value
                 with self.assertRaisesRegex(ValueError, 'Invalid installs'):
                     listing_record(data, PACKAGE, NOW)
+
+    def test_iap_range_pair_and_verified_absence(self):
+        data = fixture(); data[1][2][19] = ['$0.99 - $19.99 per item']
+        commerce = listing_record(data, PACKAGE, NOW)['commerce']
+        self.assertEqual((commerce['iap'], commerce['iap_range']), (1, '$0.99 - $19.99 per item'))
+        data[1][2][19] = None
+        commerce = listing_record(data, PACKAGE, NOW)['commerce']
+        self.assertEqual((commerce['iap'], commerce['iap_range']), (0, None))
 
     def test_invalid_count_is_not_accepted(self):
         data = fixture(); data[1][2][51][2][1] = True

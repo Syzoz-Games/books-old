@@ -58,6 +58,10 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           overwrite: true
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"
+
   workers:
     name: steam worker ${{ matrix.worker }}
     needs: prepare
@@ -101,10 +105,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ranking-part-${{ github.run_id }}-${{ matrix.worker }}
-          path: pipeline-rankings/worker-*.json
+          path: |
+            pipeline-rankings/worker-*.json
+            pipeline-rankings/checkpoint-*.json
           if-no-files-found: error
           retention-days: 2
           overwrite: true
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"
+
   finalize:
     needs: [prepare, workers]
     runs-on: ubuntu-24.04
@@ -139,3 +149,6 @@ jobs:
           merge-multiple: true
       - name: Verify database completion
         run: python -m catalog_pipeline.jobs finalize --provider steam --cycle "$PIPELINE_CYCLE"
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"

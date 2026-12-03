@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {cacheMatchesCanonical}=require('./host/site/country-ratings.js');
+const snapshot={checked_at:100,markets:[{code:'US',rating:4.2,checked_at:100},{code:'GB',rating:4.8,checked_at:80}]};
+const canonical={score:4.3,count:100,source:'google_play',scope:'US',at:101};
+assert.equal(cacheMatchesCanonical(snapshot,canonical),false,'new US observation invalidates only that game cache');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,at:100}),true,'same clock preserves cache');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,at:99}),true,'late card does not invalidate newer country data');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,score:null,count:0}),false,'verified zero reviews replaces stale score');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,score:null,count:null}),true,'unknown score does not pretend to clear saved measurement');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,source:'apkpure'}),true,'APK source cannot override US');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,scope:'market_average'}),true,'market average is not US');
+assert.equal(cacheMatchesCanonical({markets:[{code:'GB',checked_at:200}]},canonical),false,'missing US needs current canonical projection');
+assert.equal(cacheMatchesCanonical(snapshot,null),true,'unrelated game observation leaves cache untouched');
+console.log('Country rating freshness: newer canonical US, zero, missing, source and per-game clocks passed');

@@ -56,6 +56,10 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           overwrite: true
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"
+
   workers:
     name: google_play worker ${{ matrix.worker }}
     needs: prepare
@@ -94,6 +98,16 @@ jobs:
         env:
           WORKER_SLOT: ${{ matrix.worker }}
         run: python -m catalog_pipeline.jobs work --provider google_play --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 21000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-${{ github.run_id }}-${{ matrix.worker }}
+          path: pipeline-rankings/checkpoint-*.json
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"
 
   finalize:
     needs: [prepare, workers]
@@ -123,5 +137,13 @@ jobs:
         with:
           name: pipeline-plan-${{ github.run_id }}
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: checkpoint-${{ github.run_id }}-*
+          path: pipeline-rankings
+          merge-multiple: true
       - name: Verify database completion
         run: python -m catalog_pipeline.jobs finalize --provider google_play --cycle "$PIPELINE_CYCLE"
+      - name: Close job SSH connection
+        if: ${{ always() && env.STEAM_SSH_CONTROL_PATH != '' }}
+        run: python -c "import ssh_transport; ssh_transport.close()"

@@ -1,6 +1,7 @@
 """Verified Play listing patches; descriptions remain owned by the website."""
 import datetime as dt
 import json
+import ipaddress
 import math
 import re
 from urllib.parse import urlencode, urlsplit
@@ -8,7 +9,7 @@ from urllib.parse import urlencode, urlsplit
 PACKAGE = re.compile(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+")
 GAME = re.compile(r"GAME_[A-Z]+(?:_[A-Z]+)*")
 # Same listing fields used by discovery, excluding full/short descriptions.
-FIELDS = (1, 11, 14, 20, 49, 52, 58, 69, 79, 80, 96, 97, 101, 119, 141, 146)
+FIELDS = (1, 11, 14, 20, 49, 52, 58, 69, 70, 79, 80, 96, 97, 101, 119, 141, 146)
 
 
 class NonGameListing(ValueError):
@@ -57,6 +58,60 @@ def listing_label_flag(value, name):
     if not isinstance(value, list) or value and value[0] is not None and not isinstance(value[0], str):
         raise ValueError('Invalid ' + name + ' label')
     return int(bool(value and isinstance(value[0], str) and value[0].strip()))
+
+
+CONTACT_FIELDS = ('website', 'support_email', 'developer_email', 'phone', 'address')
+
+
+def contact_record(value):
+    """A complete recognized contact projection; None means no observation."""
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError('Invalid contacts structure')
+
+    def slot(*path):
+        current = value
+        for index in path:
+            if current is None:
+                return None
+            if not isinstance(current, list):
+                raise ValueError('Invalid contacts structure')
+            current = current[index] if index < len(current) else None
+        return current
+
+    raw = {'website': slot(0, 5, 2), 'support_email': slot(1, 0),
+           'developer_email': slot(4, 1, 0), 'phone': slot(4, 3),
+           'address': slot(4, 2, 0)}
+    result = {}
+    for name, value in raw.items():
+        if value is None:
+            result[name] = None
+            continue
+        if not isinstance(value, str):
+            raise ValueError('Invalid contact text')
+        value = value.strip()
+        if not value:
+            result[name] = None
+            continue
+        maximum = 8192 if name == 'website' else 320 if name.endswith('email') else 2000
+        if len(value.encode('utf-8')) > maximum:
+            raise ValueError('Contact text too long')
+        if name == 'website':
+            parsed = urlsplit(value)
+            if not value.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in value) or parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError('Invalid contact website')
+            parsed.port  # Reject malformed or out-of-range ports before host validation.
+            if ':' in parsed.hostname:
+                ipaddress.IPv6Address(parsed.hostname)
+            elif any(not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label) for label in parsed.hostname.rstrip('.').split('.')):
+                raise ValueError('Invalid contact website')
+        elif name.endswith('email'):
+            parts = value.rsplit('@', 1)
+            if len(parts) != 2 or len(value) > 254 or len(parts[0]) > 64 or not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+", parts[0]) or parts[0].startswith('.') or parts[0].endswith('.') or '..' in parts[0] or '.' not in parts[1] or any(not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label) for label in parts[1].split('.')):
+                raise ValueError('Invalid contact email')
+        result[name] = value
+    return result
 
 
 def request_body(packages):
@@ -119,6 +174,14 @@ def listing_record(data, package, checked_at):
             raise ValueError('Invalid update date')
         metadata['update_date'] = dt.datetime.fromtimestamp(updated, dt.timezone.utc).isoformat()
     play = {'package': package, 'checked_at': checked_at, 'source': 'Google Play · US'}
+    try:
+        contacts = contact_record(field(70))
+    except ValueError:
+        # Optional public contacts must not poison a valid listing or clear saved data.
+        print('::warning::Google Play contact fields unavailable for '+package+'; saved contacts preserved.', flush=True)
+    else:
+        if contacts is not None:
+            play['contacts'] = contacts
     installs = field(14)
     if installs is not None:
         if not isinstance(installs, list):
@@ -193,7 +256,9 @@ def listing_record(data, package, checked_at):
     # These requested fields are nullable labels, not missing numeric observations.
     # Full identity/category validation above prevents an incomplete/error response clearing them.
     commerce['ads_supported'] = listing_label_flag(field(49), 'ads')
-    commerce['iap'] = listing_label_flag(field(20), 'IAP')
+    iap_label = field(20)
+    commerce['iap'] = listing_label_flag(iap_label, 'IAP')
+    commerce['iap_range'] = iap_label[0].strip() if commerce['iap'] else None
     return {'metadata': metadata, 'play': play, 'categories': cats, 'commerce': commerce}
 
 

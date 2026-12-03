@@ -1,6 +1,7 @@
 """GitHub job entry points for the two provider workflows."""
 import argparse
 from contextlib import nullcontext
+from collections import deque
 import json
 import os
 import re
@@ -11,7 +12,7 @@ from urllib.request import urlopen
 
 import ssh_transport
 import steam_rankings
-from .worker import Worker, PendingWork
+from .worker import Worker, PendingWork, BudgetExhausted
 from .discovery import PlayDiscovery
 from .steam_discovery import SteamDiscovery
 from .steam_worker import SteamWorker
@@ -80,79 +81,129 @@ def work(cycle, provider, slot, seconds):
         raise ValueError('Invalid worker bounds')
     plan = read_plan(cycle, provider)
     bind_run(cycle, provider)
-    started = time.monotonic()
-    deadline = started+seconds
-    # Discovery must not starve updates to saved games. Steam's ranking/owner
-    # lanes share the first half; unused time is borrowed back after refresh.
-    refresh_reserved = max(60, seconds//2)
-    collection_deadline = deadline-refresh_reserved
-    discovery_deadline = started+(collection_deadline-started)/(2 if provider == 'steam' else 1)
-    pending_pages = list(range(slot, plan['discovery']['pages'], WORKERS))
-    pending_phases = []
+    deadline = time.monotonic()+seconds
+    pages = deque(range(slot, plan['discovery']['pages'], WORKERS))
+    page_attempts, exhausted_pages = {}, []
+    errors = {}
+    refresh_done = False
+    rankings_done = provider != 'steam'
+    owners_done = provider != 'steam' or slot != 0
+    ranking_attempts = 0
+    final_discovery_attempted = False
     with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
-        discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc, plan['tags'], free_status=free_status)
-        def discover(until):
-            nonlocal pending_pages
-            remaining_pages = []
-            for index, page in enumerate(pending_pages):
+        discovery = PlayDiscovery(cycle, rpc, page_stride=WORKERS) if provider == 'google_play' else SteamDiscovery(cycle, rpc, plan['tags'], free_status=free_status)
+        if provider == 'steam':
+            from .steam_enrichment import PublicBuilds
+            from collect import fetch_engines
+            worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
+        else:
+            worker = Worker(cycle, rpc)
+        owners = None
+        if not owners_done:
+            from .steam_owners import SteamOwners
+            owners = SteamOwners(cycle, rpc)
+
+        def discover(until, final=False):
+            # Visit each currently queued page at most once in this slice. A bad
+            # page goes behind the others; its durable host receipt stays pending.
+            for _ in range(len(pages)):
                 if time.monotonic() > until-65:
-                    remaining_pages.extend(pending_pages[index:])
                     break
+                page = pages.popleft()
+                page_attempts[page] = page_attempts.get(page, 0)+1
                 try:
                     print(json.dumps(discovery.run_page(plan['discovery'], page, until)), flush=True)
+                    errors.pop('page:'+str(page), None)
                 except (PendingWork, OSError) as error:
-                    # The receipt stays unfinished. Other pages and saved-game
-                    # refresh can still make progress during this same run.
-                    remaining_pages.append(page)
+                    if not isinstance(error, BudgetExhausted):errors['page:'+str(page)] = str(error)[:250]
+                    (exhausted_pages if final or page_attempts[page]>=2 else pages).append(page)
                     print(json.dumps({'phase':'discovery_pending','page':page,'error':str(error)[:250]}), flush=True)
-            pending_pages = remaining_pages
-        discover(discovery_deadline)
-        # Keep ranking collection before the rate-limited ownership lane.
-        if provider == 'steam':
-            try:
-                steam_rankings.worker(RANKS, slot, deadline=collection_deadline)
-            except (PendingWork, OSError, ValueError) as error:
-                pending_phases.append('rankings')
-                print(json.dumps({'phase':'rankings_pending','error':str(error)[:250]}), flush=True)
-        if provider == 'steam' and slot == 0:
-            from .steam_owners import SteamOwners
-            try:
-                SteamOwners(cycle, rpc).run(collection_deadline)
-            except (PendingWork, OSError, ValueError) as error:
-                pending_phases.append('owners')
-                print(json.dumps({'phase':'owners_pending','error':str(error)[:250]}), flush=True)
-        remaining = int(deadline-time.monotonic())
-        if remaining < 60:
-            pending_phases.append('refresh')
-        else:
-            if provider == 'steam':
-                from .steam_enrichment import PublicBuilds
-                from collect import fetch_engines
-                worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
-            else:
-                worker = Worker(cycle, rpc)
-            try:
-                print(json.dumps(worker.run(remaining)), flush=True)
-            except PendingWork as error:
-                pending_phases.append('refresh')
-                print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)
-        # A drained refresh often leaves most of its reserve unused. Spend that
-        # time on the remaining discovery pages, at most one extra pass.
-        if pending_pages and time.monotonic() < deadline-70:
-            discover(deadline-5)
-        if pending_pages or pending_phases:
-            raise PendingWork('Worker checkpointed unfinished work: '+json.dumps({'discovery_pages':len(pending_pages),'phases':pending_phases}))
+
+        while time.monotonic() < deadline-70:
+            round_started = time.monotonic()
+            # Saved-game writes begin before the first sitemap page. Bounded
+            # slices then alternate with discovery instead of waiting hours.
+            if not refresh_done:
+                budget = min(180, max(80, int((deadline-time.monotonic()-5)/3)))
+                budget = min(budget, int(deadline-time.monotonic()-5))
+                if budget >= 70:
+                    try:
+                        result = worker.run(budget)
+                        if not isinstance(result, dict) or result.get('state') != 'drained':
+                            raise RuntimeError('Unexpected refresh slice result')
+                        refresh_done = True
+                        errors.pop("refresh", None)
+                        print(json.dumps(result), flush=True)
+                    except PendingWork as error:
+                        if not isinstance(error, BudgetExhausted):errors["refresh"] = str(error)[:250]
+                        # A slice deadline is not completion. Only the explicit
+                        # host-drained response can clear this pending lane.
+                        print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)
+            # Rankings still precede ownership. Increase a slow partition's
+            # allowance on later rounds; give it the rest when other lanes finish.
+            if not rankings_done and time.monotonic() < deadline-70:
+                alone = refresh_done and not pages and not exhausted_pages and owners_done
+                until = deadline-5 if alone else min(deadline-5, time.monotonic()+min(900,300*2**min(ranking_attempts,2)))
+                ranking_attempts += 1
+                try:
+                    steam_rankings.worker(RANKS, slot, deadline=until)
+                    rankings_done = True
+                    errors.pop("rankings", None)
+                except (PendingWork, OSError, ValueError) as error:
+                    if not isinstance(error, (BudgetExhausted, steam_rankings.RankingBudgetExhausted)):errors['rankings'] = str(error)[:250]
+                    print(json.dumps({'phase':'rankings_pending','error':str(error)[:250]}), flush=True)
+            if pages and time.monotonic() < deadline-70:
+                alone = refresh_done and rankings_done and owners_done
+                discover(deadline-5 if alone else min(deadline-5,time.monotonic()+180))
+            # 240 seconds permits the source's two one-minute-separated empty
+            # end-page confirmations while still yielding back to saved games.
+            if not owners_done and time.monotonic() < deadline-70:
+                alone = refresh_done and rankings_done and not pages and not exhausted_pages
+                until = deadline-5 if alone else min(deadline-5,time.monotonic()+240)
+                try:
+                    result = owners.run(until)
+                    if not isinstance(result, dict) or result.get('state') != 'done':
+                        raise RuntimeError('Unexpected ownership slice result')
+                    owners_done = True
+                    errors.pop("owners", None)
+                except (PendingWork, OSError, ValueError) as error:
+                    if not isinstance(error, BudgetExhausted):errors['owners'] = str(error)[:250]
+                    print(json.dumps({'phase':'owners_pending','error':str(error)[:250]}), flush=True)
+            if refresh_done and rankings_done and owners_done and not pages:
+                if exhausted_pages and not final_discovery_attempted and time.monotonic() < deadline-70:
+                    # A legitimate slow page must not be trapped forever by the
+                    # fairness quantum. Once all other work has drained, allow
+                    # one final pass with the complete remaining job budget.
+                    pages.extend(exhausted_pages);exhausted_pages.clear()
+                    final_discovery_attempted = True
+                    discover(deadline-5, final=True)
+                if not pages:
+                    break
+            # A source/host may reject immediately. Avoid an unbounded tight
+            # retry loop when no lane spent meaningful wall time this round.
+            elapsed = time.monotonic()-round_started
+            if elapsed < 5 and time.monotonic() < deadline-70:
+                time.sleep(min(5-elapsed,max(0,deadline-time.monotonic()-70)))
+        pending_phases = [name for name,done in [('refresh',refresh_done),('rankings',rankings_done),('owners',owners_done)] if not done]
+        if errors:
+            raise PendingWork('Worker has unresolved failures: '+json.dumps(errors))
+        return {'state':'checkpointed' if pages or exhausted_pages or pending_phases else 'complete',
+                'discovery_pages':len(pages)+len(exhausted_pages), 'phases':pending_phases}
 
 
-def finalize(cycle, provider):
+def finalize(cycle, provider, reports=None):
     plan = read_plan(cycle, provider)
     bind_run(cycle, provider)
     worker = Worker(cycle, rpc)
     deadline = time.monotonic()+1500
     def call(action, **fields):
         if time.monotonic() > deadline-5:
-            raise PendingWork('Finalizer checkpointed before runtime limit')
+            raise BudgetExhausted('Finalizer checkpointed before runtime limit')
         return worker.request({'schema': 2, 'cycle': cycle, 'provider': provider, 'action': action, **fields}, min(deadline,time.monotonic()+90))
+    if reports is not None and any(report['state']=='checkpointed' for report in reports):
+        status = call('status')
+        print(json.dumps({'provider':provider,'cycle':cycle,'state':'checkpointed','ready':False,'status':status}), flush=True)
+        return
     if call('discovery-finish')['state'] != 'done':
         raise PendingWork('Discovery pages remain incomplete')
     if provider == 'steam':
@@ -192,6 +243,34 @@ def finalize(cycle, provider):
     print(json.dumps({'provider': provider, 'cycle': cycle, 'ready': True, 'status': status}))
 
 
+def save_report(cycle, provider, slot, result):
+    RANKS.mkdir(parents=True, exist_ok=True)
+    report = {**result, 'cycle':cycle, 'provider':provider, 'slot':slot, 'github':provenance()}
+    (RANKS/f'checkpoint-{slot}.json').write_text(json.dumps(report), encoding='utf8')
+    print(json.dumps(report), flush=True)
+
+
+def read_reports(cycle, provider):
+    current = provenance()
+    reports = []
+    for slot in range(WORKERS):
+        report = json.loads((RANKS/f'checkpoint-{slot}.json').read_text())
+        saved = report.get('github', {})
+        if (report.get('cycle') != cycle or report.get('provider') != provider or
+            type(report.get('slot')) is not int or report['slot'] != slot or
+            report.get('state') not in ('complete','checkpointed') or
+            saved.get('run_id') != current['run_id'] or saved.get('sha') != current['sha'] or
+            type(saved.get('attempt')) is not int or not 1 <= saved['attempt'] <= current['attempt']):
+            raise ValueError('Invalid worker checkpoint provenance')
+        if type(report.get('discovery_pages')) is not int or report['discovery_pages']<0 or not isinstance(report.get('phases'),list) or any(x not in ('refresh','rankings','owners') for x in report['phases']):
+            raise ValueError('Invalid worker checkpoint state')
+        pending = bool(report['discovery_pages'] or report['phases'])
+        if pending != (report['state']=='checkpointed'):
+            raise ValueError('Contradictory worker checkpoint state')
+        reports.append(report)
+    return reports
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['prepare', 'work', 'finalize'])
@@ -201,8 +280,12 @@ def main():
     parser.add_argument('--seconds', type=int, default=21000)
     args = parser.parse_args()
     if args.action == 'prepare':prepare(args.cycle, args.provider)
-    elif args.action == 'work':work(args.cycle, args.provider, args.slot, args.seconds)
-    else:finalize(args.cycle, args.provider)
+    elif args.action == 'work':save_report(args.cycle, args.provider, args.slot, work(args.cycle, args.provider, args.slot, args.seconds))
+    else:
+        reports = read_reports(args.cycle, args.provider)
+        try:finalize(args.cycle, args.provider, reports)
+        except BudgetExhausted as error:
+            print(json.dumps({'provider':args.provider,'cycle':args.cycle,'state':'checkpointed','ready':False,'reason':str(error)}), flush=True)
 
 
 if __name__ == '__main__':main()

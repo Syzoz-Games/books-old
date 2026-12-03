@@ -14,6 +14,16 @@ class TransportTests(unittest.TestCase):
   for rc,error in [(2,RuntimeError),(75,OSError),(255,OSError)]:
    with patch('subprocess.run',return_value=subprocess.CompletedProcess([],rc,b'',b'secret')),self.assertRaises(error) as caught:ssh_transport.request({},'secret',25)
    self.assertNotIn('secret',str(caught.exception))
+ def test_private_job_connection_reuse_preserves_request_auth(self):
+  with patch.dict(os.environ,{'STEAM_SSH_CONTROL_PATH':'/private-job/control'}),patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,b'{"saved":1}',b'')) as run:
+   for number in range(2):ssh_transport.request({'batch':number},'secret',25,protocol='catalog-database-v2')
+   for number,call in enumerate(run.call_args_list):
+    command=call.args[0]
+    self.assertIn('ControlMaster=auto',command);self.assertIn('ControlPersist=60',command)
+    self.assertIn('ControlPath=/private-job/control',command)
+    self.assertIn('StrictHostKeyChecking=yes',command)
+    self.assertEqual(command[-1],'catalog-database-v2')
+    self.assertEqual(json.loads(call.kwargs['input']),{'token':'secret','request':{'batch':number}})
  def test_bad_reply(self):
   for body,error in [(b'<html>',OSError),(b'[]',RuntimeError),(b'{"error":"secret"}',RuntimeError)]:
    with patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,body,b'')),self.assertRaises(error):ssh_transport.request({},'secret',25)
