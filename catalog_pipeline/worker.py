@@ -35,6 +35,11 @@ def fetch_play(packages, timeout=30, discovery=False):
     if len(body) > 8_000_000:
         raise ValueError('Play response exceeds limit')
     records,errors=parse_response(body, packages, observed, discovery=discovery)
+    # One storefront's not-found response is not worldwide removal.
+    for package, row in list(records.items()):
+        if row.get('availability') == 'removed':
+            del records[package]
+            errors[package] = {'code': 'play_country_unconfirmed'}
     missing=[p for p,row in records.items() if isinstance(row.get('play'),dict) and 'release_ts' not in row['play']]
     remaining=deadline-time.monotonic()
     if not missing or remaining<2:
@@ -146,7 +151,7 @@ class Worker:
             deferred = dict(invalid)
             for package in remaining:
                 reason = failures.get(package)
-                if isinstance(reason, dict) and reason.get('code') in ('play_non_game_category','steam_listing_unavailable','steam_ineligible_listing'):
+                if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','steam_listing_unavailable','steam_ineligible_listing'):
                     detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows')}
                 else:
                     detail = {'code':'provider_read_failed'}

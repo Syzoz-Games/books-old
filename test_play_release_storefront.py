@@ -22,6 +22,13 @@ class ReleaseStorefrontTests(unittest.TestCase):
         release=parse_release_response((FIXTURES/'hey-duggee-gb.json').read_bytes(),[PACKAGE])[PACKAGE]
         self.assertEqual(release,{'release_ts':1469802789,'release_date':'Jul 29, 2016'})
 
+    def test_single_market_not_found_is_deferred_not_removed(self):
+        raw=json.dumps([['wrb.fr','Ws7gDc',None,None,None,[5],PACKAGE]]).encode()
+        with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)):
+            records,errors=fetch_play([PACKAGE])
+        self.assertEqual(records,{})
+        self.assertEqual(errors,{PACKAGE:{'code':'play_country_unconfirmed'}})
+
     def test_projection_requests_only_release_not_foreign_metrics(self):
         calls=json.loads(parse_qs(request_body([PACKAGE],fields=(11,)).decode())['f.req'][0])
         self.assertEqual(json.loads(calls[0][0][1])[2],[[11]])

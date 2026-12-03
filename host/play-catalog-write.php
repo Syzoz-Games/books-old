@@ -9,6 +9,7 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
  if(!$records||count($records)>500||array_is_list($records))throw new InvalidArgumentException('Invalid Play catalog batch');
  $prepared=[];
  foreach($records as $package=>$record){if(!github_metadata_package($package)||!is_array($record))throw new InvalidArgumentException('Invalid Play record');
+  if($workerPatch&&($record['availability']??null)==='removed')throw new InvalidArgumentException('Worldwide removal requires complete country verification; single-market removals disabled');
   if(($record['availability']??null)==='removed'){$at=$record['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid removal timestamp');$prepared[$package]=['removed_at'=>$at];continue;}
   $metadata=$record['metadata']??null;$play=$record['play']??null;$commerce=$record['commerce']??[];$categories=$record['categories']??null;
   if(!is_array($metadata)||!is_array($play)||($play['package']??null)!==$package||!is_array($commerce)||!is_array($categories)||!array_is_list($categories)||!$categories||count($categories)>40)throw new InvalidArgumentException('Incomplete Play listing');github_metadata_detail($metadata,$package);
