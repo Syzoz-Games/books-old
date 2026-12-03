@@ -137,7 +137,7 @@ class Worker:
                     raise PendingWork('Runtime ended with a pending provider batch')
                 try:
                     found, errors = self.fetch(remaining, timeout=min(30, deadline - self.clock() - 5))
-                except (OSError, ValueError):
+                except (OSError, ValueError, HTTPException):
                     found, errors = {}, {p: 'Provider response unavailable' for p in remaining}
                 if set(found) - set(remaining) or set(errors) - set(remaining) or set(found) & set(errors):
                     raise RuntimeError('Invalid provider response coverage')

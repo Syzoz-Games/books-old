@@ -1,5 +1,6 @@
 import copy
 import unittest
+from http.client import IncompleteRead
 from catalog_pipeline.worker import Worker, PendingWork
 
 
@@ -70,6 +71,28 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(PendingWork):
             self.worker(fetch=fetch).run()
         self.assertEqual([c['action'] for c in self.calls], ['claim'])
+    def test_truncated_http_response_retries_before_submit(self):
+        reads = []
+        def fetch(packages, timeout):
+            reads.append(list(packages))
+            if len(reads) == 1:
+                raise IncompleteRead(b'partial response')
+            return self.fetch(packages, timeout)
+        result = self.worker(fetch=fetch).run()
+        self.assertEqual(reads, [['com.example.a', 'com.example.b']] * 2)
+        self.assertEqual(result['batches_submitted'], 1)
+        self.assertEqual(len(self.calls[1]['records']), 2)
+
+    def test_repeated_truncated_response_keeps_lease_pending(self):
+        reads = []
+        def fetch(packages, timeout):
+            reads.append(list(packages))
+            raise IncompleteRead(b'partial response')
+        with self.assertRaises(PendingWork):
+            self.worker(fetch=fetch).run()
+        self.assertEqual(len(reads), 3)
+        self.assertEqual([c['action'] for c in self.calls], ['claim'])
+
     def test_individual_failed_read_keeps_success_and_audits_missing(self):
         def fetch(packages, timeout):
             found = {'com.example.a': {'play': {'package':'com.example.a'}}} if 'com.example.a' in packages else {}
