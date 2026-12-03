@@ -1,15 +1,79 @@
+import io
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 from catalog_pipeline.discovery import PlayDiscovery
-from play_discovery import sitemap_url
+from catalog_pipeline.worker import PendingWork
+from play_discovery import get, sitemap_url
 
 class PlayDiscoveryURLs(unittest.TestCase):
     def test_actual_published_filename(self):
         self.assertEqual(sitemap_url("2026-12-02_123456789",4,80),"https://play.google.com/sitemaps/play_sitemaps_2026-12-02_123456789-00004-of-80.xml.gz")
     def test_worker_uses_shared_builder(self):
-        worker=PlayDiscovery(1,lambda payload,timeout:{"processed":0})
+        worker=PlayDiscovery(1,lambda payload,timeout:{"processed":0},clock=lambda:0)
         with patch("catalog_pipeline.discovery.sitemap",return_value=([],{})) as fetch:
-            worker.run_page({"snapshot":"2026-12-02_123456789","pages":80},4,worker.worker.clock()+120)
-        fetch.assert_called_once_with(sitemap_url("2026-12-02_123456789",4,80))
+            worker.run_page({"snapshot":"2026-12-02_123456789","pages":80},4,120)
+        fetch.assert_called_once_with(sitemap_url("2026-12-02_123456789",4,80),deadline=85)
+
+class PlayDiscoveryRetryTests(unittest.TestCase):
+    plan={'snapshot':'2026-12-02_123456789','pages':80}
+    package='com.example.game'
+    def setUp(self):
+        self.calls=[];self.clock=0
+    def rpc(self,payload,timeout):
+        self.calls.append(payload)
+        action=payload['action']
+        if action=='discovery-page-current':return {'page':None}
+        if action=='discovery-page':return {'processed':0,'total':1}
+        if action=='discovery-known':return {'packages':[]}
+        if action=='discovery-submit':return {'processed':1}
+        self.fail('Unexpected operation '+action)
+    def worker(self):
+        return PlayDiscovery(1,self.rpc,clock=lambda:self.clock,sleep=lambda n:setattr(self,'clock',self.clock+n))
+    def test_completed_page_does_not_redownload_or_refetch(self):
+        worker=PlayDiscovery(1,lambda *a:{'page':{'processed':39,'total':39}})
+        with patch('catalog_pipeline.discovery.sitemap') as sitemap:
+            self.assertEqual(worker.run_page(self.plan,0,10**20),{'page':0,'processed':39})
+            sitemap.assert_not_called()
+    def test_transport_failure_retries_before_submission(self):
+        outcome={self.package:{'availability':'removed','evidence':'play_rpc_not_found'}}
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',side_effect=[OSError('timeout'),(outcome,{})]) as fetch:
+            self.assertEqual(self.worker().run_page(self.plan,0,200)['processed'],1)
+        self.assertEqual(fetch.call_count,2)
+        submitted=[p for p in self.calls if p['action']=='discovery-submit']
+        self.assertEqual(len(submitted),1)
+        self.assertEqual(submitted[0]['excluded'],outcome)
+    def test_unresolved_never_marks_page_complete(self):
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',side_effect=OSError('timeout')) as fetch:
+            with self.assertRaises(PendingWork):self.worker().run_page(self.plan,0,200)
+        self.assertEqual(fetch.call_count,3)
+        self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+    def test_retry_stops_at_deadline(self):
+        def fetch(*a,**k):self.clock=80;return {},{self.package:'bad'}
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',side_effect=fetch) as mocked:
+            with self.assertRaises(PendingWork):self.worker().run_page(self.plan,0,100)
+        self.assertEqual(mocked.call_count,1)
+        self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+    def test_bad_saved_cursor_is_rejected(self):
+        worker=PlayDiscovery(1,lambda *a:{'page':{'processed':2,'total':1}})
+        with patch('catalog_pipeline.discovery.sitemap') as fetch:
+            with self.assertRaises(ValueError):worker.run_page(self.plan,0,10**20)
+            fetch.assert_not_called()
+    def test_unrequested_observations_are_rejected(self):
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',return_value=({'com.other.game':{}},{})):
+            with self.assertRaises(ValueError):self.worker().run_page(self.plan,0,200)
+        self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+
+class SitemapDeadlineTests(unittest.TestCase):
+    def test_long_retry_after_does_not_sleep_past_deadline(self):
+        error=HTTPError('https://example.com',503,'busy',{'Retry-After':'3600'},io.BytesIO())
+        with patch('play_discovery.time.monotonic',return_value=0),patch('play_discovery.urlopen',side_effect=error),patch('play_discovery.time.sleep') as sleep:
+            with self.assertRaises(TimeoutError):get('https://example.com',lambda r:None,deadline=90)
+            sleep.assert_not_called()
+    def test_socket_timeout_is_remaining_budget(self):
+        with patch('play_discovery.time.monotonic',return_value=10),patch('play_discovery.urlopen') as request:
+            request.return_value.__enter__.return_value=io.BytesIO(b'ok')
+            self.assertEqual(get('https://example.com',lambda r:r.read(),deadline=15),b'ok')
+        request.assert_called_once_with('https://example.com',timeout=5)
 
 if __name__=="__main__":unittest.main()

@@ -43,25 +43,40 @@ def retry_delay(error):
         return 0
 
 
-def get(url, parser, missing_ok=False):
+def get(url, parser, missing_ok=False, deadline=None):
+    def remaining():
+        left = 30 if deadline is None else deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("Provider download deadline reached")
+        return min(30, left)
+
+    def wait(seconds):
+        if deadline is not None and seconds >= deadline - time.monotonic():
+            raise TimeoutError("Provider retry would exceed deadline")
+        time.sleep(seconds)
+
     for attempt in range(4):
         try:
-            with urlopen(url, timeout=30) as response:
-                return parser(response)
+            with urlopen(url, timeout=remaining()) as response:
+                result = parser(response)
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Provider download deadline reached")
+            return result
         except HTTPError as err:
+            delay = retry_delay(err)
+            err.close()
             if missing_ok and err.code in (404, 410):
                 return None
             if err.code not in TRANSIENT_HTTP or attempt == 3:
                 raise
-            delay = retry_delay(err)
             if missing_ok and delay > 30:
                 raise
-            time.sleep(delay or 2 ** (attempt + 1))
+            wait(delay or 2 ** (attempt + 1))
         except READ_ERRORS as err:
             if attempt == 3:
                 raise
             print(f"Retrying download {attempt + 1}/3: {type(err).__name__}: {url}", flush=True)
-            time.sleep(2 ** (attempt + 1))
+            wait(2 ** (attempt + 1))
 
 
 def sitemap_url(tag, index, total):
@@ -117,7 +132,7 @@ def packages(response):
     return sorted(ids)
 
 
-def sitemap(url, previous=None, now=None):
+def sitemap(url, previous=None, now=None, deadline=None):
     """Validate saved files cheaply; force a full content check at least weekly."""
     previous = previous or {}
     now = int(time.time()) if now is None else now
@@ -138,7 +153,7 @@ def sitemap(url, previous=None, now=None):
         return (None if state["packages_sha256"] == previous.get("packages_sha256") else ids), state
 
     try:
-        return get(Request(url, headers=headers), read)
+        return get(Request(url, headers=headers), read, deadline=deadline)
     except HTTPError as error:
         if error.code != 304 or not headers:
             raise
