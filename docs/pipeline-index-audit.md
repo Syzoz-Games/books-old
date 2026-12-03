@@ -1,5 +1,11 @@
 # Pipeline indexing verification — 2026-12-03
 
+## Deployment follow-up
+
+The staged-only deployment notes below describe the earlier audit. Live SHA-256 verification now matches the repository for `pipeline-index.php`, `pipeline-cycle.php`, `search-sync.php`, `maintenance-gate.php` and `pipeline-cleanup.php`. Bounded cleanup has also been deployed; it preserves active/pending work, the recent terminal cycles and required ownership source receipts. This closes the earlier receipt-retention implementation gap.
+
+Actual cycle 47 remains in Google Play. No production Play → Steam → index → next-cycle completion has yet been observed, so the isolated tests and matching deployments do not constitute full-cycle proof.
+
 ## Fixes
 
 - Ordinary `catalog-maintenance.php` now defers when any cycle is active, including a paused active cycle. It performs neither search nor growth maintenance in that case.

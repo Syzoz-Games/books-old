@@ -1,5 +1,15 @@
 # Google Play mutable-field coverage audit
 
+## Deployment follow-up — 2026-12-03
+
+The initial audit below is historical; its contacts/IAP/regional-rating gaps have since been implemented. Current `catalog_pipeline/play.py` requests field 70 and writes website, support/developer email, phone and address through the shared canonical contact writer. These fields live in `play_details` with their independent observation clock. Malformed optional contacts preserve previous values without rejecting core listing updates. The account badge remains explicitly inferred.
+
+IAP range now writes to `game_commerce.iap_range`; the old `apk_details.iap_range` column was migrated, parity-checked and removed. Due, already-saved non-US rating markets are attached to bounded claims and refreshed through `market_ratings.py`; missing readings preserve saved scores. US remains the canonical listing rating. No unused privacy/content-rating/target-SDK columns were added. Description and APK-version-only attributes retain their documented site/source ownership.
+
+Live `play-contacts.php` and `play-catalog-write.php` SHA-256 hashes match the current repository (`676eb1172739…`, `d2a068004753…`). Run 47190228917 uses the updated worker and preserved cycle 47 checkpoints. Its full cycle is still incomplete; this confirms deployed field coverage, not successful refresh of every catalog row.
+
+## Initial audit
+
 Read-only source/schema/provider inspection on 2026-12-03. No schema edits, data changes, deployment, or control actions by this audit.
 
 ## Current worker coverage
