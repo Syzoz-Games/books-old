@@ -3,18 +3,22 @@ run-name: Google Play catalog · cycle ${{ inputs.cycle }} · ${{ inputs.dispatc
 on:
   workflow_dispatch:
     inputs:
+      test_package:
+        description: Single-game diagnostic fetch only; never starts the loop
+        type: string
+        required: false
       cycle:
         description: Host-owned database cycle ID
         type: string
-        required: true
+        required: false
       dispatch_key:
         description: Dispatch correlation ID
         type: string
-        required: true
+        required: false
       dispatch_token:
         description: Host-issued stage ticket
         type: string
-        required: true
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -24,7 +28,28 @@ env:
   PIPELINE_CYCLE: ${{ inputs.cycle }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
 jobs:
+  single_game_test:
+    if: ${{ inputs.test_package != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch exactly one game with the production parser
+        env:
+          TEST_PACKAGE: ${{ inputs.test_package }}
+        run: python -m catalog_pipeline.single_game_test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: single-game-observation
+          path: single-game-observation.json
+          if-no-files-found: error
+          retention-days: 2
+
   prepare:
+    if: ${{ inputs.test_package == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
