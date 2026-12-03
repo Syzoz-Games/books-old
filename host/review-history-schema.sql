@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS review_samples (
+ game_id BIGINT UNSIGNED NOT NULL,
+ sample_day INT UNSIGNED NOT NULL,
+ observed_at BIGINT UNSIGNED NOT NULL,
+ total_reviews BIGINT UNSIGNED NOT NULL,
+ source VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ PRIMARY KEY(game_id,sample_day)
+) ENGINE=InnoDB;

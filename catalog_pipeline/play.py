@@ -1,0 +1,214 @@
+"""Verified Play listing patches; descriptions remain owned by the website."""
+import datetime as dt
+import json
+import math
+import re
+from urllib.parse import urlencode, urlsplit
+
+PACKAGE = re.compile(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+")
+GAME = re.compile(r"GAME_[A-Z]+(?:_[A-Z]+)*")
+# Same listing fields used by discovery, excluding full/short descriptions.
+FIELDS = (1, 11, 14, 20, 49, 52, 58, 69, 79, 80, 96, 97, 101, 119, 141, 146)
+
+
+class NonGameListing(ValueError):
+    def __init__(self, category):
+        super().__init__('Verified non-game category: ' + category)
+        self.category = category
+
+
+def nested(value, *path):
+    try:
+        for key in path:
+            value = value[key]
+        return value
+    except (IndexError, KeyError, TypeError):
+        return None
+
+
+def https_url(value):
+    if not isinstance(value, str) or len(value) > 8192:
+        return False
+    parsed = urlsplit(value)
+    return parsed.scheme == 'https' and bool(parsed.hostname) and not parsed.username and not parsed.password
+
+
+def release_calendar_timestamp(stamp, label):
+    """Play's release label is a calendar date; its raw epoch can cross UTC midnight."""
+    if not isinstance(label, str):
+        return stamp
+    match = re.fullmatch(r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([1-9]|[12][0-9]|3[01]), ([1-9][0-9]{3})', label)
+    if not match:
+        return stamp
+    months = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+    try:
+        date = dt.datetime(int(match[3]), months.index(match[1])+1, int(match[2]), tzinfo=dt.timezone.utc)
+    except ValueError:
+        return stamp
+    if date.date() != dt.datetime.fromtimestamp(stamp, dt.timezone.utc).date():
+        return int(date.timestamp()) if date.timestamp() > 0 else stamp
+    return stamp
+
+
+def listing_label_flag(value, name):
+    """An omitted nullable label in a verified requested projection means no flag."""
+    if value is None:
+        return 0
+    if not isinstance(value, list) or value and value[0] is not None and not isinstance(value[0], str):
+        raise ValueError('Invalid ' + name + ' label')
+    return int(bool(value and isinstance(value[0], str) and value[0].strip()))
+
+
+def request_body(packages):
+    if not packages or len(packages) > 50 or len(set(packages)) != len(packages):
+        raise ValueError('Expected 1–50 unique packages')
+    if any(not isinstance(p, str) or len(p) > 250 or not PACKAGE.fullmatch(p) for p in packages):
+        raise ValueError('Invalid package')
+    calls = [['Ws7gDc', json.dumps([None, None, [list(FIELDS)], None, None, [[p, 7]]]), None, p] for p in packages]
+    return urlencode({'f.req': json.dumps([calls], separators=(',', ':'))}).encode()
+
+
+def listing_record(data, package, checked_at):
+    if type(checked_at) is not int or checked_at <= 0:
+        raise ValueError('Invalid observation time')
+    if nested(data, 1, 3, '12', 0, 0) != package:
+        raise ValueError('Listing identity mismatch')
+    values = nested(data, 1, 2)
+    if not isinstance(values, list):
+        raise ValueError('Missing listing fields')
+
+    def field(number, *path):
+        value = nested(values, number - 1)
+        if isinstance(value, dict) and number-1 != len(values)-1:
+            raise ValueError('Invalid listing field object')
+        if value is None or isinstance(value, dict):
+            value = nested(values, -1, str(number))
+        return nested(value, *path)
+
+    title = field(1, 0)
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError('Missing game title')
+
+    def categories(value):
+        if isinstance(value, list):
+            for child in value:
+                yield from categories(child)
+        elif isinstance(value, str) and GAME.fullmatch(value):
+            yield value
+
+    cats = sorted(set(categories([field(80, 0, 0, 2), field(119)])))
+    if not cats:
+        category = field(80, 0, 0, 2)
+        if isinstance(category, str) and re.fullmatch(r'[A-Z][A-Z_]+', category) and not category.startswith('GAME_'):
+            raise NonGameListing(category)
+        raise ValueError('Listing is not a verified game')
+    metadata = {'package_name': package, 'title': title}
+    for name, value in [('developer', field(69, 0)), ('version_name', field(141, 0, 0, 0))]:
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError('Invalid ' + name)
+            metadata[name] = value
+    icon = field(96, 0, 3, 2)
+    if icon is not None:
+        if not https_url(icon):
+            raise ValueError('Invalid icon')
+        metadata['icon_url'] = icon
+    updated = field(146, 0, 1, 0)
+    if updated is not None:
+        if type(updated) is not int or updated <= 0:
+            raise ValueError('Invalid update date')
+        metadata['update_date'] = dt.datetime.fromtimestamp(updated, dt.timezone.utc).isoformat()
+    play = {'package': package, 'checked_at': checked_at, 'source': 'Google Play · US'}
+    installs = field(14)
+    if installs is not None:
+        floor, count = nested(installs, 1), nested(installs, 2)
+        if type(floor) is not int or type(count) is not int or not 0 <= floor <= count <= 9007199254740991:
+            raise ValueError('Invalid installs')
+        play.update(install_floor=floor, install_count=count)
+        if isinstance(nested(installs, 0), str):
+            play['install_display'] = installs[0]
+    score, count = field(52, 0, 1), field(52, 2, 1)
+    if score is not None:
+        if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 5:
+            raise ValueError('Invalid rating')
+        play['rating'] = score if score > 0 else None
+    if count is not None:
+        if type(count) is not int or not 0 <= count <= 9007199254740991:
+            raise ValueError('Invalid rating count')
+        play['rating_count'] = count
+    release = field(11)
+    if release is not None:
+        stamp = nested(release, 1, 0)
+        if type(stamp) is not int or not 1 <= stamp <= 253402300799:
+            raise ValueError('Invalid release date')
+        play['release_ts'] = release_calendar_timestamp(stamp, nested(release, 0))
+        if isinstance(nested(release, 0), str):
+            play['release_date'] = release[0]
+    if release is None and updated is not None:
+        play['release_fallback_ts'] = updated
+    category = field(80, 0, 0, 0)
+    if isinstance(category, str):
+        play['category'] = category
+    publisher = field(69, 1, 4, 2)
+    if isinstance(publisher, str) and re.fullmatch(r'/store/apps/(?:dev|developer)\?id=[A-Za-z0-9%+_.-]+', publisher):
+        play['publisher_url'] = 'https://play.google.com' + publisher
+    screenshots = field(79)
+    if screenshots is not None:
+        shots = nested(screenshots, 0)
+        if not isinstance(shots, list) or len(shots) > 256:
+            raise ValueError('Invalid screenshot collection')
+        urls = [nested(shot, 3, 2) for shot in shots]
+        if any(not https_url(url) for url in urls):
+            raise ValueError('Incomplete screenshot collection')
+        play['screenshots'] = list(dict.fromkeys(urls))
+    for key, value in [('video', field(101, 0, 0, 3, 2)), ('header_image', field(97, 0, 3, 2))]:
+        if value is not None:
+            if not https_url(value):
+                raise ValueError('Invalid ' + key)
+            play[key] = value
+    commerce = {}
+    price = field(58, 0, 0, 0, 0, 1, 0, 0)
+    if price is not None:
+        if type(price) not in (int, float) or not math.isfinite(price) or price < 0:
+            raise ValueError('Invalid price')
+        commerce['is_free'] = int(price == 0)
+        label = field(58, 0, 0, 0, 0, 1, 0, 2)
+        if isinstance(label, str):
+            commerce['price'] = label
+    # These requested fields are nullable labels, not missing numeric observations.
+    # Full identity/category validation above prevents an incomplete/error response clearing them.
+    commerce['ads_supported'] = listing_label_flag(field(49), 'ads')
+    commerce['iap'] = listing_label_flag(field(20), 'IAP')
+    return {'metadata': metadata, 'play': play, 'categories': cats, 'commerce': commerce}
+
+
+def parse_response(body, packages, checked_at, discovery=False):
+    records, errors, seen = {}, {}, set()
+    for line in body.splitlines():
+        if not line.startswith(b'[['):
+            continue
+        for row in json.loads(line):
+            if not isinstance(row, list) or len(row) < 7 or row[:2] != ['wrb.fr', 'Ws7gDc']:
+                continue
+            package = row[6]
+            if not isinstance(package, str) or package not in packages:
+                continue
+            if package in seen:
+                raise ValueError('Duplicate Play response identity')
+            seen.add(package)
+            if row[2] is None and row[5] == [5]:
+                records[package] = {'availability': 'removed', 'checked_at': checked_at, 'evidence': 'play_rpc_not_found'}
+                continue
+            try:
+                records[package] = listing_record(json.loads(row[2]), package, checked_at)
+            except NonGameListing as error:
+                if discovery:
+                    records[package] = {'availability': 'excluded', 'evidence': 'play_non_game_category', 'category': error.category}
+                else:
+                    errors[package] = {'code':'play_non_game_category','category':error.category}
+            except (ValueError, TypeError, IndexError, KeyError, OverflowError, OSError) as error:
+                errors[package] = str(error)
+    for package in packages:
+        if package not in records and package not in errors:
+            errors[package] = 'Missing verified Play response'
+    return records, errors

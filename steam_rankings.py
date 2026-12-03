@@ -107,8 +107,8 @@ def load(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
-def plan(folder):
-    first = {name: fetch(name, 0) for name in SOURCES}
+def plan(folder, deadline=None):
+    first = {name: fetch(name, 0, deadline=deadline) for name in SOURCES}
     result = dict(schema=1, started=int(time.time()), run_id=os.environ.get('GITHUB_RUN_ID', str(time.time_ns())),
                   attempt=int(os.environ.get('GITHUB_RUN_ATTEMPT', '1')), region='US', first=first,
                   totals={name: page['total'] for name, page in first.items()})
@@ -118,14 +118,16 @@ def plan(folder):
     print('Discovered list totals:', result['totals'], flush=True)
 
 
-def worker(folder, slot):
+def worker(folder, slot, deadline=None):
     if not 0 <= slot < WORKERS:
         raise ValueError('Invalid worker slot')
     manifest = load(folder / 'plan.json')
     digest = hashlib.sha256((folder / 'plan.json').read_bytes()).hexdigest()
     pages = []
     for name, start in manifest['tasks'][slot::WORKERS]:
-        page = manifest['first'][name] if start == 0 else fetch(name, start)
+        if deadline is not None and time.monotonic() >= deadline:
+            raise RankingValidationTimeout('Ranking worker deadline reached; artifact not complete')
+        page = manifest['first'][name] if start == 0 else fetch(name, start, deadline=deadline)
         pages.append(page)
         print(f'Worker {slot}: {name} {start + len(page["rows"])}/{page["total"]}', flush=True)
         time.sleep(.25)

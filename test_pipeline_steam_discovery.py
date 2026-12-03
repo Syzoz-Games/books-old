@@ -1,0 +1,47 @@
+import time
+import unittest
+from unittest.mock import Mock, patch
+from catalog_pipeline.steam_discovery import SteamDiscovery
+from catalog_pipeline.worker import PendingWork
+from test_pipeline_steam import fixture
+
+
+class SteamDiscoveryTests(unittest.TestCase):
+    def resolver(self, source=None):
+        return SteamDiscovery(1, lambda *a: None, free_status=source, sleep=lambda _:None)
+
+    def test_shared_supplement_observes_paid_on_each_new_resolution(self):
+        source = Mock();source.fetch.return_value = {10:False}
+        resolver = self.resolver(source)
+        item = fixture();del item['is_free']
+        with patch('catalog_pipeline.steam_discovery.fetch_items', return_value={10:item}):
+            for _ in range(2):
+                rows, details, _, _ = resolver.resolve(['steam:10'], [], time.monotonic()+60)
+                self.assertIs(rows['steam:10']['is_free'], False)
+                self.assertIs(details['steam:10']['is_free'], False)
+        self.assertEqual(source.fetch.call_count, 2)
+        self.assertLessEqual(source.fetch.call_args.kwargs['timeout'],10)
+
+    def test_unavailable_retries_then_excludes_without_claiming_removed(self):
+        with patch('catalog_pipeline.steam_discovery.fetch_items', return_value={10:{'id':10,'success':15}}) as fetch:
+            rows, details, excluded, _ = self.resolver().resolve(['steam:10'], [], time.monotonic()+60)
+        self.assertEqual(fetch.call_count,3)
+        self.assertEqual(excluded,{'steam:10':{'appid':10,'success':15,'evidence':'steam_listing_unavailable'}})
+        self.assertEqual((rows,details),({},{}))
+
+    def test_transient_unavailable_followed_by_success_is_not_excluded(self):
+        with patch('catalog_pipeline.steam_discovery.fetch_items', side_effect=[{10:{'id':10,'success':2}},{10:fixture()}]):
+            rows, _, excluded, _ = self.resolver().resolve(['steam:10'], [], time.monotonic()+60)
+        self.assertIn('steam:10',rows)
+        self.assertEqual(excluded,{})
+
+    def test_generic_network_or_mismatched_response_remains_pending(self):
+        for response in [{},{10:{'id':11,'success':2}}, {10:{'id':10,'success':False}}]:
+            with patch('catalog_pipeline.steam_discovery.fetch_items', return_value=response):
+                with self.assertRaises(PendingWork):
+                    self.resolver().resolve(['steam:10'], [], time.monotonic()+60)
+        with patch('catalog_pipeline.steam_discovery.fetch_items', side_effect=OSError('unavailable')):
+            with self.assertRaises(PendingWork):self.resolver().resolve(['steam:10'], [], time.monotonic()+60)
+
+
+if __name__ == '__main__':unittest.main()

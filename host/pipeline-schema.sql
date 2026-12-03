@@ -1,0 +1,37 @@
+-- Additive operational state only. Catalog values remain in canonical tables.
+CREATE TABLE IF NOT EXISTS pipeline_cycles (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ state VARCHAR(16) NOT NULL DEFAULT 'play',
+ created_at BIGINT UNSIGNED NOT NULL,
+ completed_at BIGINT UNSIGNED NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS pipeline_control (
+ id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+ active_cycle BIGINT UNSIGNED NULL,
+ paused TINYINT UNSIGNED NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+INSERT IGNORE INTO pipeline_control(id,paused) VALUES(1,1);
+CREATE TABLE IF NOT EXISTS pipeline_stages (
+ cycle_id BIGINT UNSIGNED NOT NULL,
+ provider VARCHAR(16) NOT NULL,
+ max_game_id BIGINT UNSIGNED NOT NULL,
+ cursor_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ scan_done TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ discovery_done TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ rankings_done TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ PRIMARY KEY(cycle_id,provider)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS pipeline_batches (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ cycle_id BIGINT UNSIGNED NOT NULL,
+ provider VARCHAR(16) NOT NULL,
+ game_ids TEXT NOT NULL,
+ state VARCHAR(16) NOT NULL DEFAULT 'leased',
+ lease_token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ lease_until BIGINT UNSIGNED NOT NULL,
+ attempts INT UNSIGNED NOT NULL DEFAULT 1,
+ payload_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ receipt MEDIUMTEXT NULL,
+ completed_at BIGINT UNSIGNED NULL,
+ KEY pending_claim(cycle_id,provider,state,lease_until,id)
+) ENGINE=InnoDB;

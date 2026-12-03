@@ -1,0 +1,105 @@
+import copy
+import io
+import json
+from unittest.mock import patch
+import unittest
+from catalog_pipeline.steam import listing_record, fetch_items, query_page, neutral_listing_issue
+
+
+def fixture():
+    return {'id': 10, 'appid': 10, 'success': 1, 'type': 0, 'item_type': 0,
+            'name': 'Renamed game', 'platforms': {'windows': True}, 'is_free': False,
+            'basic_info': {'developers': [{'name': 'New developer'}]},
+            'assets': {'community_icon': 'a' * 40},
+            'release': {'steam_release_date': 1700000000, 'is_coming_soon': False},
+            'reviews': {'summary_filtered': {'review_count': 123, 'percent_positive': 80}},
+            'best_purchase_option': {'formatted_final_price': '$4.99'},
+            'screenshots': {'all_ages_screenshots': [{'filename': 'steam/apps/10/new.jpg'}]},
+            'full_description_bbcode': '[b]Full game description[/b]'}
+
+
+class SteamTests(unittest.TestCase):
+    def test_malformed_network_envelope_is_bounded_provider_error(self):
+        for document in [[],None,{'response':None}]:
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(document).encode())):
+                with self.assertRaises(ValueError):fetch_items([10])
+    def test_duplicate_discovery_identity_rejected(self):
+        document={'response':{'metadata':{'total_matching_records':2},'store_items':[{'appid':10,'success':1},{'appid':10,'success':1}]}}
+        with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(document).encode())):
+            with self.assertRaisesRegex(ValueError,'Duplicate'):query_page(0)
+    def test_neutral_unavailable_requires_matched_identity(self):
+        self.assertEqual(neutral_listing_issue(10,{'id':10,'success':15}),{'code':'steam_listing_unavailable','source_result':15})
+        self.assertIsNone(neutral_listing_issue(10,{'id':11,'success':15}))
+        self.assertIsNone(neutral_listing_issue(10,{'id':10,'success':False}))
+    def test_neutral_ineligible_has_specific_source_evidence(self):
+        self.assertEqual(neutral_listing_issue(10,{'id':10,'success':1,'type':1}),{'code':'steam_ineligible_listing','source_result':1,'type':1})
+        self.assertEqual(neutral_listing_issue(10,{'id':10,'success':1,'platforms':{'windows':False}}),{'code':'steam_ineligible_listing','source_result':1,'windows':False})
+        self.assertIsNone(neutral_listing_issue(10,{'id':10,'success':1,'platforms':{}}))
+    def test_boolean_identity_and_release_timestamp_are_not_numbers(self):
+        for field,value in [('appid',True),('item_type',False)]:
+            item=fixture();item[field]=value
+            with self.subTest(field=field), self.assertRaises(ValueError):listing_record(10,item,1800000000,{})
+        item=fixture();item['release']['steam_release_date']=True
+        with self.assertRaises(ValueError):listing_record(10,item,1800000000,{})
+    def test_complete_observation(self):
+        row, detail = listing_record(10, fixture(), 1800000000, {})
+        self.assertEqual((row['name'], row['developer'], row['rating_count']), ('Renamed game', 'New developer', 123))
+        self.assertEqual(row['rating'], 4)
+        self.assertEqual(row['price'], '$4.99')
+        self.assertEqual(detail['screenshots'], ['https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/10/new.jpg'])
+        self.assertEqual(detail['description'], 'Full game description')
+    def test_missing_preserves(self):
+        item = fixture()
+        for key in ('assets', 'release', 'reviews', 'basic_info', 'screenshots', 'full_description_bbcode'):
+            del item[key]
+        row, detail = listing_record(10, item, 1800000000, {})
+        for key in ('icon', 'developer', 'coming_soon', 'release_ts', 'rating', 'rating_count'):
+            self.assertNotIn(key, row)
+        for key in ('screenshots', 'trailers', 'description', 'publishers', 'genres', 'header_image', 'release_label', 'categories'):
+            self.assertNotIn(key, detail)
+    def test_malformed_media_cannot_clear_collection(self):
+        item = fixture();item['screenshots']['all_ages_screenshots'] = [{'filename': 'steam/apps/11/wrong.jpg'}]
+        with self.assertRaisesRegex(ValueError, 'screenshot'):
+            listing_record(10, item, 1800000000, {})
+    def test_absent_developers_do_not_clear_detail_identity(self):
+        item=fixture();item['basic_info']={}
+        row,detail=listing_record(10,item,1800000000,{})
+        self.assertNotIn('developer',row);self.assertNotIn('developers',detail)
+    def test_malformed_optional_data_cannot_clear_saved_data(self):
+        for field,value in [('full_description_bbcode',None),('trailers',{'highlights':[None]})]:
+            item=fixture();item[field]=value
+            with self.subTest(field=field), self.assertRaises(ValueError):listing_record(10,item,1800000000,{})
+        item=fixture();item['basic_info']['publishers']=None
+        with self.assertRaises(ValueError):listing_record(10,item,1800000000,{})
+    def test_unsupported_trailer_encoding_preserves_saved_collection(self):
+        item=fixture();item['trailers']={'highlights':[{'trailer_id':1,'adaptive_trailers':[{'encoding':'future_codec','cdn_path':'10/1/movie.bin'}]}]}
+        self.assertNotIn('trailers',listing_record(10,item,1800000000,{})[1])
+    def test_legacy_trailer_without_adaptive_streams_preserves_collection(self):
+        item=fixture();item['trailers']={'highlights':[{'trailer_id':1}]}
+        self.assertNotIn('trailers',listing_record(10,item,1800000000,{})[1])
+    def test_empty_release_object_preserves_saved_label(self):
+        item=fixture();item['release']={}
+        self.assertNotIn('release_label',listing_record(10,item,1800000000,{})[1])
+    def test_explicit_zero_reviews(self):
+        item = fixture();item['reviews']['summary_filtered'] = {'review_count': 0}
+        row, _ = listing_record(10, item, 1800000000, {})
+        self.assertEqual(row['rating_count'], 0)
+        self.assertIsNone(row['rating'])
+    def test_free_upgrade_not_base_price(self):
+        item = fixture();item['is_free'] = True
+        self.assertEqual(listing_record(10, item, 1800000000, {})[0]['price'], '0')
+    def test_unavailable_is_not_removed(self):
+        item = fixture();item['success'] = 15
+        with self.assertRaisesRegex(ValueError, 'not proof of removal'):
+            listing_record(10, item, 1800000000, {})
+    def test_wrong_identity(self):
+        item = fixture();item['appid'] = 11
+        with self.assertRaises(ValueError):listing_record(10, item, 1800000000, {})
+    def test_explicit_empty_media(self):
+        item = fixture();item['screenshots'] = {};item['trailers'] = {}
+        _, detail = listing_record(10, item, 1800000000, {})
+        self.assertEqual(detail['screenshots'], [])
+        self.assertEqual(detail['trailers'], [])
+
+
+if __name__ == '__main__':unittest.main()

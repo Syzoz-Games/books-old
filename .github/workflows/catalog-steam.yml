@@ -1,0 +1,140 @@
+name: Steam catalog
+run-name: Steam catalog · cycle ${{ inputs.cycle }} · ${{ inputs.dispatch_key }}
+on:
+  workflow_dispatch:
+    inputs:
+      cycle:
+        description: Host-owned database cycle ID
+        type: string
+        required: true
+      dispatch_key:
+        description: Dispatch correlation ID
+        type: string
+        required: true
+      dispatch_token:
+        description: Host-issued stage ticket
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: catalog-database-steam
+  cancel-in-progress: false
+env:
+  PIPELINE_CYCLE: ${{ inputs.cycle }}
+  STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Mask host stage credential
+        shell: python
+        run: |
+          import json, os, re
+          with open(os.environ['GITHUB_EVENT_PATH']) as source:
+              token = json.load(source)['inputs']['dispatch_token']
+          if not re.fullmatch(r'[a-f0-9]{64}', token):
+              raise ValueError('Invalid host stage credential')
+          print('::add-mask::' + token, flush=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as environment:
+              environment.write('PIPELINE_DISPATCH_TOKEN=' + token + '\n')
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure restricted database transport
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
+      - name: Prepare discovery and refresh
+        run: python -m catalog_pipeline.jobs prepare --provider steam --cycle "$PIPELINE_CYCLE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-plan-${{ github.run_id }}
+          path: |
+            pipeline-plan.json
+            pipeline-rankings/plan.json
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+  workers:
+    name: steam worker ${{ matrix.worker }}
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        worker: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+    steps:
+      - name: Mask host stage credential
+        shell: python
+        run: |
+          import json, os, re
+          with open(os.environ['GITHUB_EVENT_PATH']) as source:
+              token = json.load(source)['inputs']['dispatch_token']
+          if not re.fullmatch(r'[a-f0-9]{64}', token):
+              raise ValueError('Invalid host stage credential')
+          print('::add-mask::' + token, flush=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as environment:
+              environment.write('PIPELINE_DISPATCH_TOKEN=' + token + '\n')
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure restricted database transport
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipeline-plan-${{ github.run_id }}
+      - name: Install Steam public-build client
+        run: python -m pip install -r requirements.txt
+      - name: Discover and refresh assigned games
+        env:
+          WORKER_SLOT: ${{ matrix.worker }}
+        run: python -m catalog_pipeline.jobs work --provider steam --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 21000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ranking-part-${{ github.run_id }}-${{ matrix.worker }}
+          path: pipeline-rankings/worker-*.json
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+  finalize:
+    needs: [prepare, workers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Mask host stage credential
+        shell: python
+        run: |
+          import json, os, re
+          with open(os.environ['GITHUB_EVENT_PATH']) as source:
+              token = json.load(source)['inputs']['dispatch_token']
+          if not re.fullmatch(r'[a-f0-9]{64}', token):
+              raise ValueError('Invalid host stage credential')
+          print('::add-mask::' + token, flush=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as environment:
+              environment.write('PIPELINE_DISPATCH_TOKEN=' + token + '\n')
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure restricted database transport
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipeline-plan-${{ github.run_id }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ranking-part-${{ github.run_id }}-*
+          path: pipeline-rankings
+          merge-multiple: true
+      - name: Verify database completion
+        run: python -m catalog_pipeline.jobs finalize --provider steam --cycle "$PIPELINE_CYCLE"

@@ -1,0 +1,46 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/bootstrap.php';require_once __DIR__.'/transactions.php';
+/** Provider patches preserve absent fields. Each independent measurement has its own clock. */
+function v2_update_play_metrics(int $gameId,array $patch):array {
+ $at=$patch['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid observation timestamp');
+ foreach(['install_count','rating_count','release_ts'] as $field)if(array_key_exists($field,$patch)&&$patch[$field]!==null&&(!is_int($patch[$field])||$patch[$field]<0||$patch[$field]>9007199254740991))throw new InvalidArgumentException('Invalid '.$field);
+ if(array_key_exists('rating',$patch)&&$patch['rating']!==null&&(!is_int($patch['rating'])&&!is_float($patch['rating'])||!is_finite((float)$patch['rating'])||$patch['rating']<0||$patch['rating']>5))throw new InvalidArgumentException('Invalid rating');
+ if(array_key_exists('rating',$patch)&&$patch['rating']!==null&&(float)$patch['rating']===0.0)$patch['rating']=null;
+ if(($patch['rating_count']??null)===0&&isset($patch['rating'])&&$patch['rating']>0)throw new InvalidArgumentException('Zero ratings cannot have a positive score');
+ if(isset($patch['availability'])&&!in_array($patch['availability'],['live','removed','unknown'],true))throw new InvalidArgumentException('Invalid availability');
+ // Removal is an availability observation, not a new measurement of zero or no rating.
+ if(($patch['availability']??null)==='removed')foreach(['install_count','rating','rating_count','release_ts'] as $field)unset($patch[$field]);
+ $d=catalog_v2_db();return v2_atomic($d,function()use($d,$gameId,$patch,$at){
+  $q=$d->prepare('SELECT * FROM games WHERE id=? FOR UPDATE');$q->execute([$gameId]);$game=$q->fetch();if(!$game||$game['platform']!=='mobile')throw new InvalidArgumentException('Unknown mobile game');
+  $q=$d->prepare('SELECT * FROM game_metrics WHERE game_id=?');$q->execute([$gameId]);$metrics=$q->fetch();if(!$metrics)throw new RuntimeException('Missing metrics row');
+  $applied=[];$skipped=[];$zeroRating=($patch['rating_count']??null)===0;
+  foreach(['install_count'=>['installs','installs_checked_at'],'rating_count'=>['rating_count','rating_count_checked_at']] as $input=>[$column,$clock]){
+   if($input==='rating_count'&&$zeroRating)continue;
+   if(!array_key_exists($input,$patch))continue;if($patch[$input]===null){$skipped[]=$input;continue;}
+   if($at<=(int)($metrics[$clock]??0)){$skipped[]=$input;continue;}
+   $source=$input==='install_count'?",installs_source='google_play',installs_estimated=0,installs_max=NULL":'';
+   $d->prepare("UPDATE game_metrics SET $column=?,$clock=?$source WHERE game_id=?")->execute([$patch[$input],$at,$gameId]);$applied[]=$input;
+  }
+  if($zeroRating){
+   if($at<=max((int)($metrics['rating_checked_at']??0),(int)($metrics['rating_count_checked_at']??0)))$skipped[]='rating_count';
+   else{$d->prepare("UPDATE game_metrics SET rating=NULL,rating_count=0,rating_source='google_play',rating_scope='US',rating_markets=NULL,rating_checked_at=?,rating_count_checked_at=? WHERE game_id=?")->execute([$at,$at,$gameId]);array_push($applied,'rating','rating_count');}
+  }
+  elseif(array_key_exists('rating',$patch)&&$patch['rating']!==null){
+   if($at<=(int)($metrics['rating_checked_at']??0))$skipped[]='rating';
+   else{$d->prepare("UPDATE game_metrics SET rating=?,rating_source='google_play',rating_scope='US',rating_markets=NULL,rating_checked_at=? WHERE game_id=?")->execute([$patch['rating'],$at,$gameId]);$applied[]='rating';}
+  }
+  if(array_key_exists('release_ts',$patch)&&$patch['release_ts']!==null){
+   if($at<=(int)($game['store_release_checked_at']??0))$skipped[]='release_ts';
+   else{$d->prepare("UPDATE games SET store_release_ts=?,store_release_checked_at=?,release_ts=?,release_basis='store' WHERE id=?")->execute([$patch['release_ts'],$at,$patch['release_ts'],$gameId]);$applied[]='release_ts';}
+  }
+  if(isset($patch['availability'])){
+   if($at<=(int)($game['availability_checked_at']??0))$skipped[]='availability';
+   else{$d->prepare("UPDATE games SET availability=?,availability_checked_at=?,availability_source='google_play' WHERE id=?")->execute([$patch['availability'],$at,$gameId]);$applied[]='availability';}
+  }
+  if($applied){
+   $d->prepare('UPDATE game_metrics SET metrics_checked_at=GREATEST(COALESCE(metrics_checked_at,0),?) WHERE game_id=?')->execute([$at,$gameId]);
+  }
+  return ['applied'=>$applied,'skipped'=>$skipped];
+ });
+}

@@ -1,0 +1,167 @@
+import copy
+import json
+import unittest
+from urllib.parse import parse_qs
+from catalog_pipeline.play import FIELDS, listing_record, parse_response, request_body
+
+PACKAGE = 'com.example.game'
+NOW = 1796300000
+
+
+def fixture():
+    fields = [None] * 146
+    fields[0] = ['Original game']
+    fields[10] = ['Jan 1, 2020', [1577836800]]
+    fields[13] = ['100+', 100, 123]
+    fields[51] = [[None, 4.5], None, [None, 47]]
+    fields[68] = ['Original developer']
+    fields[78] = [[[None, None, None, [None, None, 'https://example.com/old.png']]]]
+    fields[79] = [[['Puzzle', None, 'GAME_PUZZLE']]]
+    fields[95] = [[None, None, None, [None, None, 'https://example.com/icon.png']]]
+    fields[140] = [[['1.0']]]
+    fields[145] = [[None, [NOW - 100]]]
+    return [None, [None, None, fields, {'12': [[PACKAGE]]}]]
+
+
+def response(data, package=PACKAGE):
+    return json.dumps([['wrb.fr', 'Ws7gDc', json.dumps(data), None, None, None, package]]).encode()
+
+
+class PlayDatabaseContractTests(unittest.TestCase):
+    def test_identity_metadata_metrics_media_and_dates(self):
+        record = listing_record(fixture(), PACKAGE, NOW)
+        self.assertEqual(record['metadata']['title'], 'Original game')
+        self.assertEqual(record['metadata']['developer'], 'Original developer')
+        self.assertEqual(record['play']['rating_count'], 47)
+        self.assertEqual(record['play']['install_count'], 123)
+        self.assertEqual(record['play']['release_ts'], 1577836800)
+        self.assertEqual(record['play']['screenshots'], ['https://example.com/old.png'])
+        self.assertNotIn('description', record['play'])
+        self.assertNotIn('description_short', record['metadata'])
+
+    def test_missing_release_uses_explicit_update_fallback(self):
+        data = fixture();data[1][2][10] = None
+        record = listing_record(data, PACKAGE, NOW)
+        self.assertIn('update_date', record['metadata'])
+        self.assertNotIn('release_ts', record['play'])
+        self.assertNotIn('release_date', record['play'])
+        self.assertEqual(record['play']['release_fallback_ts'], NOW-100)
+
+    def test_release_calendar_label_corrects_epoch_timezone_day(self):
+        data = fixture();data[1][2][10] = ['Aug 15, 2011', [1313475441]]
+        record = listing_record(data, PACKAGE, NOW)
+        self.assertEqual(record['play']['release_ts'], 1313366400)
+        self.assertEqual(record['play']['release_date'], 'Aug 15, 2011')
+        # Observation/update clocks remain untouched.
+        self.assertEqual(record['play']['checked_at'], NOW)
+        self.assertEqual(record['metadata']['update_date'], listing_record(fixture(), PACKAGE, NOW)['metadata']['update_date'])
+
+    def test_invalid_or_unrecognized_release_label_retains_epoch(self):
+        for label in ('15 août 2011', 'Feb 30, 2011', 'Aug 15, 2011 extra', None):
+            data=fixture();data[1][2][10]=[label,[1313475441]]
+            self.assertEqual(listing_record(data,PACKAGE,NOW)['play']['release_ts'],1313475441)
+
+    def test_flags_can_clear_on_verified_full_listing(self):
+        data=fixture();data[1][2][48]=['Contains ads'];data[1][2][19]=['$0.99 - $49.99 per item',[False]]
+        first=listing_record(data,PACKAGE,NOW)
+        self.assertEqual(first['commerce']['ads_supported'],1)
+        self.assertEqual(first['commerce']['iap'],1)
+        data[1][2][48]=None;data[1][2][19]=None
+        after=listing_record(data,PACKAGE,NOW)
+        self.assertEqual(after['commerce']['ads_supported'],0)
+        self.assertEqual(after['commerce']['iap'],0)
+        # The sparse dictionary format omits absent nullable labels too.
+        data[1][2]=[{str(i+1):v for i,v in enumerate(data[1][2]) if v is not None}]
+        after=listing_record(data,PACKAGE,NOW)
+        self.assertEqual(after['commerce']['ads_supported'],0)
+        self.assertEqual(after['commerce']['iap'],0)
+
+    def test_malformed_flag_labels_reject_instead_of_clear(self):
+        for field in (19,48):
+            for bad in (True, False, 'Contains ads', {'unexpected':1}, [False], [123]):
+                data=fixture();data[1][2][field]=bad
+                with self.assertRaises(ValueError):
+                    listing_record(data,PACKAGE,NOW)
+
+    def test_renames_and_replaced_media_are_returned(self):
+        data = fixture(); fields = data[1][2]
+        fields[0] = ['Renamed']; fields[68] = ['New developer']
+        fields[78][0][0][3][2] = 'https://example.com/new.png'
+        result = listing_record(data, PACKAGE, NOW)
+        self.assertEqual(result['metadata']['title'], 'Renamed')
+        self.assertEqual(result['metadata']['developer'], 'New developer')
+        self.assertEqual(result['play']['screenshots'], ['https://example.com/new.png'])
+
+    def test_absent_values_are_not_zero_or_empty_collections(self):
+        data = fixture(); fields = data[1][2]
+        for n in (11, 14, 52, 79, 96): fields[n - 1] = None
+        result = listing_record(data, PACKAGE, NOW)
+        for key in ('install_count', 'rating', 'rating_count', 'screenshots', 'release_ts'):
+            self.assertNotIn(key, result['play'])
+        self.assertNotIn('icon_url', result['metadata'])
+
+    def test_explicit_empty_screenshots_replace(self):
+        data = fixture(); data[1][2][78] = [[]]
+        self.assertEqual(listing_record(data, PACKAGE, NOW)['play']['screenshots'], [])
+
+    def test_invalid_media_rejects_collection_without_partial_replacement(self):
+        data = fixture(); data[1][2][78][0].append([None])
+        with self.assertRaisesRegex(ValueError, 'Incomplete screenshot'):
+            listing_record(data, PACKAGE, NOW)
+
+    def test_explicit_zero_counts(self):
+        data = fixture(); data[1][2][13] = ['0+', 0, 0]; data[1][2][51] = [[None, 0], None, [None, 0]]
+        result = listing_record(data, PACKAGE, NOW)
+        self.assertEqual(result['play']['install_count'], 0)
+        self.assertEqual(result['play']['rating_count'], 0)
+        self.assertIsNone(result['play']['rating'])
+
+    def test_invalid_count_is_not_accepted(self):
+        data = fixture(); data[1][2][51][2][1] = True
+        with self.assertRaisesRegex(ValueError, 'rating count'): listing_record(data, PACKAGE, NOW)
+
+    def test_identity_mismatch_is_failure_not_removal(self):
+        data = fixture(); data[1][3]['12'][0][0] = 'com.wrong.game'
+        records, errors = parse_response(response(data), [PACKAGE], NOW)
+        self.assertFalse(records); self.assertIn('identity mismatch', errors[PACKAGE])
+
+    def test_discovery_non_game_requires_explicit_category(self):
+        data = fixture();data[1][2][79] = [[['Tools', None, 'TOOLS']]]
+        records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=True)
+        self.assertEqual(records[PACKAGE]['evidence'], 'play_non_game_category')
+        self.assertFalse(errors)
+        records, errors = parse_response(response(data), [PACKAGE], NOW)
+        self.assertFalse(records);self.assertEqual(errors[PACKAGE],{'code':'play_non_game_category','category':'TOOLS'})
+        data[1][2][79] = None
+        records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=True)
+        self.assertFalse(records);self.assertIn(PACKAGE, errors)
+
+    def test_explicit_not_found_only(self):
+        body = json.dumps([['wrb.fr', 'Ws7gDc', None, None, None, [5], PACKAGE]]).encode()
+        records, errors = parse_response(body, [PACKAGE], NOW)
+        self.assertEqual(records[PACKAGE], {'availability': 'removed', 'checked_at': NOW, 'evidence': 'play_rpc_not_found'})
+        self.assertFalse(errors)
+        records, errors = parse_response(b'network challenge', [PACKAGE], NOW)
+        self.assertFalse(records); self.assertIn(PACKAGE, errors)
+
+    def test_duplicate_and_unsolicited_identity(self):
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            parse_response(response(fixture()) + b'\n' + response(fixture()), [PACKAGE], NOW)
+        records, errors = parse_response(response(fixture(), 'com.other.game'), [PACKAGE], NOW)
+        self.assertFalse(records); self.assertIn(PACKAGE, errors)
+
+    def test_dictionary_field_layout(self):
+        data = fixture(); values = data[1][2]
+        data[1][2] = [{str(i + 1): v for i, v in enumerate(values) if v is not None}]
+        self.assertEqual(listing_record(data, PACKAGE, NOW)['play']['rating_count'], 47)
+
+    def test_request_excludes_descriptions_and_checks_bounds(self):
+        wire = json.loads(parse_qs(request_body([PACKAGE]).decode())['f.req'][0])
+        args = json.loads(wire[0][0][1])
+        self.assertEqual(args[2][0], list(FIELDS))
+        self.assertFalse({73, 74} & set(FIELDS))
+        for packages in ([], [PACKAGE, PACKAGE], ['invalid'], ['com.game.'+str(i) for i in range(51)]):
+            with self.assertRaises(ValueError): request_body(packages)
+
+
+if __name__ == '__main__': unittest.main()

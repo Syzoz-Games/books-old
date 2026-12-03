@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);require_once __DIR__.'/bootstrap.php';require_once __DIR__.'/transactions.php';
+/** Shared host boundary. Authentication belongs to the calling transport. */
+function v2_apply_update_payload(array $request):array {
+ if(($request['schema']??null)!==1)throw new InvalidArgumentException('Unsupported update schema');
+ $kind=$request['kind']??null;if(!in_array($kind,['core','google_play','steam','rankings','versions','apk','play_details','history','steam_metrics'],true))throw new InvalidArgumentException('Unknown update kind');
+ return v2_atomic(catalog_v2_db(),function()use($kind,$request){
+  if($kind==='history'){require_once __DIR__.'/history-write.php';if(!is_array($request['history']??null))throw new InvalidArgumentException('Invalid history envelope');return v2_history_receive($request['history']);}
+  if($kind==='play_details'){require_once __DIR__.'/play-observation.php';if(!is_string($request['package']??null)||!is_array($request['observation']??null))throw new InvalidArgumentException('Invalid Play detail envelope');$out=v2_apply_play_observation($request['package'],$request['observation']);$out['metric_fields_updated']=count($out['applied']);return $out;}
+  if($kind==='apk'){require_once __DIR__.'/apk-write.php';if(!is_string($request['package']??null)||!is_array($request['observation']??null))throw new InvalidArgumentException('Invalid APK envelope');return v2_apply_apk_observation($request['package'],$request['observation']);}
+  if($kind==='versions'){require_once __DIR__.'/version-write.php';if(!is_string($request['package']??null)||!is_array($request['observation']??null))throw new InvalidArgumentException('Invalid version envelope');return v2_replace_versions($request['package'],$request['observation']);}
+  if($kind==='core'){require_once __DIR__.'/catalog-record-write.php';$rows=$request['records']??null;if(!is_array($rows)||!array_is_list($rows)||!$rows||count($rows)>500)throw new InvalidArgumentException('Invalid core records');$ordered=[];foreach($rows as $r){if(!is_array($r))throw new InvalidArgumentException('Invalid core record');$v=v2_validate_catalog_record($r);if(isset($ordered[$v['package']]))throw new InvalidArgumentException('Duplicate package');$ordered[$v['package']]=$r;}ksort($ordered,SORT_STRING);$out=[];foreach($ordered as $p=>$r)$out[$p]=v2_upsert_catalog_record($r);return ['records'=>$out];}
+  if($kind==='google_play'){require_once __DIR__.'/play-catalog-write.php';if(!is_array($request['records']??null)||isset($request['history'])&&!is_array($request['history']))throw new InvalidArgumentException('Invalid Play envelope');$mode=$request['details_mode']??'full';if(!in_array($mode,['full','worker_patch'],true))throw new InvalidArgumentException('Invalid Play details mode');return v2_apply_play_catalog_batch($request['records'],$request['history']??null,$mode==='worker_patch');}
+  if($kind==='steam_metrics'){require_once __DIR__.'/steam-update-batch.php';if(!is_array($request['records']??null)||isset($request['history'])&&!is_array($request['history']))throw new InvalidArgumentException('Invalid Steam metric envelope');return v2_apply_steam_updates($request['records'],[],$request['history']??null);}
+  if($kind==='steam'){require_once __DIR__.'/steam-catalog-write.php';if(!is_array($request['records']??null)||!is_int($request['checked_at']??null)||isset($request['details'])&&!is_array($request['details'])||isset($request['history'])&&!is_array($request['history']))throw new InvalidArgumentException('Invalid Steam envelope');$out=v2_apply_steam_catalog_batch($request['records'],$request['checked_at'],$request['details']??[],$request['history']??null);if(isset($request['rankings'])){if(!is_array($request['rankings']))throw new InvalidArgumentException('Invalid rankings');require_once __DIR__.'/rankings-write.php';$out['rankings']=v2_publish_rankings($request['rankings']);}return $out;}
+  require_once __DIR__.'/rankings-write.php';if(!is_array($request['snapshots']??null))throw new InvalidArgumentException('Invalid ranking envelope');return v2_publish_rankings($request['snapshots']);
+ });
+}
+
+/** Data and its cache generation become visible together. */
+function v2_apply_update_envelope(array $request):array {
+ require_once __DIR__.'/generation.php';require_once __DIR__.'/niche-input-change.php';return v2_atomic(catalog_v2_db(),function()use($request){$before=v2_niche_update_fingerprint($request);$result=v2_apply_update_payload($request);$nicheChanged=$before!==v2_niche_update_fingerprint($request);$changed=$nicheChanged||v2_update_result_changed($result);$result['catalog_generation']=$changed?v2_advance_catalog_generation($nicheChanged,($request['kind']??null)!=='history'):v2_catalog_generation();return $result;});
+}

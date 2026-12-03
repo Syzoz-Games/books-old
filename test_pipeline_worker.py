@@ -1,0 +1,91 @@
+import copy
+import unittest
+from catalog_pipeline.worker import Worker, PendingWork
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        self.calls = []
+        self.claim = {'state': 'claimed', 'cycle': 7, 'provider': 'google_play',
+                      'batch': 12, 'lease_token': 'a' * 64,
+                      'games': [{'package': 'com.example.a'}, {'package': 'com.example.b'}]}
+        self.claimed = False
+    def sleep(self, n):
+        self.now += n
+    def fetch(self, packages, timeout):
+        return {p: {'play': {'package': p, 'checked_at': 123}} for p in packages}, {}
+    def rpc(self, request, timeout):
+        self.calls.append(copy.deepcopy(request))
+        if request['action'] == 'claim':
+            if self.claimed:
+                return {'state': 'drained'}
+            self.claimed = True
+            return self.claim
+        return {'state': 'committed', 'cycle': 7, 'batch': 12}
+    def worker(self, rpc=None, fetch=None):
+        return Worker(7, rpc or self.rpc, fetch or self.fetch, lambda: self.now, self.sleep)
+    def test_complete_batch(self):
+        self.assertEqual(self.worker().run()['batches_submitted'], 1)
+        self.assertEqual(len(self.calls[1]['records']), 2)
+    def test_lost_receipt_retries_identical_payload(self):
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit' and sum(c['action'] == 'submit' for c in self.calls) == 1:
+                raise OSError('response lost after commit')
+            return result
+        self.worker(rpc).run()
+        submits = [c for c in self.calls if c['action'] == 'submit']
+        self.assertEqual(len(submits), 2)
+        self.assertEqual(submits[0], submits[1])
+    def test_partial_provider_retries_only_missing(self):
+        reads = []
+        def fetch(packages, timeout):
+            reads.append(packages)
+            if len(reads) == 1:
+                return {'com.example.a': {'play': {'package': 'com.example.a'}}}, {'com.example.b': 'temporary'}
+            return self.fetch(packages, timeout)
+        self.worker(fetch=fetch).run()
+        self.assertEqual(reads[1], ['com.example.b'])
+    def test_unresolved_not_submitted(self):
+        def fetch(packages, timeout):
+            return {}, {p: 'timeout' for p in packages}
+        with self.assertRaises(PendingWork):
+            self.worker(fetch=fetch).run()
+        self.assertEqual([c['action'] for c in self.calls], ['claim'])
+    def test_individual_failed_read_keeps_success_and_audits_missing(self):
+        def fetch(packages, timeout):
+            found = {'com.example.a': {'play': {'package':'com.example.a'}}} if 'com.example.a' in packages else {}
+            return found, {'com.example.b':'timeout'}
+        result = self.worker(fetch=fetch).run()
+        submit = next(c for c in self.calls if c['action']=='submit')
+        self.assertEqual(list(submit['records']), ['com.example.a'])
+        self.assertEqual(submit['deferred']['com.example.b']['code'], 'provider_read_failed')
+        self.assertEqual(result['deferred_observations'], 1)
+    def test_verified_non_game_does_not_poison_whole_claim(self):
+        def fetch(packages, timeout):
+            return {}, {p:{'code':'play_non_game_category','category':'TOOLS'} for p in packages}
+        result=self.worker(fetch=fetch).run()
+        submit=next(c for c in self.calls if c['action']=='submit')
+        self.assertFalse(submit['records'])
+        self.assertEqual(result['deferred_observations'],2)
+    def test_invalid_receipt_is_failure(self):
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            return {'state': 'ok'} if request['action'] == 'submit' else result
+        with self.assertRaisesRegex(RuntimeError, 'receipt'):
+            self.worker(rpc).run()
+    def test_paused_is_not_success(self):
+        with self.assertRaises(PendingWork):
+            self.worker(rpc=lambda *_: {'state': 'paused'}).run()
+    def test_wrong_cycle_rejected(self):
+        self.claim['cycle'] = 8
+        with self.assertRaisesRegex(RuntimeError, 'claim'):
+            self.worker().run()
+    def test_unsolicited_provider_identity_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, 'coverage'):
+            self.worker(fetch=lambda *_args, **_kw: ({'com.other.game': {}}, {})).run()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,66 @@
+/* Back belongs to its moving page; Close remains on the shared dialog. */
+button.publisher-link{border:0;background:transparent;padding:0;text-align:left;font:inherit;font-size:10px;cursor:pointer}
+.game-heading .publisher-link{font-size:15px;height:auto;white-space:normal;margin:0;line-height:1.4}
+.publisher-link:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:3px}
+.popup-navigation>.popup-back{height:36px;display:flex;align-items:center;gap:7px;padding:0 12px;border:1px solid var(--line);border-radius:18px;background:var(--input);color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+.popup-navigation>.popup-back:hover{border-color:var(--blue);color:var(--blue)}.popup-back svg{width:17px;height:17px}
+.popup-navigation{display:flex;align-items:center;min-height:36px;margin:-20px -20px 18px}
+.developer-heading{height:auto;background:none;border:0;padding:0 48px 22px 0;display:flex;align-items:center;justify-content:flex-start;gap:18px;margin:0;border-bottom:1px solid var(--line)}
+.developer-avatar{width:64px;height:64px;border:1px solid #86b4ff42;border-radius:18px;background:linear-gradient(145deg,#547dd72b,#38415b2b);display:grid;place-items:center;flex:0 0 64px;font-size:30px;font-weight:750;color:var(--blue)}
+.developer-heading small{font-size:10px;letter-spacing:1.5px;font-weight:700;color:var(--muted)}.developer-heading h2{font-size:27px;line-height:1.2;letter-spacing:-.6px;margin:5px 0 6px;overflow-wrap:anywhere}.developer-heading h2:focus{outline:none}.developer-heading p{margin:0;font-size:12px;color:var(--muted)}
+.developer-filters{display:flex;gap:10px;margin-top:22px}.developer-filters label:first-child{flex:1;min-width:0}.developer-filters input{width:100%}.developer-filters input,.developer-filters select{height:40px;background-color:var(--input);border-color:var(--line);color:var(--text)}.developer-filters select{box-sizing:border-box;width:10.5rem;max-width:100%;padding-block:0;padding-left:12px;border-radius:7px;cursor:pointer}.developer-catalog-note{font-size:11px;color:var(--muted);margin:15px 0}
+.developer-results.grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-items:stretch;gap:14px}.developer-results.grid:has(>.windows-card):not(:has(>.mobile-card)){grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}.developer-results .game-card{height:auto;min-height:0}.developer-loading{grid-column:1/-1;display:grid;place-items:center;min-height:230px}.developer-results .empty{min-width:0}.developer-retry{margin-top:15px}.developer-pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding-top:25px}.developer-pagination span{font-size:12px;color:var(--muted)}
+@media(max-width:650px){.popup-navigation>.popup-back{height:30px;padding:0 10px}.popup-navigation{min-height:30px;margin:-10px -10px 18px}.developer-heading{padding-right:30px;gap:12px}.developer-avatar{width:48px;height:48px;flex-basis:48px;font-size:24px;border-radius:13px}.developer-heading h2{font-size:22px}.developer-filters{flex-wrap:wrap}.developer-filters label:first-child{flex-basis:100%}.developer-results.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.developer-results.grid:has(>.windows-card):not(:has(>.mobile-card)){grid-template-columns:minmax(0,1fr)}.developer-pagination{gap:8px}.developer-pagination .button{padding:8px}.developer-pagination span{font-size:11px}}
+
+/* One stationary viewport; cached pages retain their own scroll/layout state. */
+dialog.game-detail>#detail-body{position:relative;height:calc(92dvh - 2px);max-height:calc(92dvh - 2px);padding:0;overflow:hidden;contain:layout paint}
+.popup-pane{position:absolute;inset:0;padding:38px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;visibility:hidden;opacity:0;pointer-events:none;contain:layout paint;background:var(--panel)}
+.popup-pane::-webkit-scrollbar{display:none}
+.popup-pane.is-active,.popup-pane.is-outgoing{visibility:visible;opacity:1;backface-visibility:hidden}
+.popup-pane.is-active{pointer-events:auto}.popup-pane.is-outgoing{pointer-events:none}
+dialog.popup-sliding .popup-pane.is-active{pointer-events:none}
+/* Promote the two pages only during navigation, not every stationary popup. */
+dialog.popup-sliding .popup-pane:is(.is-active,.is-outgoing){will-change:transform}
+@media(max-width:650px){.popup-pane{padding:20px}}
+/* Collection popups reuse the Trends orbit, with indeterminate request progress. */
+.developer-results>.developer-loading{min-height:clamp(260px,43dvh,410px)}
+.developer-loading .nt-progress{padding:38px 16px}
+.developer-loading-icon{width:38px;height:38px;color:#e6f1ff}
+.developer-loading .developer-loading-track>span{display:block;width:38%;height:100%;border-radius:inherit;background:var(--blue);animation:developer-loading-sweep 1.7s ease-in-out infinite}
+@keyframes developer-loading-sweep{0%{transform:translateX(-110%)}100%{transform:translateX(365%)}}
+@media(prefers-reduced-motion:reduce){.developer-loading .developer-loading-track>span{animation:none;width:100%;opacity:.55}}
+
+@media(max-width:650px){.developer-filters.has-platform>label:not(:first-child){flex:1;min-width:0}.developer-filters.has-platform .custom-select,.developer-filters.has-platform select{width:100%}}
+
+.screenshot-strip img:not([src]){width:180px;color:transparent}.description-media:not([src]){min-width:1px;min-height:180px}
+
+/* Compact contact details share the original developer header, without a card. */
+.developer-heading:has(.developer-info){display:grid;grid-template-columns:64px minmax(150px,.8fr) minmax(420px,1.7fr);padding-right:0;align-items:center;gap:18px}
+.developer-info{min-width:0;padding:0;border:0;background:none}
+.developer-info dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px;margin:0}
+.developer-info dt{font-size:9px;letter-spacing:.65px;text-transform:uppercase;color:var(--muted);margin-bottom:3px;line-height:1.3}
+.developer-info dd{margin:0;font-size:12px;line-height:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.developer-info a{color:#a8c9f6;text-decoration:none}.developer-info a:hover{text-decoration:underline}
+.developer-info-unknown{color:var(--muted);opacity:.75}.developer-info-status{font-size:12px!important;line-height:1.5}.developer-info button{margin-top:5px}
+@media(max-width:900px){.developer-heading:has(.developer-info){grid-template-columns:64px minmax(0,1fr)}.developer-info{grid-column:1/-1;width:100%;box-sizing:border-box}}
+@media(max-width:650px){.developer-heading:has(.developer-info){grid-template-columns:48px minmax(0,1fr)}.developer-info dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.developer-info dd{white-space:normal;overflow-wrap:anywhere}}
+
+.developer-heading .developer-type{display:inline-flex;align-items:center;margin-left:8px;padding:2px 6px;border:1px solid #8fb5ea40;border-radius:5px;background:#8fb5ea0a;color:#bcd4f3;font-size:9px;font-weight:600;letter-spacing:0;line-height:1.3;white-space:nowrap;vertical-align:middle}
+
+/* Give navigation breathing room without moving the header below it. */
+.popup-navigation{position:relative;top:8px}
+
+/* Inline listing totals preserve the compact developer identity. */
+.developer-heading .developer-counts{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px 10px;margin-left:10px;font-size:11px}
+.developer-count{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.developer-count i{width:5px;height:5px;border-radius:50%;background:currentColor}
+.developer-count.live{color:#81dfb1}.developer-count.removed{color:#eaa0ad}.developer-count.unknown{color:var(--muted)}
+.developer-count b{font-weight:600}.developer-all-removed{color:#eaa0ad;font-size:10px}
+@media(max-width:650px){.developer-heading .developer-counts{display:flex;margin:5px 0 0}}
+
+/* Contact and status colors must remain legible on the light developer panel. */
+:root[data-theme=light] .developer-detail .developer-info a,
+:root[data-theme=light] .developer-detail .developer-heading .developer-type{color:var(--blue)}
+:root[data-theme=light] .developer-detail .developer-count.live{color:var(--green)}
+:root[data-theme=light] .developer-detail .developer-count.removed,
+:root[data-theme=light] .developer-detail .developer-all-removed{color:var(--red)}

@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/play-catalog-write.php';require __DIR__.'/update-envelope.php';require __DIR__.'/detail-read.php';
+$d=catalog_v2_db();$package='com.pipeline.test'.bin2hex(random_bytes(8));$now=time();
+function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
+function getRow(PDO $d,int $id):array{$q=$d->prepare('SELECT g.*,x.description,x.icon,x.card_image,m.installs,m.rating,m.rating_count FROM games g JOIN game_details x ON x.game_id=g.id JOIN game_metrics m ON m.game_id=g.id WHERE g.id=?');$q->execute([$id]);return $q->fetch();}
+$make=function(int $at,string $title='First title')use($package){return ['metadata'=>['package_name'=>$package,'title'=>$title,'developer'=>'First developer','icon_url'=>'https://example.com/icon.png'],'categories'=>['GAME_PUZZLE'],'commerce'=>['is_free'=>1,'ads_supported'=>1,'iap'=>0],'play'=>['package'=>$package,'checked_at'=>$at,'source'=>'Google Play · US','install_count'=>100,'rating'=>4.2,'rating_count'=>11,'release_ts'=>1577836800,'category'=>'Puzzle','screenshots'=>['https://example.com/first.png'],'video'=>'https://example.com/first.mp4']];};
+$d->beginTransaction();
+try{
+ $first=$make($now-200);$result=v2_apply_update_payload(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>[$package=>$first]]);check($result['created']===1,'New game not created');
+ $q=$d->prepare('SELECT id FROM games WHERE package=?');$q->execute([$package]);$id=(int)$q->fetchColumn();$g=getRow($d,$id);check($g['description']===null,'Worker invented description');
+ $detail=v2_detail($package);check(in_array('play',$detail['_refresh_parts']??[],true),'New game cannot fetch description on site');
+ check($detail['play']['checked_at']===null,'Worker falsified description freshness');check($detail['play']['screenshots']===['https://example.com/first.png'],'New screenshots missing');
+ $site=$first['play']+['description'=>'Original site description','release_date'=>'Jan 1, 2020','publisher_url'=>null,'install_display'=>'100+'];$site['checked_at']=$now-180;v2_save_play($id,$site,null,true);
+ $update=$make($now-100,'Renamed game');$update['metadata']['developer']='Renamed developer';$update['metadata']['icon_url']='https://example.com/replaced-icon.png';$update['play']['header_image']='https://example.com/header.png';$update['play']['screenshots']=['https://example.com/replaced.png'];$update['play']['rating_count']=27;$update['play']['install_count']=150;
+ v2_apply_play_catalog_batch([$package=>$update],null,true);$g=getRow($d,$id);$detail=v2_detail($package);
+ check($g['title']==='Renamed game'&&$g['developer']==='Renamed developer','Rename missing');check($g['description']==='Original site description','Description overwritten');check($g['card_image']==='https://example.com/header.png','Header not updated');check($detail['play']['checked_at']===$now-180,'Description freshness advanced by worker');check((int)$g['rating_count']===27&&(int)$g['installs']===150,'Counts not updated');
+ $replay=v2_apply_play_catalog_batch([$package=>$update],null,true);check($replay['metadata_updated']===0&&$replay['history']['skipped_games']===1,'Replay duplicated update');
+ $lateSite=$site;$lateSite['checked_at']=$now-120;$lateSite['description']='New site description';$lateSite['screenshots']=['https://example.com/stale.png'];v2_save_play($id,$lateSite,null,true);
+ check(v2_detail($package)['play']['screenshots']===['https://example.com/replaced.png'],'Older site media overwrote worker');check(getRow($d,$id)['description']==='New site description','Independent description update lost');
+ $newSite=$site;$newSite['checked_at']=$now-50;$newSite['screenshots']=['https://example.com/new-site.png','https://example.com/new-site.png'];v2_save_play($id,$newSite,null,true);$q=$d->prepare("SELECT COUNT(*) FROM game_media WHERE game_id=? AND source='play' AND kind='screenshot'");$q->execute([$id]);check((int)$q->fetchColumn()===1,'Site writer stored duplicate screenshots');
+ $lateWorker=$make($now-80);v2_apply_play_catalog_batch([$package=>$lateWorker],null,true);check(v2_detail($package)['play']['screenshots']===['https://example.com/new-site.png'],'Older worker media overwrote site');
+ $partial=$make($now-40);foreach(['screenshots','video','install_count','rating','rating_count','release_ts'] as $key)unset($partial['play'][$key]);v2_apply_play_catalog_batch([$package=>$partial],null,true);
+ check(v2_detail($package)['play']['screenshots']===['https://example.com/new-site.png'],'Absent screenshots cleared media');check((int)getRow($d,$id)['installs']===100,'Absent installs changed count');
+ $empty=$partial;$empty['play']['checked_at']=$now-30;$empty['play']['screenshots']=[];$empty['play']['video']=null;v2_apply_play_catalog_batch([$package=>$empty],null,true);check(v2_detail($package)['play']['screenshots']===[]&&v2_detail($package)['play']['video']===null,'Explicit media removals failed');
+ try{v2_apply_update_payload(['schema'=>1,'kind'=>'google_play','details_mode'=>'invalid','records'=>[$package=>$partial]]);throw new RuntimeException('Invalid details mode accepted');}catch(InvalidArgumentException $expected){}
+ $before=getRow($d,$id);v2_apply_play_catalog_batch([$package=>['availability'=>'removed','checked_at'=>$now-20]],null,true);$removed=getRow($d,$id);check($removed['availability']==='removed'&&$removed['installs']===$before['installs']&&$removed['rating']===$before['rating'],'Removal erased saved metrics');
+ $relisted=$partial;$relisted['play']['checked_at']=$now-10;v2_apply_play_catalog_batch([$package=>$relisted],null,true);check(getRow($d,$id)['availability']==='live','Relisting failed');
+ $bad=$make($now-5);$bad['play']['description']='Must not write';try{v2_apply_play_catalog_batch([$package=>$bad],null,true);throw new RuntimeException('Worker description accepted');}catch(InvalidArgumentException $expected){}
+ $q=$d->prepare('SELECT COUNT(*) FROM install_samples WHERE game_id=?');$q->execute([$id]);check((int)$q->fetchColumn()===1,'Duplicate daily observations');
+ echo json_encode(['ok'=>true,'created'=>true,'description_preserved'=>true,'on_demand_description'=>true,'renames_and_media'=>true,'late_site_and_worker_protected'=>true,'replay'=>true,'missing_vs_empty'=>true,'removed_relisted'=>true,'daily_observation_unique'=>true,'writes_rolled_back'=>true]),PHP_EOL;
+}finally{$d->rollBack();}
+$q=$d->prepare('SELECT COUNT(*) FROM games WHERE package=?');$q->execute([$package]);check((int)$q->fetchColumn()===0,'Test game escaped rollback');

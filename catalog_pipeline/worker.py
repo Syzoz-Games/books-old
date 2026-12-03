@@ -1,0 +1,146 @@
+"""Bounded database refresh workers. Discovery uses the same provider writers."""
+import argparse
+import json
+import os
+import time
+from urllib.request import Request, urlopen
+
+import ssh_transport
+from .play import request_body, parse_response
+
+PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
+
+
+class PendingWork(RuntimeError):
+    """Leave the host-owned lease pending; never report partial work as complete."""
+
+
+def fetch_play(packages, timeout=30, discovery=False):
+    request = Request(PLAY_URL, data=request_body(packages), headers={
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'Mozilla/5.0',
+    })
+    observed = int(time.time())
+    with urlopen(request, timeout=timeout) as response:
+        body = response.read(8_000_001)
+    if len(body) > 8_000_000:
+        raise ValueError('Play response exceeds limit')
+    return parse_response(body, packages, observed, discovery=discovery)
+
+
+class Worker:
+    def __init__(self, cycle, rpc, fetch=fetch_play, clock=time.monotonic, sleep=time.sleep):
+        if type(cycle) is not int or cycle < 1:
+            raise ValueError('Invalid cycle')
+        self.cycle, self.rpc, self.fetch = cycle, rpc, fetch
+        self.clock, self.sleep = clock, sleep
+
+    provider = 'google_play'
+
+    def validate_packages(self, packages):
+        request_body(packages)
+
+    def begin_batch(self):
+        pass
+
+    def submission_fields(self, records):
+        return {'records': records}
+
+    def enrich_records(self, records, deadline):
+        return records
+
+    def request(self, payload, deadline):
+        """Keep this exact object through all retries after an ambiguous response."""
+        attempt = 0
+        while self.clock() < deadline - 1:
+            try:
+                return self.rpc(payload, min(45, deadline - self.clock()))
+            except OSError:
+                attempt += 1
+                delay = min(2 ** min(attempt, 4), max(0, deadline - self.clock()))
+                self.sleep(delay)
+        raise PendingWork('Host checkpoint remains unacknowledged')
+
+    def run(self, seconds=900):
+        if not 60 <= seconds <= 21000:
+            raise ValueError('Worker runtime must be 60–21000 seconds')
+        deadline = self.clock() + seconds
+        submitted = 0
+        deferred_total = 0
+        while self.clock() < deadline - 65:
+            claim = self.request({'schema': 2, 'action': 'claim', 'cycle': self.cycle,
+                                  'provider': self.provider, 'limit': 50}, min(deadline, self.clock() + 90))
+            state = claim.get('state')
+            if state == 'drained':
+                # This means no allocation is available, not that the provider is complete.
+                return {'state': 'drained', 'batches_submitted': submitted, 'deferred_observations': deferred_total}
+            if state == 'paused':
+                raise PendingWork('Pipeline is paused')
+            if state != 'claimed' or claim.get('cycle') != self.cycle or claim.get('provider') != self.provider:
+                raise RuntimeError('Invalid claim response')
+            packages = [g['package'] for g in claim['games']]
+            self.validate_packages(packages)
+            self.begin_batch()
+            records, remaining = {}, packages
+            failures = {}
+            # Retry only unresolved provider reads. Never send an incomplete batch.
+            for attempt in range(3):
+                if self.clock() > deadline - 35:
+                    raise PendingWork('Runtime ended with a pending provider batch')
+                try:
+                    found, errors = self.fetch(remaining, timeout=min(30, deadline - self.clock() - 5))
+                except (OSError, ValueError):
+                    found, errors = {}, {p: 'Provider response unavailable' for p in remaining}
+                if set(found) - set(remaining) or set(errors) - set(remaining) or set(found) & set(errors):
+                    raise RuntimeError('Invalid provider response coverage')
+                failures.update(errors)
+                records.update(found)
+                remaining = [p for p in packages if p not in records]
+                if not remaining:
+                    break
+                if attempt < 2:
+                    self.sleep(2 ** (attempt + 1))
+            deferred = {}
+            for package in remaining:
+                reason = failures.get(package)
+                if isinstance(reason, dict) and reason.get('code') in ('play_non_game_category','steam_listing_unavailable','steam_ineligible_listing'):
+                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows')}
+                else:
+                    detail = {'code':'provider_read_failed'}
+                deferred[package] = {**detail, 'checked_at':int(time.time())}
+            if not records and any(r['code']=='provider_read_failed' for r in deferred.values()):
+                raise PendingWork('Whole provider batch unavailable; keep its lease for retry')
+            records = self.enrich_records(records, deadline)
+            payload = {'schema': 2, 'action': 'submit', 'cycle': self.cycle,
+                       'provider': self.provider, 'batch': claim['batch'],
+                       'lease_token': claim['lease_token'], **self.submission_fields(records), 'deferred':deferred}
+            receipt = self.request(payload, min(deadline, self.clock() + 90))
+            if receipt.get('state') != 'committed' or receipt.get('cycle') != self.cycle or receipt.get('batch') != claim['batch']:
+                raise RuntimeError('Invalid commit receipt')
+            submitted += 1
+            deferred_total += len(deferred)
+            if deferred:
+                print(f'::warning::{len(deferred)} {self.provider} observations deferred; saved values retained and issues recorded.', flush=True)
+        raise PendingWork('Runtime ended before the host scan drained')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--provider', choices=['google_play', 'steam'], default='google_play')
+    parser.add_argument('--cycle', required=True, type=int)
+    parser.add_argument('--seconds', type=int, default=21000)
+    args = parser.parse_args()
+    token = os.environ['STEAM_SYNC_TOKEN']
+    def rpc(payload, timeout):
+        return ssh_transport.request(payload, token, timeout, protocol='catalog-database-v2')
+    if args.provider == 'steam':
+        from .steam_worker import SteamWorker
+        worker = SteamWorker(args.cycle, rpc)
+    else:
+        worker = Worker(args.cycle, rpc)
+    result = worker.run(args.seconds)
+    print(json.dumps(result))
+
+
+if __name__ == '__main__':
+    main()

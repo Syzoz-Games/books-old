@@ -1,0 +1,149 @@
+2026-12-03 initial implementation checkpoint
+Repository: /Users/youness/Desktop/Projects/books-old-database
+Branch: catalog-database-pipeline
+Upstream audited head: 20bf4c404608a79b95a8f635ccc1c9470818ea12
+Production: paused; no workflow, scheduler or write changes deployed in this goal yet. Trends disabled.
+
+Completed:
+- Cloned current public repository and inspected four provider workflows, shared parsers, forced-command SSH transport and host scheduler.
+- Read host database schema and existing canonical writers. Local source audit copies: /tmp/catalog-workers-host (no credentials).
+- Verified authenticated GitHub repo permissions include push/admin via host-held dispatch credential; do not print/copy credential. Credentials stay in private host config.
+- Read four user-linked run statuses; all completed/success but discovery annotations contain pending host-challenge work, so green alone is insufficient.
+- docs/catalog-pipeline-v2.md records architecture, field ownership, defects, implementation order and acceptance checks.
+- catalog_pipeline/play.py implements description-free batched full listing parser/patch contract.
+- test_play_database_contract.py: 12 passing tests including missing vs empty, title/developer changes, screenshot replacement, identity verification, explicit removal, rating counts, duplicate response rejection and no descriptions.
+- Live Google batchexecute read for Candy Crush Saga and Subway Surfers succeeded (14,685-byte response), metadata/media/installs/rating counts parsed, no parse errors. No live DB writes made.
+
+Next:
+1. Add worker-specific Play patch writer through shared canonical writers. Existing v2_apply_play_catalog_batch calls full v2_apply_play_observation requiring description, so it cannot accept new parser output yet.
+2. Avoid falsifying description freshness: store_details.checked_at belongs to full site description reads. Worker media/metadata should use catalog observation clock. Compare both site and worker clocks before replacing shared media; adapt shared saver to avoid stale overwrite. No copied description, no parallel authoritative metric fields.
+3. Add cycle/claims/receipts with game IDs and lease boundaries; exact retries replay receipt. Provider failures remain pending/error, never saved as zero/removal.
+4. Integrate Steam discovery+existing-row refresh+rankings, versioned restricted SSH transport, two workflows, host index gate.
+5. Existing finalizer includes Trends/niche full rebuild: do not run it unchanged. Keep main catalog indexing bounded and make cycle completion verifiable.
+
+Remote access:
+Working multiplex socket /tmp/catalog-workers-control on port21098; host business49.web-hosting.com user syzondmr. Interactive session13343 owns it. Earlier session37426 also exists; original /tmp/syzoz-date-check-control became stale.
+Host paths: /home/syzondmr/catalog-migration (DB code), apkpure-explorer/sync-control.php (old scheduler), steam-explorer/ssh-receiver.php (forced receiver currently legacy), apkpure-catalog/play-history-control-private.json (private dispatch credentials; never print contents), steam-catalog/private.json (private upload credential/config; never print contents).
+
+Other findings:
+- Old parse_play_metrics never emits rating_count.
+- Old Steam receiver targets deleted SQLite catalog; must not reuse its handler.
+- Existing v2_catalog_fields supports identity, media URLs, version/size/update metadata, tags/architectures, commerce flags.
+- Existing rating patch ignores null rating; decide and test verified zero-review semantics without wiping data on missing readings.
+- Ranking writer rejects unknown ranked IDs; resolve discovery/eligibility before publication, never silently drop ranked games and call list complete.
+
+2026-12-03 additional verified progress:
+- Added staged host/play-worker-patch.php and adapted shared play-catalog-write.php, mobile-write.php, detail-read.php, update-envelope.php. Explicit details_mode=worker_patch keeps full site description path independent.
+- Isolated code stage /home/syzondmr/catalog-pipeline-stage; connection symlink to private DB configuration. No production PHP replaced.
+- Transactional host test passed twice, including envelope dispatch and rejection of invalid mode, new listing on-demand description, renamed metadata/media, stale site/worker races, exact replay, absent versus explicit empty media, removal/relisting, unique same-day history. Fixture rollback verified.
+- Python parser suite 12/12 passing.
+- Cleanup verified old catalog dirs only 660K/12K and retired manifest/code136K; active catalog-migration441M includes required search index. Removed regenerable116K __pycache__. Database/search retained.
+- Remaining pipeline work unchanged: cycle claims/receipts, merged Steam ingestion/rankings, SSH receiver, two workflows, bounded index gate, deployment/end-to-end verification. Loop remains paused.
+
+2026-12-03 coverage and claims implementation:
+- User explicitly reconfirmed60 workers/current approach. Plan now explicitly covers all existing IDs (live and removed) per bounded provider snapshot plus discovery; confirmed removal only, retry transient/region failures.
+- Added host/pipeline-schema.sql and pipeline-claims.php: short serialized allocation, disjoint ID-only batches, expiring leases, fenced ownership tokens, atomic canonical callback+receipt, exact replay and conflict rejection.
+- Additive four pipeline_* operational tables installed on host DB; pipeline_control paused=1, active_cycle=NULL. No catalog values copied and no loop started.
+- Isolated stage test passed bounded scan, disjoint batches, replay, reclaim, stale token rejection and pause. All test cycle/batch mutations rolled back. These are sequential DB tests;60-worker load/concurrency still required.
+- Claim callback is internal and still needs transport authorization, complete per-ID outcome validation, partial failure handling and stage completion gates. Never expose arbitrary callback/receipt completion via transport.
+
+2026-12-03 cycle gate progress:
+- Added pipeline-cycle.php: controller-only start, bounded provider high-water snapshots, one active cycle, status checks including all outstanding claims/discovery/rankings, Play->Steam->index->done transitions. Controller must still verify matching GitHub run and indexing receipt before invoking transitions; not exposed to workers.
+- Remote rollback cycle test passed: incomplete scan/outstanding claims block advance, rankings gate, ordered transitions, index prevents next cycle, restart after completion. No production cycle started.
+- Added pipeline-submit.php: Play submission exact claim-package coverage, identified listings and explicit play_rpc_not_found evidence; canonical writer and receipt share one transaction. Partial/error submissions cannot complete claim.
+- Updated Python parser to emit explicit removal evidence,12 tests pass. Added remote submission validation test.
+- Remaining: real worker runner/discovery integration, Steam full ingestion+rankings semantics, receiver protocol, scheduler/run binding+index receipts, workflow merge, concurrent load tests, deployment and bounded GitHub/full-cycle verification.
+
+2026-12-03 Play worker/transport integration:
+- Added catalog_pipeline/worker.py with bounded50-ID claims, full Play refresh, unresolved-only fetch retries, all-or-nothing batch submission, exact payload retry after ambiguous transport response, receipt identity verification, nonzero failure on pending work/paused/deadline.
+- Extended existing pinned ssh_transport.request with explicitly allowlisted catalog-database-v2 protocol; legacy callers retain default until retired.
+- Added host/pipeline-protocol.php worker-only allowlist (claim/status/Play submit), no start/advance/index commands exposed. Steam submit deliberately rejected until implemented.
+- Added candidate host/ssh-receiver.php for existing forced SSH key: private token auth, bounded input, v2 dispatch, legacy writes rejected (health retained). Not deployed; absolute production pipeline import must exist at cutover.
+-20 Python tests pass (12 parser+8 worker). Live new fetch_play read returned Candy Crush/Subway Surfers titles and rating counts, zero errors. No live updates from that probe.
+- Remaining core scope unchanged: discovery ingestion, Steam merged worker, full server scheduler/run binding, index receipt gate,60-worker concurrency/performance, production deployment/workflows and end-to-end verification.
+- Host receiver-stage-test.py passed using private token locally without exposing it: authentication rejects invalid token, invalid command rejected, legacy mutation rejected, controller actions rejected, paused claim returns paused. Candidate only, not installed forced-command end-to-end SSH verification yet.
+
+2026-12-03 Steam adapter progress:
+- Extracted11 pure parsers from collect.py to catalog_pipeline/steam_fields.py; collect imports them, avoiding duplicate parser implementations and allowing new worker to parse without opening Steam sessions.
+- Added catalog_pipeline/steam.py strict StoreBrowse adapter+bounded fetch: current title/developer/icon/free-price/release/reviews/tags/media/descriptions. Missing values/collections omitted; explicit empty media supported, wrong identity/malformed screenshots rejected. Unavailable response is not removal evidence.
+-28 new-pipeline/parser tests pass; existing release tests also passed (34 before eighth Steam test added). Live Dota2/CS2 fetch+parse succeeded, no DB writes.
+- Critical corrected mapping: canonical Steam games platform='windows', not 'steam'. pipeline_provider and cycle snapshot fixed. Remote cycle test now actually claims a Steam row and passed.
+- Steam adapter not yet wired to worker/DB submit; need validate optional detail fields against host steam_detail_documents and canonical writer, implement ownership/build/engine enrichment and availability evidence, rankings, discovery, scheduling and deployment as remaining scope. collect extraction compile passed; broader old collector tests still to run.
+- Host lacks rg; use grep on remote for subsequent source lookup.
+
+2026-12-03 Steam submit and zero reviews:
+- User explicitly confirmed zero reviews must display0. Added v2_steam_rating_fields wrapper: verified rating_count=0 with null score accepted; missing observation unchanged. Canonical steam metric/catalog/update batch candidates use wrapper; legacy validator remains unchanged.
+- Added strict Steam batch submit through pipeline protocol, exact claimed game/detail coverage, common timestamp, atomic receipt and canonical updates; owner samples autogenerated when provided.
+- Refactored Worker hooks and added SteamWorker adapter using same claim/retry/receipt engine. Steam still needs ownership/build/engine/tag dictionary/discovery/rankings integration.
+- Remote steam-worker-test.php passed actual protocol->canonical writes: rename, zero reviews, missing media/description preservation, exact replay. Fixture rolled back.
+- Full unittest discovery attempted:50 tests passed but test_checkpoint_retries import failed because local Python lacks steam dependency. Need isolated venv/dependencies for full suite; don't report whole suite passing.
+- User added Steam daily review-count chart using same mobile chart component. Requirement recorded in plan; not implemented yet. Host chart code /home/syzondmr/catalog-migration/install-chart.js, history-read.php; public app.js and likely separate detail scripts own mounting. Chart currently recognizes installs/concurrent_players only. Do not put review counts into install_samples or label them installs.
+
+2026-12-03 Steam review history/chart implementation:
+- Added review-history-schema.sql, review-history.php. Additive review_samples table installed (empty outside rolled-back tests), one row/game/UTC day, latest observation wins, identical replay preserved/conflict rejected; source retained for chart discontinuities.
+- Canonical v2_update_steam_metrics records valid review observations in same transaction. Zero-review+daily-history remote rollback test passed.
+- Staged host/site/install-chart.js reuses existing renderer/series for metric='reviews' and generic total points; metric-specific labels, daily/total toggle, zero total, source-change baseline, no fabricated gap points. Existing installs use unchanged total_installs adapter.
+- Staged detail-read.php adds review_history for Steam; staged game-details.js picks Review history heading; staged app.js mounts review_history before install_history. No frontend deployed yet. Public files copied fresh before edits, verify drift before deployment.
+- node test_chart_reviews.cjs passes zero/baseline/gaps/downward revisions/source changes/total mode/mobile compatibility. PHP writer test confirms exact zero saved and2 daily points, rollback verified.
+- Still need review-history retention/compaction (90daily then weekly consistent with prior history policy), UI rendering verification and production rollout. Existing install-history remains correctly separate; reviews never written into install_samples.
+
+2026-12-03 discovery integration progress:
+- Added discovery-schema.sql, pipeline-discovery.php and protocol operations. Fixed Play sitemap manifest per cycle, page content hash/size registration, sorted50-ID chunks, saved offset/last receipt, same payload replay, canonical Play writer for discoveries, known-ID lookup and explicit exclusions. No copied game documents stored in discovery state.
+- Added catalog_pipeline/discovery.py: reuse existing sitemap manifest/parser, resume host manifest+page cursor, skip known games covered by refresh scan, verify new listings in50-ID batches, send complete outcome chunks.
+- Play parser discovery mode distinguishes explicit non-game category from missing/malformed category; ordinary refresh still treats non-game result as unresolved.29 pipeline/parser tests pass, including new category evidence check.
+- Additive discovery tables installed in DB; candidate code only staged, production remains paused. Remote discovery-test.php tests fixed snapshot/resume/incomplete exclusion/conflicting replay/all-pages completion gate under rollback.
+- Remaining includes stronger new-game insertion/discovery worker integration tests,60-slot job orchestration, Steam discovery/rankings and unknown-ID eligibility, host dispatch/run binding and bounded indexing, deployment/end-to-end proof, review retention+UI validation and optional Steam fields/build/ownership.
+
+2026-12-03 Steam discovery and ranking receipts:
+- Generalized discovery manifest/page receipt machinery for Steam; Steam known-ID lookup uses windows platform. Added strict Steam outcomes/details coverage and explicit verified non-game/non-Windows exclusions. Shared page receipt core avoids duplicate checkpoint logic.
+- Added catalog_pipeline/steam_discovery.py and query_page: verified StoreQuery identities, current plan total203279 and100 first-page IDs from live read. Offset query is not a frozen provider snapshot; repeated full cycles handle drift. Changed registered page refuses mixed replay (future recovery handling still needed).
+- Remote rollback discovery test now includes actual new Steam game insertion, replay and all-pages completion; passed.
+- Added pipeline-ranking-receipts table and pipeline-rankings.php+protocol publication. Canonical rankings writer plus receipt atomic; all3 list receipts required before rankings_done. Remote test published/replayed3 lists inside rollback, verified saved list count restored; passed.
+- Added catalog_pipeline/rankings.py snapshot adapter; refuses skipped/missing lists, preserves source positions/gaps, records explicit ineligible exclusions.5 tests pass. Still need actual ranked-ID resolution and publication CLI wiring; server-side source/exclusion audit validation should be added before deployment.
+- Still no production receiver/frontend/workflow deployed and loop paused. Core remaining: workflow/CLI wiring, host dispatch/run binding/index receipts, unsupported Steam fields/build/ownership/engine updates and availability strategy, review compaction/UI checks,60-worker concurrency/performance and end-to-end GitHub proof.
+
+2026-12-03 urgent live page-load fix (DEPLOYED separately):
+- User reported normal site opening takes seconds. Live index.php embeds bootstrap and waits for its DB query before emitting HTML.
+- Measured existing bootstrap all2.307s/mobile6.099s/windows0.872s. Mobile title page alone5.466s, COUNT0.419s, category options0.001s. EXPLAIN showed full1.5M-row scan/filesort; title_lookup was prefix-only and cannot satisfy ORDER BY full title,package.
+- Added virtual title_sort LEFT(title,191), two compact title range indexes(title_sort,package)/(platform,title_sort,package). Online DDL split column/index steps to support LOCK=NONE; completed10.9s. No full title truncated or authoritative data duplicated.
+- Added title-page.php range-pagination helper: index locates prefix boundaries, count preceding prefixes, sorts only touched boundary buckets by full title/package; preserves exact order and paging. browse.php chooses it only for unfiltered title sorts; other filters retain original paths.
+- Parity tests on live snapshot: first pages all/mobile/windows, mobile offset100, mobile descendingoffset10000 all identical. New2.2–4.3ms first pages vs old0.79–6.97s; deep descending15.54ms vs10.997s.
+- Staged full bootstrap timing all332ms/mobile377ms/windows78ms. Deployed ONLY browse.php and title-page.php to catalog-migration after lint. Backup /home/syzondmr/catalog-pipeline-stage/browse.before-title-page.php. Production remeasurement performed next. No pipeline/frontend/review code deployed.
+- host/site/index.php copied current live source but NOT modified. Remaining possible UX improvement: stream HTML before bootstrap (not implemented). Current response now waits only optimized bootstrap rather than seconds-long fullsort.
+
+2026-12-03 workflow wiring/run fencing:
+- Added .github/workflows/catalog-google-play.yml and catalog-steam.yml, each60 matrix slots/maxparallel60, prepare->workers->finalize, pinned forced-SSH setup, shared run artifacts, Steam ranking artifacts, database finalization checks. LOCAL ONLY; old workflows not retired/pushed yet.
+- Added catalog_pipeline/jobs.py prepare/work/finalize CLI, provenance-bound artifacts, existing discovery+refresh adapters, shared Steam tag dictionary and existing60-way rankings collection. Finalize still requires ranked unknown-ID resolution before production (currently host refuses unknown IDs safely).
+- Added pipeline_runs table and pipeline-runs.php: host-issued hashed stage ticket+expected commit; initial bind to runID/attempt; reject wrong run, wrong SHA, stale attempt and rotated tickets. Authorization holds shared run lock in same transaction as dispatch/write, preventing rotation races. No worker controller actions exposed.
+- Candidate receiver now uses pipeline_authenticated_request; host rollback run-binding test and restricted receiver test both passed. Additive operational table installed; production receiver remains unchanged/paused.
+- Created local .venv (ignored) with repository requirements and PyYAML. Full63 Python tests passed, including previous legacy checkpoint tests after parser extraction. Both new workflow YAML files parsed and60-slot/dependency assertions passed.
+- Remaining before actual rollout: scheduler dispatch+run polling+safe recovery, finite indexing receipts, unknown ranked-ID discovery/exclusion, Steam build/owner/engine refresh and unavailable outcomes, discovery retry behavior for moving Steam pages,60-worker load/end-to-end tests, review compaction/UI verification, retiring old workflow files, pushing/deploying and validating real cycle. Do not mark complete.
+
+2026-12-03 continuation:
+- Implemented finite indexing snapshot/ack gate and scheduler/controller; staged cycle/index tests pass; scheduler12 tests pass. Controller status confirmed paused active_cycle=null. Not live/enabled.
+- Steam ranking unknown-ID resolution now reuses bounded discovery resolver; host audits all source positions/exclusions; ranking/discovery rollback stage tests pass. Python rankings+scheduler19 tests pass.
+- User explicitly requested5 MCP agents; all5 completed isolated modules/tests. MCP2.0 deployed independently to public_html/chart, canonical review-history.php dependency installed; old endpoint backup outsidewebroot /home/syzondmr/catalog-mcp-release/mcp.before-database-v2.php.
+- Live initialize/tools-list verified13tools; unauthenticated toolcall correctly challenges OAuth. All13 canonical dispatches live smoke passed (see final tool result). Real authenticated external bearer not tested. Eight isolated protocol/auth/schema tests passed. Engine-options defaultall fixed to Steam.
+- Pipeline remains incomplete: Steam PICS/ownership/engine mutable enrichment, permanent provider outcome handling, discovery offset drift, actual60worker integration/deployment/run still pending. New workflows not pushed; oldcollector loop remains paused.
+- Steam discovery now stores at most100immutable pageIDs and resumes savedIDs; future provider page drift cannot poison existing retry cursor. Additive packages column installed, stage discovery/ranking rollback tests pass.
+- Added optional Steam public-build enrichment (one anonymous PICS session/worker; version,size,update date only, missing/restricted preservesvalues), connected shared Worker enrichment hook and Steamworkflowpipdependency step.24related tests pass. Network PICS smoke stillneeded.
+- Verified current SteamSpy primary docs via urllib https://steamspy.com/api.php: once/day data, appdetails1request/sec, bulkall1/min. Do not multiply per-worker requests across60workers; plan one dailybulk lane insideSteamworkflow to upsertownerestimates+history in boundedchunks and persistresume. Notimplementedyet.
+- User requested continuedMCPexpansion; all5agents resumed. Newlocal modules expand to16tools+2researchprompts, sharedboundedMCPtextsearch inprogress. First13tool version islive; secondrelease notdeployed. Coordinator mcp_core, tests mcp_tests; catalog/analytics complete, discoveryboundedhelper ongoing.
+- MCP2.1deployed:6files(mcp-prompts.phpadded),16tools+2staticpublicresearchprompts. LiveHTTPinitialize/tools/promptsverified; all16livecanonicaldispatchsmokespass. Broadkeywordsearch~39msandcompetitors51ms boundedpool<=2000IDs with explicitincompletecoverage metadata. NoarbitrarySQL/writes/providerrequests/indexrebuilds. ExistingOAuthunchanged.
+- Userasked5moreagentsonsiteaudit; createdsite_performance(app.js lifecycle),site_queries(browse/title/developer),site_consistency(readers/cardmetrics),site_ui(CSS),site_charts(chart/detailJS). AllNOdeployyet. Mainwebsitefixesstaged; coordinateandreview beforecombinedrollout.
+- app.js lifecyclecandidate avoids redundantvisiblecardmetrics/providerrefresh, directuncacheddetailrequest, boundedfetchtimeouts. Chartagentfixesreadywithtest_chart_reviews.cjs; site_queriesdeveloper24paritychecks and2s->milliseconds broadquery, availabilitybrowseoptimizationinprogress. Consistency28games420canonicalfields match; SQLviews notphysicalduplication; realPlaymediaURLduplicatesfound andread-dedupeinprogress. UIagentCSSwill-change/lightthemepolishinprogress.
+- Steamworker optionalengineenrichment reuses collect.fetch_engines(allow_fallbacks=False) bounded20s; PublicBuilds onlyupdatesverifiednonmissingversion/size/update fields.5enrichmenttests passed and Steamdependenciesimportpassed. LivePICSreadonlytest session90098pending(resultinspectnext).
+- Siteaudit combinedrelease NOWLIVE: backend title-page,browse,developer,mobile-read,store-read,detail-read(reviewhistory),catalog-dispatch(DB-onlycardmetrics); frontend app.js,game-details.js,install-chart.js,developer-store.css withSHAassetversionsindex.html. Backupsoutsidewebroot /home/syzondmr/catalog-site-release/backup/{backend,frontend}; deploymentstagedfiles+scriptinparentrelease.
+- Livepostdeployconsistencyaudit28games420fieldsPASS; outputmediadedupPASS; existingphysicalduplicateURLwarningsremain2samplegames(noDBdeletion). Node lifecycle/chartregressionsPASS. SiteUIagentlivevisualcheckinprogress.
+- Root also fixed fullPlaywriter screenshots dedupe (workerpatchalreadydeduped); staged rollback play-worker-patch-test nowassertsrawDB1screenshotwhenproviderduplicatesURL andpasses. mobile-write.php notpartofsiteauditdeploy(remainpipelinecandidate).
+- PublicBuilds realreadonlyPICSfetch Steam570passed4.32s; verifiedversion,size,updated_date,updated_source. NoDBwrite fromprobe.
+- GitHubpipeline stillNOTdeployed/started. Mainremainingownerbulk lane respectingSteamSpyrate, explicitunavailable/retryfailure handling toavoidpoisonedclaims, final60workerloadtests/restrictedSSHactualworkflowintegration, commit/push workflowretirement andcroncutover. MCP/siteauditscompletedseparately; donotclaimmaingoalcomplete.
+
+2026-12-03 additional ten-agent verification completed:
+- Ten requested verification agents completed: Play, Steam, workflows, controller, indexing, canonical writers, owner/review history, site, MCP, concurrency. Reports are under docs/*verification*, *audit*.
+- Combined unittest discovery now149PASS; node site lifecycle and chart reviews PASS. Latest staged cleanup/discovery/ranking/neutral-observation rollback suites PASS.
+- Controller staged two-connection race proof PASS: ticket rotation or pause after preauth rejects final authorization and rolls back writes; normal claim commits. Isolated test tables removed.
+- Bounded cleanup preserves latest2completed cycles, active cycle, recent owner source and source referenced by active/recent cached owner runs. TEMPORARY-table fixture passed including old referenced source. Cleanup not installed in live cron.
+- Deferred refresh outcomes preserve canonical values and record issues atomically with batch receipt; generic whole-batch outage still retries. Steam explicit unavailable unknown discovery/ranking IDs can be audited exclusions, not invented removals.
+- Owner bulk lane and release update-date fallback implemented/tested. Additive schemas installed; user sample intentionally unchanged pending loop. Fallback provenance labels already live; latest verification site card-sync/MCP/developer-sort edits remain local.
+- Pipeline code still candidate/staged; new workflows not pushed, production receiver not replaced, scheduler remains paused. No actual60-simultaneous-worker production cycle proved. Remaining: full integration/deployment inventory, oldworkflow retirement, push, restrictedSSH end-to-end and actualPlay->Steam->index cycle. Do not report pipeline complete.

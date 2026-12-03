@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS pipeline_index_runs (
+ cycle_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ captured_at BIGINT UNSIGNED NOT NULL,
+ state VARCHAR(16) NOT NULL DEFAULT 'pending',
+ completed_at BIGINT UNSIGNED NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS pipeline_index_items (
+ cycle_id BIGINT UNSIGNED NOT NULL,
+ game_id BIGINT UNSIGNED NOT NULL,
+ revision BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(cycle_id,game_id)
+) ENGINE=InnoDB;
