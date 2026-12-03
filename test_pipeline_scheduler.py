@@ -62,6 +62,29 @@ class SchedulerTests(unittest.TestCase):
     def test_success_advances(self):
         self.bound()
         self.assertEqual(step(self.control,lambda *a:self.observed())['state'],'advance')
+    def test_queued_run_with_ready_receipts_is_not_replaced(self):
+        # GitHub can report queued while some matrix jobs are already running.
+        self.bound()
+        calls=[]
+        def github(method,path,data=None):
+            calls.append((method,path))
+            return self.observed(status='queued',conclusion=None)
+        self.assertEqual(step(self.control,github,now=10000)['state'],'running')
+        self.assertEqual(len(calls),1)
+        self.assertEqual([r['action'] for r in self.calls],['status'])
+    def test_failed_run_preserves_cycle_and_retries_after_backoff(self):
+        self.bound()
+        # Even if remaining workers drained the DB, a failed run cannot advance.
+        requests=[]
+        def github(method,path,data=None):
+            requests.append((method,path,data))
+            return self.observed(conclusion='failure') if path.startswith('/actions/runs/') else {'sha':SHA}
+        self.assertEqual(step(self.control,github,now=399)['state'],'retry_backoff')
+        self.assertEqual(len(requests),1)
+        self.assertEqual(step(self.control,github,now=400)['state'],'dispatched')
+        self.assertEqual(requests[-1][2]['inputs']['cycle'],'7')
+        self.assertNotIn('advance',[r['action'] for r in self.calls])
+        self.assertNotIn('start',[r['action'] for r in self.calls])
     def test_wrong_commit_never_advances_and_waits_for_terminal(self):
         self.bound()
         self.assertEqual(step(self.control,lambda *a:self.observed(head_sha='b'*40,status='in_progress'))['state'],'running')
