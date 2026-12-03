@@ -175,3 +175,11 @@ Other findings:
 - Current actualrun47164455696 uses001f667,cycle47. Lastobserved60workersinprogress,0failed,1915pagesdone/93471identities. Do notclaimcomplete. It doesn'tinclude laterfairness/Steamcasechanges untilnextdispatch; do notcancelhealthywork merelyfornewpatches.
 - Latest186testsPASS incl8authfixtures. NewSteamfixes explicitstatussupplementsharedwithfree,failedresponseidmatchedappid0,emptyquerytail; testedreal43listingsandactual3writerpayloads. Newwriterstatus-onlyreleasepreservesdate,Playexplicitnullbucketclearsoldlabel. Installedsteamrelease/canonicalwriter+portalstalereportguardbackup sparse-backup-20261203-124015.
 - Newjobsreservehalf forrefresh andcontinuependingdiscoverypages withoutfalsecompletion; uncompletedreceipts stillgatestage. Newparserclearsstaledisplaywhenexactcountvalid/labelnull. Readyforcommit/pushnext. Need observe realPlaycompletion→Steamcompletion→indexready→nextcycle beforegoalcomplete.
+
+2026-12-03 process-cap recovery and remaining coverage:
+- Live60-concurrentSSH load exhausted shared-host fork capacity (bash/grepconf/id startup processes). Cancelled47164455696 and immediately-following47168805780 only after pressure observed; temporarilypaused, preservedcycle47/checkpoints. Reducedmax-parallel to8 while retaining60partitions in bothworkflows, commit7fde6d5. Hostrecoveredto13processes.
+- Resumedcontrol and scheduler dispatched47171539472 at7fde6d5. Authoritativejobs:preparecompleted,8inprogress,52queued,0failed. Hostcontroller reportsrunning; snapshot3365pagesdone/164105identities,refreshnotyetstarted. Fullcycle remainsunproven.
+- Actualinstalledcrontab currentlyruns schedulerandmaintenanceevery5minutes (hostingnormalized schedule), cleanuphourlyat17; nooldcollectorcronactive.
+- Whiteiframecanvas fix liveverifieddesktop/mobile,dark/light; panelheighttrackscontent includingpollwarnings. CSS c479e47b7e43,JS4635b9fe1e26.
+- RevenueCSS sizinganddoubleblur fix deployed: revenue-demo6311848a8d67/ad-networks43aa88bbc437. Backupcatalog-pipeline-release/revenue-backup-20261203-131613. Localdesktop/mobilefixturesverified; authenticatedlivecheckpending.
+- Remainingused-field gaps beingimplemented: canonicalPlaycontacts andIAPrange; Steamachievements/genres/currentartwork. Regionalratingownershipaudit andearlyrefreshschedulingunderway. NoadditionalunusedfieldsorGitHubdescriptionwritesrequested.

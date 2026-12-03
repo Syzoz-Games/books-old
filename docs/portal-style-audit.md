@@ -19,3 +19,14 @@ Rendered the actual `host/portal/app/sync-view.html` markup using an isolated he
 Local screenshots: `/tmp/catalog-portal-preview/actual-dark-1440.png`, `/tmp/catalog-portal-preview/actual-light-390.png`, `/tmp/catalog-portal-preview/actual-dark-320.png`, `/tmp/catalog-portal-preview/actual-light-768.png`.
 
 This is synthetic layout/accessibility verification, not a live authenticated portal test. Actual status payload rendering, parent iframe sizing/theme propagation, and endpoint authorization need the integration verification before release.
+
+## Live iframe verification after canvas fix
+
+Verified the actual authenticated `https://syzoz.com/me/#sync` Chrome tab after the parent deployed CSS `c479e47b7e43` and the frame-height observer. No pause/resume controls were clicked.
+
+- At a tall 1440×1400 viewport, dark and light themes both showed the panel followed by the normal workspace background, with no white rectangle beneath the footer.
+- Parent iframe measured 664px high against panel 661.03px (frame border/rounding allowance only). Root iframe canvas computed to `rgb(16, 19, 24)` in dark theme and `rgb(246, 247, 251)` in light theme.
+- Mobile 390×1200, both themes: full-page inspection showed no horizontal clipping or extra footer canvas. Frame 1468px versus panel 1465.19px. When a live retry warning appeared, the frame resized to 1557px versus panel 1554.06px, proving height adjustment on changing live content.
+- Restored the user's dark theme and reset temporary viewport overrides to the original desktop size.
+
+This closes the prior iframe/background visual-verification limitation. Pipeline collection completion is outside this visual check.
