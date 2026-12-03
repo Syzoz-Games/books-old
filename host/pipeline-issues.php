@@ -7,7 +7,11 @@ function pipeline_validate_outcomes(string $provider,array $packages,array $succ
  foreach($deferred as $p=>$r){
   if(!is_array($r)||array_diff(array_keys($r),['code','checked_at','category','source_result','type','windows'])||!is_int($r['checked_at']??null)||$r['checked_at']<1||$r['checked_at']>time()+300)throw new InvalidArgumentException('Invalid deferred observation');
   $code=$r['code']??null;
-  if($code==='provider_read_failed'){if(count($success)===0)throw new InvalidArgumentException('A wholly failed provider batch must retry');}
+  if($code==='invalid_saved_identity'){
+   $valid=is_string($p)&&strlen($p)<=250&&preg_match($provider==='google_play'?'/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D':'/^steam:[1-9][0-9]{0,9}$/D',$p)&&($provider==='google_play'||(int)substr($p,6)<=4294967295);
+   if($valid)throw new InvalidArgumentException('Valid saved identity cannot be deferred as invalid');
+  }
+  elseif($code==='provider_read_failed'){if(count($success)===0)throw new InvalidArgumentException('A wholly failed provider batch must retry');}
   elseif($code==='play_non_game_category'){if($provider!=='google_play'||!is_string($r['category']??null)||!preg_match('/^[A-Z][A-Z_]{1,79}$/D',$r['category'])||str_starts_with($r['category'],'GAME_'))throw new InvalidArgumentException('Invalid non-game evidence');}
   elseif($code==='steam_listing_unavailable'){if($provider!=='steam'||!is_int($r['source_result']??null)||$r['source_result']<0||$r['source_result']===1||$r['source_result']>10000)throw new InvalidArgumentException('Invalid unavailable evidence');}
   elseif($code==='steam_ineligible_listing'){if($provider!=='steam'||($r['source_result']??null)!==1||!((is_int($r['type']??null)&&$r['type']!==0)||($r['windows']??null)===false))throw new InvalidArgumentException('Invalid eligibility evidence');}

@@ -84,13 +84,23 @@ class Worker:
             if state != 'claimed' or claim.get('cycle') != self.cycle or claim.get('provider') != self.provider:
                 raise RuntimeError('Invalid claim response')
             packages = [g['package'] for g in claim['games']]
-            self.validate_packages(packages)
+            if not packages or len(packages)>50 or any(not isinstance(p,str) for p in packages) or len(set(packages))!=len(packages):
+                raise RuntimeError('Invalid claim identities')
+            invalid = {}
+            for package in packages:
+                try:
+                    self.validate_packages([package])
+                except ValueError:
+                    invalid[package] = {'code':'invalid_saved_identity','checked_at':int(time.time())}
+            packages = [p for p in packages if p not in invalid]
             self.market_codes = {g["package"]: g.get("market_codes", []) for g in claim["games"]}
             self.begin_batch()
             records, remaining = {}, packages
             failures = {}
             # Retry only unresolved provider reads. Never send an incomplete batch.
             for attempt in range(3):
+                if not remaining:
+                    break
                 if self.clock() > deadline - 35:
                     raise PendingWork('Runtime ended with a pending provider batch')
                 try:
@@ -106,7 +116,7 @@ class Worker:
                     break
                 if attempt < 2:
                     self.sleep(2 ** (attempt + 1))
-            deferred = {}
+            deferred = dict(invalid)
             for package in remaining:
                 reason = failures.get(package)
                 if isinstance(reason, dict) and reason.get('code') in ('play_non_game_category','steam_listing_unavailable','steam_ineligible_listing'):

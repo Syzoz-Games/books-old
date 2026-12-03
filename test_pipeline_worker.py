@@ -28,6 +28,23 @@ class WorkerTests(unittest.TestCase):
     def test_complete_batch(self):
         self.assertEqual(self.worker().run()['batches_submitted'], 1)
         self.assertEqual(len(self.calls[1]['records']), 2)
+    def test_invalid_legacy_identity_is_audited_without_poisoning_batch(self):
+        bad='com.TV.football.livescores.fixtures.'
+        self.claim['games'][0]['package']=bad
+        def fetch(packages,timeout):
+            self.assertEqual(packages,['com.example.b'])
+            return self.fetch(packages,timeout)
+        result=self.worker(fetch=fetch).run()
+        self.assertEqual(result['deferred_observations'],1)
+        self.assertEqual(self.calls[1]['deferred'][bad]['code'],'invalid_saved_identity')
+        self.assertEqual(list(self.calls[1]['records']),['com.example.b'])
+    def test_all_invalid_legacy_identities_need_no_network_or_removal(self):
+        self.claim['games']=[{'package':'bad.'}]
+        def fetch(*args,**kwargs):
+            self.fail('Invalid identity reached provider')
+        self.worker(fetch=fetch).run()
+        self.assertEqual(self.calls[1]['records'],{})
+        self.assertEqual(self.calls[1]['deferred']['bad.']['code'],'invalid_saved_identity')
     def test_lost_receipt_retries_identical_payload(self):
         def rpc(request, timeout):
             result = self.rpc(request, timeout)
