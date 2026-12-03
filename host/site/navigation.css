@@ -14,3 +14,12 @@
 /* The catalog is obscured by the dialog; freeze its decorative gradient so
    the shared modal backdrop does not sample a changing background. */
 :root.detail-open #filters,:root.glass-motion-paused #filters{animation-play-state:paused}
+
+/* Narrow catalog cards keep every metric readable by wrapping whole values. */
+@media(max-width:650px){.game-card .card-metrics{flex-wrap:wrap;row-gap:6px}}
+
+/* Long card names stay compact; the full label is manually scrollable. */
+#results .game-card .card-title[data-card-title-scroll]{display:block;min-width:0;max-width:100%;height:auto;min-height:0;max-height:none;white-space:nowrap;overflow-x:auto;overflow-y:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;-webkit-box-orient:initial;scrollbar-width:none;touch-action:auto;scroll-behavior:auto}
+#results .game-card .card-title[data-card-title-scroll]::-webkit-scrollbar{display:none}
+#results .game-card .card-title.is-title-scrolled{text-overflow:clip}
+#results .game-card .card-title[data-card-title-scroll]:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:3px}

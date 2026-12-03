@@ -24,3 +24,28 @@ model=context.gameDetailView({...base,iap:true,iap_range:'$1.99–$49.99'});asse
 model=context.gameDetailView({...base,iap:true,iap_range:null});assert.equal(model.apk.iap_range,'Available','explicit canonical unknown range suppresses old APK range');
 model=context.gameDetailView({...base,iap:false,iap_range:'$1.99–$49.99'});assert.equal(model.apk.iap_range,null,'false always suppresses contradictory range');
 model=context.gameDetailView({platform:'mobile',package:'com.example.playonly',iap:true,iap_range:'€0.99–€5.99'});assert.equal(model.apk.iap_range,'€0.99–€5.99','Play-only game requires no APK row');
+
+// Canonical release provenance controls both the date and its explanation.
+context.marketRatingMarkup=()=>'<span>Rating</span>';
+const confirmed=Date.UTC(2016,6,29)/1000,recorded=Date.UTC(2026,10,17)/1000,updated=Date.UTC(2026,11,3)/1000;
+const dated={...base,release_ts:recorded,release_basis:'recorded',catalog_date:1,first_build_date:1,play:{release_date:'Dec 3, 2026',release_ts:updated}};
+model=context.gameDetailView(dated);
+assert.equal(model.release.label,'FIRST RECORDED');
+assert.equal(model.fields.release_date,new Date(recorded*1000).toISOString(),'stale Play update label must not replace canonical chart fallback');
+html=context.detailStats(dated,model);
+assert.ok(html.includes('FIRST RECORDED')&&html.includes('Estimated from earliest saved chart observation'));
+assert.ok(!html.includes('GOOGLE PLAY RELEASE')&&!html.includes('Dec 3, 2026'));
+const released={...dated,release_ts:confirmed,release_basis:'store'};
+model=context.gameDetailView(released);
+assert.equal(model.release.label,'GOOGLE PLAY RELEASE','confirmed provenance wins stale legacy fallback flags');
+assert.equal(model.fields.release_date,new Date(confirmed*1000).toISOString());
+html=context.detailStats(released,model);assert.ok(!html.includes('FIRST RECORDED')&&!html.includes('CATALOG DATE'));
+model=context.gameDetailView({...base,release_basis:'update',release_ts:updated});
+assert.equal(model.release.label,'RELEASE DATE (EST.)');
+assert.ok(model.release.note.includes('chart history unavailable'));
+assert.equal(context.gameDetailView({...base,release_basis:'unknown',release_ts:null}).release.label,'RELEASE DATE');
+assert.equal(context.gameDetailView({...base,release_basis:'first_build'}).release.label,'EARLIEST LISTED BUILD');
+assert.equal(context.gameDetailView({...base,release_basis:'catalog'}).release.label,'CATALOG DATE');
+assert.equal(context.gameDetailView({...base,play:{release_basis:'recorded'}}).release.label,'FIRST RECORDED','nested canonical provenance supported for legacy payload');
+assert.equal(context.gameDetailView({platform:'windows',package:'steam:570',release_basis:'store',release_ts:confirmed}).release.label,'RELEASE');
+console.log('Release display: canonical date, confirmed/recorded/update provenance and stale label suppression passed');

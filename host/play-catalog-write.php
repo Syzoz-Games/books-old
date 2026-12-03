@@ -3,6 +3,7 @@ declare(strict_types=1);require_once __DIR__.'/catalog-record-write.php';require
 require_once dirname(__DIR__).'/apkpure-explorer/metadata-sync.php';
 require_once __DIR__.'/play-worker-patch.php';
 require_once __DIR__.'/market-row-write.php';
+require_once __DIR__.'/play-release-policy.php';
 /** Accepts successful Play discovery envelopes or explicit removed observations. */
 function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $workerPatch=false):array {
  if(!$records||count($records)>500||array_is_list($records))throw new InvalidArgumentException('Invalid Play catalog batch');
@@ -35,7 +36,7 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
    if($r['applied']){$db->prepare('DELETE FROM game_categories WHERE game_id=?')->execute([$r['id']]);v2_upsert_rows($db,'game_categories',['game_id','category'],array_map(fn($cat)=>[$r['id'],$cat],$record['categories']));}
    if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied']);}
    else $metrics=v2_apply_play_observation($package,$record['play']);
-   if($workerPatch&&$r['applied']&&isset($record['play']['release_fallback_ts'])){$q=$db->prepare("UPDATE games SET release_ts=?,release_basis='update' WHERE id=? AND store_release_ts IS NULL AND (release_basis<>'store' OR release_ts IS NULL)");$q->execute([$record['play']['release_fallback_ts'],$r['id']]);$out['metric_fields_updated']+=$q->rowCount();}
+   if($workerPatch&&$r['applied'])$out['metric_fields_updated']+=(int)v2_resolve_play_release($db,(int)$r['id'],$record['play']['release_fallback_ts']??null);
   if($record['marketRows']){$regional=v2_apply_market_rows($db,(int)$r['id'],$record['marketRows'],true);$out['regional_ratings_saved']+=$regional['saved'];$out['regional_ratings_deferred']+=$regional['deferred'];$out['details_saved']+=$regional['saved'];}
   $out['metric_fields_updated']+=count($metrics['applied']);$out['details_saved']+=$metrics['details_saved'];
   }

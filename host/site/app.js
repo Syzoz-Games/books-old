@@ -124,11 +124,37 @@ function growthEvidence(g){
  const title='Estimated net installs per day. '+start.toLocaleString()+' → '+at.toLocaleString()+'. '+g.growth_window_days+'-day window; actual observed coverage shown.';
  return `<div class="growth-evidence" title="${esc(title)}"><strong>+${esc(compactCount(g.growth_per_day))}<small> / day</small></strong><span>${esc(coverage)} of data · <time datetime="${at.toISOString()}">${esc(short)}</time></span></div>`;
 }
-function gameCard(g,i,cardPage){cardPage=Number.isInteger(cardPage)?cardPage:page;const age=gameReleaseAge(g);return `<article class="card game-card ${g.platform==='windows'?'windows-card':'mobile-card'} ${age.tint==='age-today'?'released-today':''}" tabindex="0" data-package="${esc(g.package)}" aria-label="View ${esc(g.title)}"><div class="card-art-wrap" data-preview-package="${esc(g.package)}">${art(g,i)}${cardCategoryBadges(g)}${g.is_free===0||g.is_free==='0'?'<span class="card-paid-badge">PAID</span>':''}</div><div class="card-content"><div class="card-title" title="${esc(g.title)}">${esc(g.title||g.package)}</div>${publisherLink(g)}${growthEvidence(g)}<div class="card-data-region"><div class="card-metrics"><div title="${esc(installCountTitle(g))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg><strong>${esc(cardInstallValue(g))}</strong><small>installs</small></div><div class="card-rating">${marketRatingMarkup(g)}</div><div class="card-revenue" role="img" aria-label="Revenue: 0, placeholder" title="Revenue placeholder — not connected yet">${revenueCoin}<strong>0</strong></div></div><div class="card-foot"><div class="card-version-flags"><span title="${esc(g.version)}">${esc(g.version?(g.platform==='windows'?'':'v')+g.version:'—')}</span>${cardFlags(g)}${architectureTags(g)}</div><span class="card-size" title="Download size">${size(g.size)}</span></div>${cardUpdated(g)}${gameAvailability(g)}</div></div><div class="card-release ${age.tint}" title="${g.status==='upcoming'?'Coming soon':g.release_ts?(g.release_basis==='update'?'Update date used as release fallback ':Number(g.catalog_date)?'Catalog record created ':Number(g.first_build_date)?'Earliest listed build ':'Released ')+esc(new Date(g.release_ts*1000).toLocaleDateString()):'Original release date unavailable'}"><span>${age.tint==='age-upcoming'?'Upcoming':g.release_basis==='update'?'Updated':Number(g.catalog_date)?'Catalog date':Number(g.first_build_date)?'First build':'Released'}</span><strong>${esc(age.label)}</strong></div></article>`;}
+function cardTitleMarkup(g){const title=g.title||g.package;return `<div class="card-title" data-card-title-scroll tabindex="0" role="button" aria-label="${esc(title)}" aria-description="Scroll horizontally to read the full title. Press Enter to open the game." title="${esc(title)}">${esc(title)}</div>`;}
+const cardTitleScrollTimes=new WeakMap();
+function markCardTitleScroll(title){cardTitleScrollTimes.set(title,Date.now());title.classList.toggle('is-title-scrolled',Math.abs(title.scrollLeft)>1);}
+function moveCardTitle(title,key){
+ const max=Math.max(0,title.scrollWidth-title.clientWidth);if(max<=1)return false;
+ const step=Math.max(32,title.clientWidth*.65),left=title.scrollLeft;
+ const next=key==='Home'?0:key==='End'?max:key==='ArrowLeft'?left-step:key==='ArrowRight'?left+step:null;
+ if(next===null)return false;
+ title.scrollLeft=Math.max(0,Math.min(max,next));markCardTitleScroll(title);return true;
+}
+function cardTitleWheel(e){
+ const title=e.target.closest?.('[data-card-title-scroll]');if(!title||e.ctrlKey||e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;
+ const max=Math.max(0,title.scrollWidth-title.clientWidth);if(max<=1)return;
+ const step=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?title.clientWidth:1),left=title.scrollLeft,next=Math.max(0,Math.min(max,left+step));
+ if(Math.abs(next-left)<.5)return; // At either end, let the page keep scrolling.
+ e.preventDefault();title.scrollLeft=next;markCardTitleScroll(title);
+}
+function cardTitleKeydown(e){
+ const title=e.target.closest?.('[data-card-title-scroll]');if(!title)return;
+ if(moveCardTitle(title,e.key)){e.preventDefault();e.stopPropagation();return;}
+ if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();title.click();}
+}
+function cardTitleClickSuppressed(e){
+ const title=e.target.closest?.('[data-card-title-scroll]'),at=title&&cardTitleScrollTimes.get(title);
+ return !!title&&e.detail!==0&&at!==undefined&&Date.now()-at<300;
+}
+function gameCard(g,i,cardPage){cardPage=Number.isInteger(cardPage)?cardPage:page;const age=gameReleaseAge(g);return `<article class="card game-card ${g.platform==='windows'?'windows-card':'mobile-card'} ${age.tint==='age-today'?'released-today':''}" tabindex="0" data-package="${esc(g.package)}" aria-label="View ${esc(g.title)}"><div class="card-art-wrap" data-preview-package="${esc(g.package)}">${art(g,i)}${cardCategoryBadges(g)}${g.is_free===0||g.is_free==='0'?'<span class="card-paid-badge">PAID</span>':''}</div><div class="card-content">${cardTitleMarkup(g)}${publisherLink(g)}${growthEvidence(g)}<div class="card-data-region"><div class="card-metrics"><div title="${esc(installCountTitle(g))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg><strong>${esc(cardInstallValue(g))}</strong><small>installs</small></div><div class="card-rating">${marketRatingMarkup(g)}</div><div class="card-revenue" role="img" aria-label="Revenue: 0, placeholder" title="Revenue placeholder — not connected yet">${revenueCoin}<strong>0</strong></div></div><div class="card-foot"><div class="card-version-flags"><span title="${esc(g.version)}">${esc(g.version?(g.platform==='windows'?'':'v')+g.version:'—')}</span>${cardFlags(g)}${architectureTags(g)}</div><span class="card-size" title="Download size">${size(g.size)}</span></div>${cardUpdated(g)}${gameAvailability(g)}</div></div><div class="card-release ${age.tint}" title="${g.status==='upcoming'?'Coming soon':g.release_ts?(g.release_basis==='recorded'?'Earliest saved chart observation (release estimate) ':g.release_basis==='update'?'Update date used as release fallback ':Number(g.catalog_date)?'Catalog record created ':Number(g.first_build_date)?'Earliest listed build ':'Released ')+esc(new Date(g.release_ts*1000).toLocaleDateString()):'Original release date unavailable'}"><span>${age.tint==='age-upcoming'?'Upcoming':g.release_basis==='recorded'?'First recorded':g.release_basis==='update'?'Updated':Number(g.catalog_date)?'Catalog date':Number(g.first_build_date)?'First build':'Released'}</span><strong>${esc(age.label)}</strong></div></article>`;}
 function publisherLink(g){if(!g.developer)return '<span class="developer">Unknown publisher</span>';return `<button type="button" class="developer publisher-link" data-developer-package="${esc(g.package)}" aria-haspopup="dialog" aria-controls="detail" title="View games by ${esc(g.developer)}">${esc(g.developer)}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>`;}
 function architectureTags(g){let values=g.architectures;try{if(typeof values==='string')values=JSON.parse(values)}catch{values=[]}if(!Array.isArray(values))return '';return values.filter(a=>typeof a==='string'&&(g.platform==='windows'||['arm64-v8a','armeabi-v7a'].includes(a))).slice(0,3).map(a=>`<span class="arch-chip ${a==='arm64-v8a'?'arch-v8':a==='armeabi-v7a'?'arch-v7':'arch-tech'}" title="${esc(g.platform==='windows'?'Technology: '+a:a)}">${esc(a==='arm64-v8a'?'v8':a==='armeabi-v7a'?'v7':a.replace(/ Engine$/,''))}</span>`).join('');}
 const copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></svg>';
-function tableRow(g,i){const age=gameReleaseAge(g);return `<tr><td class="row-rank">${catalogPosition(g,i,page)}</td><td><div class="table-identity"><button class="table-icon-button" data-package="${esc(g.package)}" data-preview-package="${esc(g.package)}" aria-label="View ${esc(g.title)}">${safeUrl(g.icon)?`<img class="table-icon" loading="lazy" ${iconAttributes(g,false,'table')} alt="">`:'<span>?</span>'}</button><div class="table-names"><button class="table-title" data-package="${esc(g.package)}">${esc(g.title||g.package)}</button>${publisherLink(g)}${growthEvidence(g)}</div></div></td><td><div class="table-categories">${categoryLabels(g).slice(0,5).map(label=>`<span class="category">${esc(label)}</span>`).join('')}</div></td><td class="table-metrics" title="${esc(installCountTitle(g))}"><strong>${esc(cardInstallValue(g))}</strong><small>installs</small></td><td>${marketRatingMarkup(g)}</td><td>${gameAvailability(g)}<span class="table-age ${age.tint}" title="${g.release_ts?(g.release_basis==='update'?'Update date used as release fallback: ':Number(g.catalog_date)?'Catalog record created: ':Number(g.first_build_date)?'Earliest listed build: ':'')+esc(date(new Date(g.release_ts*1000).toISOString())):'Release date unavailable'}">${esc(age.label)}</span></td><td><div class="table-build"><strong>${esc(g.version||'—')}</strong>${architectureTags(g)}</div><div class="table-flags">${cardFlags(g)}</div></td><td class="table-size" title="Download size">${size(g.size)}</td><td><div class="table-row-actions">${g.platform!=='windows'?`<button class="table-download-button" type="button" data-download-package="${esc(g.package)}" aria-label="Download ${esc(g.title)}" aria-expanded="false" aria-haspopup="dialog" aria-controls="table-download-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg><span>Download</span><span aria-hidden="true">⌄</span></button>`:''}<button class="copy-package-button" data-copy-package="${esc(g.package)}" aria-label="Copy package ID for ${esc(g.title)}" title="Copy package ID">${copyIcon}<span>Copy ID</span></button></div></td></tr>`;}
+function tableRow(g,i){const age=gameReleaseAge(g);return `<tr><td class="row-rank">${catalogPosition(g,i,page)}</td><td><div class="table-identity"><button class="table-icon-button" data-package="${esc(g.package)}" data-preview-package="${esc(g.package)}" aria-label="View ${esc(g.title)}">${safeUrl(g.icon)?`<img class="table-icon" loading="lazy" ${iconAttributes(g,false,'table')} alt="">`:'<span>?</span>'}</button><div class="table-names"><button class="table-title" data-package="${esc(g.package)}">${esc(g.title||g.package)}</button>${publisherLink(g)}${growthEvidence(g)}</div></div></td><td><div class="table-categories">${categoryLabels(g).slice(0,5).map(label=>`<span class="category">${esc(label)}</span>`).join('')}</div></td><td class="table-metrics" title="${esc(installCountTitle(g))}"><strong>${esc(cardInstallValue(g))}</strong><small>installs</small></td><td>${marketRatingMarkup(g)}</td><td>${gameAvailability(g)}<span class="table-age ${age.tint}" title="${g.release_ts?(g.release_basis==='recorded'?'Earliest saved chart observation (release estimate): ':g.release_basis==='update'?'Update date used as release fallback: ':Number(g.catalog_date)?'Catalog record created: ':Number(g.first_build_date)?'Earliest listed build: ':'')+esc(date(new Date(g.release_ts*1000).toISOString())):'Release date unavailable'}">${esc(age.label)}</span></td><td><div class="table-build"><strong>${esc(g.version||'—')}</strong>${architectureTags(g)}</div><div class="table-flags">${cardFlags(g)}</div></td><td class="table-size" title="Download size">${size(g.size)}</td><td><div class="table-row-actions">${g.platform!=='windows'?`<button class="table-download-button" type="button" data-download-package="${esc(g.package)}" aria-label="Download ${esc(g.title)}" aria-expanded="false" aria-haspopup="dialog" aria-controls="table-download-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg><span>Download</span><span aria-hidden="true">⌄</span></button>`:''}<button class="copy-package-button" data-copy-package="${esc(g.package)}" aria-label="Copy package ID for ${esc(g.title)}" title="Copy package ID">${copyIcon}<span>Copy ID</span></button></div></td></tr>`;}
 function render(){const out=$('results');if(!games.length){out.innerHTML='<div class="empty">No results found.</div>' }else if(view==='grid'){out.innerHTML=games.map(gameCard).join('')}else{out.innerHTML=`<div class="table-wrap"><table class="catalog-table"><thead><tr><th>#</th><th>Game / publisher</th><th>Category</th><th>Installs</th><th>Rating</th><th>Released</th><th>Version</th><th>Size</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${games.map(tableRow).join('')}</tbody></table></div>`}
 document.querySelector('.pagination').classList.toggle('hidden',!games.length);$('page-note').classList.toggle('hidden',!games.length);$('page-number').value=page;$('page-number').max=pages;$('page-total').textContent='of '+num(pages);$('prev').disabled=page<=1;$('next').disabled=page>=pages;$('page-note').textContent=games.length?`Showing ${num((page-1)*100+1)}–${num((page-1)*100+games.length)}`:'';out.setAttribute('aria-busy','false');catalogNiches.apply(out,games,view);observeCardMetrics(out)}
 // Saved data reads never queue behind external refreshes. At most two refreshes run per page.
@@ -274,7 +300,7 @@ function observeCatalogGeneration(value,source='response'){
  if(source!=='storage')try{localStorage.setItem(catalogGenerationStorageKey,next)}catch{}
  if(!first||source==='storage'||source==='reset'){
   generation++;detailGeneration++;busy=false;games=[];page=pages=1;
-  if($('detail').open)$('detail').close();$('detail-body').replaceChildren();render();$('count').innerHTML=loadingDots('Refreshing catalog');
+  if($('detail').open)$('detail').close();cleanupDetailCharts($('detail-body'));$('detail-body').replaceChildren();render();$('count').innerHTML=loadingDots('Refreshing catalog');
   queueMicrotask(()=>initialize().catch(catalogInitializationFailed));return true;
  }
  return false;
@@ -309,7 +335,7 @@ async function cachedCatalog(params,force=false){
  }).finally(()=>{if(catalogPending.get(key)?.controller===controller)catalogPending.delete(key);if(catalogController===controller)catalogController=null});
  catalogPending.set(key,{promise:pending,controller});return pending;
 }
-async function load(target=1,force=false){const token=++generation;busy=true;document.body.classList.add('catalog-loading');$('count').innerHTML=loadingDots($('search').value.trim()?'Searching the catalog':'Loading games');$('results').setAttribute('aria-busy','true');try{const d=await cachedCatalog(catalogParams(target),force);if(token!==generation)return;applyCatalog(d)}catch(e){if(token!==generation||e.name==='AbortError')return;$('results').innerHTML=`<div class="empty error-text">${esc(e.message)}</div>`;$('count').textContent='Unable to load games'}finally{if(token===generation){busy=false;document.body.classList.remove('catalog-loading');$('results').setAttribute('aria-busy','false')}}}
+async function load(target=1,force=false){clearTimeout(searchTimer);searchTimer=null;const token=++generation;busy=true;document.body.classList.add('catalog-loading');$('count').innerHTML=loadingDots($('search').value.trim()?'Searching the catalog':'Loading games');$('results').setAttribute('aria-busy','true');try{const d=await cachedCatalog(catalogParams(target),force);if(token!==generation)return;applyCatalog(d)}catch(e){if(token!==generation||e.name==='AbortError')return;$('results').innerHTML=`<div class="empty error-text">${esc(e.message)}</div>`;$('count').textContent='Unable to load games'}finally{if(token===generation){busy=false;document.body.classList.remove('catalog-loading');$('results').setAttribute('aria-busy','false')}}}
 // Paging keeps the current result set attached until the replacement is ready.
 // load() owns loading state and shared request cancellation/cache behavior.
 function navigateCatalogPage(target){
@@ -411,12 +437,36 @@ function detailIdentity(d,model){
    </div>
  </div>`;
 }
-function detailPlaceholder(g){return `<div class="detail-pending"><div class="game-heading"><div class="game-identity"><div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(g)} alt=""></div></div><div><div class="game-eyebrow">${g.platform==='windows'?'PC GAME':'ANDROID GAME'} ${detailTagMarkup(g)}</div><h2>${esc(g.title||g.package)}</h2><div class="app-badges">${cardFlags(g)}</div>${publisherLink(g)}</div></div><div class="game-stats"><div title="${esc(installCountTitle(g))}"><small>INSTALLS</small><strong>${g.installs==null?'—':num(g.installs)}</strong></div><div><small>RATING</small>${marketRatingMarkup(g,true)}</div><div><small>RELEASED</small><strong class="release-value">${esc(cardReleaseAge(g.release_ts).label)}</strong></div></div><div class="detail-pending-status">${loadingDots('Loading screenshots and details')}</div><div class="skeleton-shots" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(6)}</div><div class="skeleton pending-description" aria-hidden="true"></div><div class="skeleton pending-description" aria-hidden="true"></div></div>`;}
+function detailPlaceholder(g){return `<div class="detail-pending"><div class="game-heading"><div class="game-identity"><div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(g)} alt=""></div></div><div><div class="game-eyebrow">${g.platform==='windows'?'PC GAME':'ANDROID GAME'} ${detailTagMarkup(g)}</div><h2>${esc(g.title||g.package)}</h2><div class="app-badges">${cardFlags(g)}</div>${publisherLink(g)}</div></div><div class="game-stats"><div title="${esc(installCountTitle(g))}"><small>INSTALLS</small><strong>${g.installs==null?'—':num(g.installs)}</strong></div><div><small>RATING</small>${marketRatingMarkup(g,true)}</div><div><small>${esc(detailReleaseInfo(g).label)}</small><strong class="release-value">${esc(cardReleaseAge(g.release_ts).label)}</strong></div></div><div class="detail-pending-status">${loadingDots('Loading screenshots and details')}</div><div class="skeleton-shots" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(6)}</div><div class="skeleton pending-description" aria-hidden="true"></div><div class="skeleton pending-description" aria-hidden="true"></div></div>`;}
 function detailScreenshotEmpty(d){
  const pending=d._refresh_parts?.some(part=>part==='play'||part==='apk');
  if(pending)return `<p class="detail-screenshot-state" role="status">${loadingDots('Loading screenshots')} Loading screenshots…</p>`;
  if(d.play_error||d.apk_error)return '<p class="detail-screenshot-state muted" role="status">Screenshots could not be loaded. <button type="button" class="button small" data-retry-details>Retry details</button></p>';
  return '<p class="detail-screenshot-state muted">No screenshots available for this listing.</p>';
+}
+let activePopupCharts=new Set();
+function syncPopupCharts(){
+ const dialog=$('detail'),pane=$('detail-body'),charts=dialog.querySelectorAll('.interactive-install-chart'),visible=new Set();
+ if(dialog.open&&document.visibilityState!=='hidden')for(const chart of charts)if(pane.contains(chart)&&!chart.closest('[hidden],.hidden'))visible.add(chart);
+ for(const chart of activePopupCharts)if(!visible.has(chart))chart.chartSuspend?.();
+ // Retained panes can remain connected but hidden; disconnect their observers too.
+ for(const chart of charts)if(!visible.has(chart)&&!activePopupCharts.has(chart))chart.chartSuspend?.();
+ for(const chart of visible)chart.chartResume?.();
+ activePopupCharts=visible;
+}
+function cleanupDetailCharts(root){
+ root?.chartCleanup?.();
+ activePopupCharts.delete(root);
+ for(const chart of root?.querySelectorAll?.('.interactive-install-chart')||[]){chart.chartCleanup?.();activePopupCharts.delete(chart);}
+}
+async function copyDetailPackage(button,id){
+ clearTimeout(button.copyFeedbackTimer);
+ const attempt=(button.copyAttempt||0)+1;button.copyAttempt=attempt;
+ try{
+  await navigator.clipboard.writeText(id);if(!button.isConnected||button.copyAttempt!==attempt)return;
+  button.textContent='Copied!';button.classList.add('copied');button.setAttribute('aria-label','Package name copied');
+  button.copyFeedbackTimer=setTimeout(()=>{if(button.isConnected){button.textContent='Copy ID';button.classList.remove('copied');button.removeAttribute('aria-label');}},1800);
+ }catch{if(button.isConnected&&button.copyAttempt===attempt){button.textContent='Copy unavailable';button.classList.remove('copied');button.removeAttribute('aria-label');}}
 }
 // Compare generated section markup, not the live DOM (charts, lazy images and
 // expanded controls modify it). Unchanged sections stay attached during refresh.
@@ -443,8 +493,8 @@ function reconcileDetailSections(pane,html,previous,descriptionKey){
   }
   next.set(key,{node,signature});
  }
- if(!previous.size)pane.replaceChildren();
- for(const [key,old] of previous)if(next.get(key)?.node!==old.node)old.node.remove();
+ if(!previous.size){cleanupDetailCharts(pane);pane.replaceChildren();}
+ for(const [key,old] of previous)if(next.get(key)?.node!==old.node){cleanupDetailCharts(old.node);old.node.remove();}
  let cursor=pane.firstChild;
  // The Back control belongs to the pane, not to the generated game sections.
  if(cursor?.nodeType===1&&cursor.classList.contains('popup-navigation'))cursor=cursor.nextSibling;
@@ -457,7 +507,7 @@ function reconcileDetailSections(pane,html,previous,descriptionKey){
 async function showDetail(pkg,force=false,navigation={}){
  const g=games.find(x=>x.package===pkg)||navigation.game||window.developerStore?.findGame(pkg);if(!g)return;
  detailRefreshController?.abort();detailRefreshController=null;
- const token=++detailGeneration;const restored=await window.developerStore?.gameOpening(g,navigation);if(token!==detailGeneration||restored)return;const dialog=$('detail');dialog.querySelector('.image-viewer')?.remove();dialog.classList.add('game-detail');$('detail-body').innerHTML=detailPlaceholder(g);$('detail-body').scrollTop=0;openGameDialog(dialog);window.developerStore?.entered();
+ const token=++detailGeneration;const restored=await window.developerStore?.gameOpening(g,navigation);if(token!==detailGeneration)return;if(restored){syncPopupCharts();return;}const dialog=$('detail');dialog.querySelector('.image-viewer')?.remove();dialog.classList.add('game-detail');cleanupDetailCharts($('detail-body'));$('detail-body').innerHTML=detailPlaceholder(g);$('detail-body').scrollTop=0;openGameDialog(dialog);window.developerStore?.entered();
  // A provider refresh belongs to this visible view. Leave shared saved-detail
  // reads/cache intact, but release obsolete long-running refresh connections.
  const refreshController=new AbortController();detailRefreshController=refreshController;
@@ -516,7 +566,7 @@ const model=gameDetailView(d),p=model.fields,apk=model.apk;const shots=p.screens
  for(const b of $('detail-body').querySelectorAll('[data-notes]'))b.onclick=()=>{const expanded=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(expanded));b.textContent=expanded?'Less':'More';$('version-note-'+b.dataset.notes).classList.toggle('note-preview',!expanded);};
  if($('versions-toggle'))$('versions-toggle').onclick=()=>{const b=$('versions-toggle'),expanded=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(expanded));b.textContent=expanded?'Show fewer versions':'Show more versions ('+(versions.length-initialVersions.size)+')';for(const row of $('detail-body').querySelectorAll('[data-version-row]'))row.classList.toggle('hidden',!expanded&&!initialVersions.has(Number(row.dataset.versionRow)));};
  if($('screenshot-scroll')){const bar=$('screenshot-scroll'),strip=$('detail-body').querySelector('.screenshot-strip');bar.oninput=()=>{strip.scrollLeft=(strip.scrollWidth-strip.clientWidth)*Number(bar.value)/1000;};strip.onscroll=()=>{const max=strip.scrollWidth-strip.clientWidth;bar.value=max>0?String(Math.round(strip.scrollLeft/max*1000)):'0';};}
- if($('copy-package'))$('copy-package').onclick=async()=>{const button=$('copy-package');try{await navigator.clipboard.writeText(model.copyId);button.textContent='Copied!';button.classList.add('copied');button.setAttribute('aria-label','Package name copied');setTimeout(()=>{if(button.isConnected){button.textContent='Copy ID';button.classList.remove('copied')}},1800)}catch{button.textContent='Copy unavailable';}};
+ if($('copy-package'))$('copy-package').onclick=e=>copyDetailPackage(e.currentTarget,model.copyId);
  const nextViewerKey=JSON.stringify([shots,d.title]);
  if(nextViewerKey!==viewerKey){dialog.querySelector('.image-viewer')?.remove();showShot=createScreenshotViewer(dialog,shots,d.title);viewerKey=nextViewerKey;}
  for(const button of $('detail-body').querySelectorAll('[data-shot]'))button.onclick=()=>showShot(Number(button.dataset.shot));
@@ -542,7 +592,7 @@ const model=gameDetailView(d),p=model.fields,apk=model.apk;const shots=p.screens
   const state=pane.querySelector('.detail-screenshot-state');if(state)state.textContent='Screenshots are temporarily unavailable. Retry details above.';
  };
  try{let refreshed=false;const d=await cachedGameDetails(pkg,force,fresh=>{refreshed=true;draw(fresh,true);},false,refreshFailed,{signal:refreshController.signal,refreshKey:token});if(!refreshed)draw(d);
- }catch(e){if(token!==detailGeneration||!dialog.open||e.name==='AbortError')return;$('detail-body').innerHTML=`<div class="detail-loading"><h2>Couldn’t load this game</h2><p class="error-text">${esc(e.message)}</p><button class="button" id="retry-play">Try again</button></div>`;if($('retry-play'))$('retry-play').onclick=()=>showDetail(pkg,true,{mode:'refresh',game:g});}
+ }catch(e){if(token!==detailGeneration||!dialog.open||e.name==='AbortError')return;cleanupDetailCharts($('detail-body'));$('detail-body').innerHTML=`<div class="detail-loading"><h2>Couldn’t load this game</h2><p class="error-text">${esc(e.message)}</p><button class="button" id="retry-play">Try again</button></div>`;if($('retry-play'))$('retry-play').onclick=()=>showDetail(pkg,true,{mode:'refresh',game:g});}
 }
 
 function setCatalogView(next){
@@ -551,11 +601,11 @@ function setCatalogView(next){
  for(const kind of ['grid','table']){$(kind+'-view').classList.toggle('active',next===kind);$(kind+'-view').setAttribute('aria-pressed',String(next===kind))}
  render();return true;
 }
-$('filters').onsubmit=e=>{e.preventDefault();load(1)};for(const id of ['availability','category','engine','order','from','to'])$(id).onchange=()=>load(1);$('search').oninput=()=>{clearTimeout(searchTimer);generation++;catalogController?.abort();searchTimer=setTimeout(()=>load(1),220)};$('clear').onclick=()=>{$('availability').value='all';$('engine').value='';document.dispatchEvent(new Event('catalog-select-sync'));$('from').value=$('to').value=$('search').value='';load(1)};$('reload').onclick=()=>load(page,true);$('prev').onclick=()=>navigateCatalogPage(page-1);$('next').onclick=()=>navigateCatalogPage(page+1);$('go').onclick=()=>navigateCatalogPage(Number($('page-number').value)||1);$('page-number').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();navigateCatalogPage(Number(e.target.value)||1)}};for(const v of ['grid','table'])$(v+'-view').onclick=()=>setCatalogView(v);$('results').onclick=async e=>{const download=e.target.closest('[data-download-package]');if(download){e.preventDefault();openTableDownloads(download,download.dataset.downloadPackage);return;}const copy=e.target.closest('[data-copy-package]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.copyPackage);copy.classList.add('copied');copy.querySelector('span').textContent='Copied';setTimeout(()=>{if(copy.isConnected){copy.classList.remove('copied');copy.querySelector('span').textContent='Copy ID'}},1600)}catch{copy.title='Clipboard unavailable';}return;}if(e.target.closest('a'))return;const c=e.target.closest('[data-package]');if(c)showDetail(c.dataset.package)};$('results').addEventListener('keydown',e=>{if(e.target.matches('article[data-package]')&&['Enter',' '].includes(e.key)){e.preventDefault();showDetail(e.target.dataset.package)}});$('detail').querySelector('.close').onclick=()=>$('detail').close();const popupBar=$('popup-scrollbar');let popupScrollFrame=0,popupScrollLayoutDirty=true,popupScrollTrackHeight=0;
+$('filters').onsubmit=e=>{e.preventDefault();load(1)};for(const id of ['availability','category','engine','order','from','to'])$(id).onchange=()=>load(1);$('search').oninput=()=>{clearTimeout(searchTimer);generation++;catalogController?.abort();searchTimer=setTimeout(()=>load(1),220)};$('clear').onclick=()=>{$('availability').value='all';$('engine').value='';document.dispatchEvent(new Event('catalog-select-sync'));$('from').value=$('to').value=$('search').value='';load(1)};$('reload').onclick=()=>load(page,true);$('prev').onclick=()=>navigateCatalogPage(page-1);$('next').onclick=()=>navigateCatalogPage(page+1);$('go').onclick=()=>navigateCatalogPage(Number($('page-number').value)||1);$('page-number').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();navigateCatalogPage(Number(e.target.value)||1)}};for(const v of ['grid','table'])$(v+'-view').onclick=()=>setCatalogView(v);$('results').onclick=async e=>{if(cardTitleClickSuppressed(e)){e.preventDefault();return;}const download=e.target.closest('[data-download-package]');if(download){e.preventDefault();openTableDownloads(download,download.dataset.downloadPackage);return;}const copy=e.target.closest('[data-copy-package]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.copyPackage);copy.classList.add('copied');copy.querySelector('span').textContent='Copied';setTimeout(()=>{if(copy.isConnected){copy.classList.remove('copied');copy.querySelector('span').textContent='Copy ID'}},1600)}catch{copy.title='Clipboard unavailable';}return;}if(e.target.closest('a'))return;const c=e.target.closest('[data-package]');if(c)showDetail(c.dataset.package)};$('results').addEventListener('keydown',e=>{if(e.target.matches('article[data-package]')&&['Enter',' '].includes(e.key)){e.preventDefault();showDetail(e.target.dataset.package)}});$('results').addEventListener('wheel',cardTitleWheel,{passive:false});$('results').addEventListener('keydown',cardTitleKeydown);$('results').addEventListener('scroll',e=>{if(e.target.matches?.('[data-card-title-scroll]'))markCardTitleScroll(e.target);},{capture:true,passive:true});$('detail').querySelector('.close').onclick=()=>$('detail').close();const popupBar=$('popup-scrollbar');let popupScrollFrame=0,popupScrollLayoutDirty=true,popupScrollTrackHeight=0;
 // Scroll events can arrive faster than display frames. Only resize/open needs
 // dialog/dock geometry; ordinary scrolling updates the thumb once per frame.
 function renderPopupScrollbar(){
- popupScrollFrame=0;const dialog=$('detail');
+ popupScrollFrame=0;syncPopupCharts();const dialog=$('detail');
  if(!dialog.open){popupBar.style.display='none';popupScrollLayoutDirty=true;return;}
  const box=$('detail-body'),max=box.scrollHeight-box.clientHeight;
  if(popupScrollLayoutDirty){
@@ -578,7 +628,14 @@ $('detail-body').addEventListener('scroll',schedulePopupScrollPosition,{capture:
 window.addEventListener('resize',updatePopupScrollbar,{passive:true});
 const popupSizeObserver=new ResizeObserver(updatePopupScrollbar);popupSizeObserver.observe($('detail-body'));popupSizeObserver.observe($('detail'));
 new MutationObserver(updatePopupScrollbar).observe($('detail'),{attributes:true,attributeFilter:['open']});
+// A fixed-height pane can gain/lose scrollable content without either observed
+// border box resizing (details loading, expanded versions, image decoding).
+// Keep its thumb current without invalidating the cached dialog geometry.
+function popupContentChanged(){if($('detail').open)schedulePopupScrollPosition();}
+new MutationObserver(popupContentChanged).observe($('detail'),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden']});
+$('detail').addEventListener('load',popupContentChanged,true);
 $('detail').addEventListener('detail-view-change',updatePopupScrollbar);
+document.addEventListener('visibilitychange',syncPopupCharts);
 let lockedPagePosition=null;
 function lockDetailScroll(){
  if(lockedPagePosition)return;
@@ -589,6 +646,7 @@ function openGameDialog(dialog){
  if(dialog.open)return;
  lockDetailScroll();
  dialog.showModal();
+ syncPopupCharts();
 }
 function unlockDetailScroll(){
  if(!lockedPagePosition||document.querySelector('dialog:modal'))return;
@@ -596,7 +654,7 @@ function unlockDetailScroll(){
  window.scrollTo(lockedPagePosition);
  lockedPagePosition=null;
 }
-$('detail').onclose=()=>{for(const video of $('detail').querySelectorAll('.description-media'))if(video.tagName==='VIDEO')video.pause();detailGeneration++;unlockDetailScroll();};function platformPanels(){
+$('detail').onclose=()=>{syncPopupCharts();for(const video of $('detail').querySelectorAll('.description-media'))if(video.tagName==='VIDEO')video.pause();detailGeneration++;unlockDetailScroll();};function platformPanels(){
  const steam=$('platform').value==='windows',group=$('steam-ranking-options');
  if(group){group.hidden=!steam;for(const option of group.children)option.hidden=!steam;}
  for(const option of $('order').querySelectorAll('option[value="growth"],option[value="new_growth"]')){option.hidden=steam;option.disabled=steam;}

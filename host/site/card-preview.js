@@ -31,7 +31,21 @@ function catalogPreviewImageUrl(source){
  function keep(){clearTimeout(leaveTimer);if(interacting())pause();}
  function leave(){clearTimeout(leaveTimer);leaveTimer=setTimeout(()=>{if(!interacting())stop();},250);}
  function stop(){generation++;clearTransitions();clearTimeout(leaveTimer);resume=()=>{};clearTimeout(delay);clearTimeout(retryTimer);clearInterval(timer);timer=0;current?.classList.remove('preview-active');current=null;box.hidden=true;box.replaceChildren();}
- function position(target,ratio=9/16){const r=target.getBoundingClientRect(),wide=ratio>=1.15,maxH=Math.min(wide?400:480,innerHeight-32);let w=Math.min(wide?640:300,innerWidth-32),h=w/ratio;if(h>maxH){h=maxH;w=h*ratio}const right=innerWidth-r.right-28,leftRoom=r.left-28;let side=right>=w?'right':leftRoom>=w?'left':right>=leftRoom?'right':'left';const available=side==='right'?right:leftRoom;if(available>160&&w>available){w=available;h=w/ratio}const left=side==='right'?r.right+16:r.left-w-16,top=Math.max(12,Math.min(r.top+(r.height-h)/2,innerHeight-h-12));box.dataset.side=side;box.style.left=Math.max(12,left)+'px';box.style.top=top+'px';box.style.width=w+'px';box.style.height=h+'px';box.style.setProperty('--preview-anchor',Math.max(18,Math.min(h-18,r.top+r.height/2-top))+'px');}
+ function position(target,ratio=9/16){
+  if(!Number.isFinite(ratio)||ratio<=0)ratio=9/16;
+  const r=target.getBoundingClientRect(),wide=ratio>=1.15,maxH=Math.max(1,Math.min(wide?400:480,innerHeight-32));
+  let w=Math.max(1,Math.min(wide?640:300,innerWidth-32)),h=w/ratio;
+  if(h>maxH){h=maxH;w=h*ratio;}
+  const right=innerWidth-r.right-28,leftRoom=r.left-28;
+  const side=right>=w?'right':leftRoom>=w?'left':right>=leftRoom?'right':'left',available=side==='right'?right:leftRoom;
+  if(available>160&&w>available){w=available;h=w/ratio;}
+  // Narrow mouse-enabled windows may have no usable side; keep the whole box visible.
+  const desiredLeft=side==='right'?r.right+16:r.left-w-16;
+  const left=Math.max(12,Math.min(desiredLeft,innerWidth-w-12));
+  const top=Math.max(12,Math.min(r.top+(r.height-h)/2,innerHeight-h-12));
+  box.dataset.side=side;box.style.left=left+'px';box.style.top=top+'px';box.style.width=w+'px';box.style.height=h+'px';
+  box.style.setProperty('--preview-anchor',Math.max(18,Math.min(h-18,r.top+r.height/2-top))+'px');
+ }
  async function open(target,retried=false){
   const id=++generation;let slideVersion=0,signature='',refreshed=false,hasImages=false;
   const valid=()=>!blocked()&&id===generation&&target===current&&target.isConnected;
@@ -70,6 +84,8 @@ function catalogPreviewImageUrl(source){
     const url=catalogPreviewImageUrl(shots[(index+1)%shots.length]);
     if(prefetched.has(url))return;
     const nextImage=new Image();nextImage.decoding='async';nextImage.fetchPriority='low';prefetched.set(url,nextImage);nextImage.src=url;
+    // Keep only the next images alive instead of retaining every decoded screenshot.
+    while(prefetched.size>2)prefetched.delete(prefetched.keys().next().value);
    };
    const activeDraw=()=>valid()&&revision===slideVersion;
    const show=(direction=1,requested=null)=>{

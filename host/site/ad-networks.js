@@ -1,5 +1,6 @@
 'use strict';
-const adNetworkRequests=new Map();
+const adNetworkRequests=new Map(),adNetworkPending=new Map();
+const AD_NETWORK_CACHE_LIMIT=32;
 const AD_NETWORK_SITES={"admob": "https://admob.google.com/home/", "unityads": "https://unity.com/products/unity-ads", "applovin": "https://www.applovin.com/", "ironsource": "https://www.is.com/", "fan": "https://www.facebook.com/audiencenetwork/", "mintegral": "https://www.mintegral.com/", "vungle": "https://www.liftoff.ai/monetize/", "pangleglobal": "https://www.pangleglobal.com/", "startio": "https://www.start.io/", "yandex": "https://yandex.com/adv/", "tappx": "https://www.tappx.com/", "wortise": "https://wortise.com/", "gameadzone": "https://gameadzone.com/", "greedygame": "https://greedygame.com/"};
 const AD_NETWORK_CATALOG=[['admob','AdMob'],['unityads','Unity Ads'],['applovin','AppLovin'],['ironsource','ironSource'],['fan','Meta Audience Network'],['mintegral','Mintegral'],['vungle','Vungle'],['pangleglobal','Pangle'],['startio','Start.io'],['yandex','Yandex'],['tappx','Tappx'],['wortise','Wortise'],['gameadzone','GameAdZone'],['greedygame','GreedyGame']];
 function adNetworkCards(data){
@@ -11,13 +12,22 @@ function adNetworksMarkup(d){
  return `<section class="ad-networks-panel" data-ad-package="${esc(d.package)}" aria-label="Ad networks"><div class="ad-networks-head"><div class="ad-networks-heading"><span class="ad-networks-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10v5l10 3V7L4 10Z"/><path d="m14 7 5-3v17l-5-3M6 16l1 5h3l-1-4M2 11v3M22 9v6"/></svg></span><div><h3>Ad Networks</h3><p>Declared sellers · developer’s app-ads.txt</p></div></div><span class="ad-networks-status" role="status">Checking networks…</span></div><div class="ad-networks-content" aria-live="polite"><div class="ad-networks-skeleton" aria-hidden="true">${'<span></span>'.repeat(6)}</div></div><div class="ad-networks-footer" style="display:none"></div></section>`;
 }
 function loadAdNetworks(packageName){
- const saved=adNetworkRequests.get(packageName);if(saved&&saved.expires>Date.now())return saved.promise;
+ const now=Date.now();
+ for(const [key,entry] of adNetworkRequests)if(entry.expires<=now)adNetworkRequests.delete(key);
+ const saved=adNetworkRequests.get(packageName);
+ if(saved){adNetworkRequests.delete(packageName);adNetworkRequests.set(packageName,saved);return saved.promise;}
+ if(adNetworkPending.has(packageName))return adNetworkPending.get(packageName).promise;
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),40000);
- const entry={expires:Date.now()+300000,promise:null};
+ const entry={expires:0,promise:null};
  entry.promise=fetch('ad-networks.php?'+new URLSearchParams({package:packageName}),{signal:controller.signal,credentials:'same-origin'}).then(async r=>{
   const data=await r.json();if(!r.ok)throw new Error(r.status===401?'Sign in again to check ad networks.':data.error||'Check temporarily unavailable.');
-  if(data.status!=='ok')entry.expires=Date.now()+(data.status==='pending'?5000:30000);return data;
- }).catch(e=>{adNetworkRequests.delete(packageName);throw e;}).finally(()=>clearTimeout(timer));adNetworkRequests.set(packageName,entry);return entry.promise;
+  entry.expires=Date.now()+(data.status==='ok'?300000:data.status==='pending'?5000:30000);
+  adNetworkRequests.set(packageName,entry);
+  while(adNetworkRequests.size>AD_NETWORK_CACHE_LIMIT)adNetworkRequests.delete(adNetworkRequests.keys().next().value);
+  return data;
+ }).finally(()=>{clearTimeout(timer);if(adNetworkPending.get(packageName)===entry)adNetworkPending.delete(packageName);});
+ // Keep only unresolved requests here: cache eviction must not abort shared loads.
+ adNetworkPending.set(packageName,entry);return entry.promise;
 }
 function mountAdNetworks(root){
  if(!root||root.dataset.mounted)return;root.dataset.mounted='1';

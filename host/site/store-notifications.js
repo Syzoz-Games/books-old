@@ -7,7 +7,7 @@
  dialog.innerHTML=`<div class="notifications-heading"><div><small>YOUR FOLLOWED STORES</small><h2 id="notifications-title">New games</h2></div><button class="settings-close" type="button" data-notice-close aria-label="Close notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="notifications-description">New additions from the developers you follow.</p><div class="notifications-tabs" role="group" aria-label="Notification view"><button type="button" class="button active" data-notice-tab="all" aria-pressed="true">All</button><button type="button" class="button" data-notice-tab="unread" aria-pressed="false">Unread <span data-unread-count>0</span></button><button type="button" class="button" data-notice-tab="stores" aria-pressed="false">Following <span data-store-count>0</span></button></div><div class="notifications-tools"><span data-notice-status role="status">Checking your stores…</span><button type="button" data-read-all>Mark all read</button></div><p class="notifications-error" role="alert" hidden></p><div class="notifications-content"></div><div class="notifications-footer"><span>Saved to your account</span><button type="button" data-notice-refresh>Refresh</button></div>`;
  document.body.append(dialog);
  const content=dialog.querySelector('.notifications-content'),errorBox=dialog.querySelector('.notifications-error'),badge=trigger.querySelector('.notifications-badge');
- let data=null,tab='all',items=[],next=null,pending=false,mutating=false,opened=false,timer=0,requestId=0;
+ let data=null,tab='all',items=[],next=null,pending=false,mutating=false,opened=false,timer=0,requestId=0,navigationId=0;
  const storeKey=(platform,name)=>JSON.stringify([platform,name]);
  const followed=(platform,name)=>data?.stores.find(s=>storeKey(s.platform,s.developer)===storeKey(platform,name));
  const platformLabel=p=>p==='windows'?'Steam':'Google Play';
@@ -54,8 +54,9 @@
   catch(e){showError(e.message);throw e;}
   finally{mutating=false;sync();if(dialog.open)render();}
  }
- trigger.onclick=()=>{if(dialog.open){dialog.close();return;}document.getElementById('account-menu')?.classList.add('hidden');document.getElementById('account-toggle')?.setAttribute('aria-expanded','false');dialog.showModal();trigger.setAttribute('aria-expanded','true');opened=true;render();load();};
- dialog.addEventListener('close',()=>{trigger.setAttribute('aria-expanded','false');if(opened)trigger.focus({preventScroll:true});opened=false;});
+ function closeForNavigation(){opened=false;dialog.close();}
+ trigger.onclick=()=>{if(dialog.open){dialog.close();return;}navigationId++;document.getElementById('account-menu')?.classList.add('hidden');document.getElementById('account-toggle')?.setAttribute('aria-expanded','false');dialog.showModal();trigger.setAttribute('aria-expanded','true');opened=true;render();load();};
+ dialog.addEventListener('close',()=>{navigationId++;trigger.setAttribute('aria-expanded','false');if(opened)trigger.focus({preventScroll:true});opened=false;});
  dialog.addEventListener('click',async e=>{
   const button=e.target.closest('button');if(!button){if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}return;}
   try{
@@ -65,10 +66,13 @@
    if(button.hasAttribute('data-notice-more')){button.disabled=true;await load(true);button.disabled=false;return;}
    if(button.hasAttribute('data-read-all')){await change({action:'read_all',id:data.latest_id});return;}
    if(button.dataset.unfollow){await change({action:'unfollow',id:Number(button.dataset.unfollow)});return;}
-   if(button.dataset.openStore){const s=data.stores.find(s=>s.id===Number(button.dataset.openStore));if(s){dialog.close();await window.developerStore.openStore({package:s.seed,platform:s.platform,developer:s.developer});}return;}
+   if(button.dataset.openStore){const s=data.stores.find(s=>s.id===Number(button.dataset.openStore));if(s){closeForNavigation();await window.developerStore.openStore({package:s.seed,platform:s.platform,developer:s.developer});}return;}
    const id=Number(button.dataset.openNotice||button.dataset.readNotice),item=items.find(n=>n.id===id);if(!item)return;
+   if(mutating)return;
    if(button.dataset.readNotice){await change({action:'read',id,read:!item.read_at});return;}
-   await change({action:'read',id,read:true});dialog.close();await showDetail(item.package);
+   const navigation=++navigationId;
+   if(!await change({action:'read',id,read:true})||!dialog.open||navigation!==navigationId)return;
+   closeForNavigation();await showDetail(item.package);
   }catch(e){showError(e.message);}
  });
  window.storeNotifications={mount(container,game,developer){

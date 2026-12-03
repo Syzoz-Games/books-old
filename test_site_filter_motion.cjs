@@ -25,4 +25,9 @@ f.events.pageshow();assert.equal(f.observes,2,'Repeated show must not duplicate 
 const prior=fixture({original:'running'});prior.intersection(false);prior.intersection(true);assert.equal(prior.filters.style.animationPlayState,'running');
 const hidden=fixture({hidden:true});assert.equal(hidden.filters.style.animationPlayState,'paused');
 const unsupported=fixture({supported:false});assert.equal(unsupported.filters.style.animationPlayState,'');
+unsupported.document.hidden=true;unsupported.events.visibilitychange();assert.equal(unsupported.filters.style.animationPlayState,'paused','Visibility pause must not depend on IntersectionObserver support');
+unsupported.document.hidden=false;unsupported.events.visibilitychange();assert.equal(unsupported.filters.style.animationPlayState,'');
+unsupported.events.pagehide();assert.equal(unsupported.filters.style.animationPlayState,'paused');
+unsupported.events.pageshow();assert.equal(unsupported.filters.style.animationPlayState,'');
+const hiddenUnsupported=fixture({supported:false,hidden:true});assert.equal(hiddenUnsupported.filters.style.animationPlayState,'paused');
 console.log('Filter animation lifecycle: original visible style, offscreen/hidden pause, resume and BFCache cleanup pass.');

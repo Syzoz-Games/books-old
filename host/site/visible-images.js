@@ -5,6 +5,7 @@
  document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement)e.target.classList.add('is-loaded');},true);
  document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement)e.target.classList.remove('is-loaded');},true);
  function visible(img){
+  if(document.hidden)return false;
   const pane=img.closest('.popup-pane');
   if(pane&&!pane.classList.contains('is-active'))return false;
   const modal=document.querySelector('dialog[open]');

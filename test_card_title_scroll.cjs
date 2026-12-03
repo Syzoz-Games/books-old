@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('host/site/app.js','utf8');
+const start=source.indexOf('function cardTitleMarkup('),end=source.indexOf('function gameCard(',start);
+let now=1000;const ctx=vm.createContext({Date:{now:()=>now},esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
+vm.runInContext(source.slice(start,end),ctx);
+const classes=new Set(),title={scrollWidth:600,clientWidth:150,scrollLeft:0,classList:{toggle(k,v){v?classes.add(k):classes.delete(k)}},closest:()=>title,click(){this.clicks=(this.clicks||0)+1}};
+const event=(extra={})=>({target:title,detail:1,deltaX:0,deltaY:100,deltaMode:0,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true},...extra});
+const markup=ctx.cardTitleMarkup({title:'A long <game> "name"',package:'com.example.game'});assert(markup.includes('aria-label="A long &lt;game> &quot;name&quot;"'));assert(markup.includes('tabindex="0"'));assert(markup.includes('data-card-title-scroll'));assert(ctx.cardTitleMarkup({package:'com.example.fallback'}).includes('com.example.fallback'));
+let e=event();ctx.cardTitleWheel(e);assert.equal(title.scrollLeft,100);assert(e.prevented);assert(classes.has('is-title-scrolled'));assert.equal(ctx.cardTitleClickSuppressed(event()),true,'A pointer click immediately following a title scroll must not open the popup');assert.equal(ctx.cardTitleClickSuppressed(event({detail:0})),false,'Explicit keyboard activation remains available');now+=301;assert.equal(ctx.cardTitleClickSuppressed(event()),false,'An intentional later click opens normally');
+title.scrollLeft=450;e=event();ctx.cardTitleWheel(e);assert(!e.prevented,'Downward wheel at end must scroll page');title.scrollLeft=0;e=event({deltaY:-100});ctx.cardTitleWheel(e);assert(!e.prevented,'Upward wheel at beginning must scroll page');
+e=event({deltaX:120,deltaY:1});ctx.cardTitleWheel(e);assert(!e.prevented,'Native horizontal trackpad movement remains native');assert.equal(title.scrollLeft,0);
+e=event({ctrlKey:true});ctx.cardTitleWheel(e);assert(!e.prevented,'Trackpad/browser zoom is not intercepted');
+e=event({key:'ArrowRight'});ctx.cardTitleKeydown(e);assert.equal(title.scrollLeft,97.5);assert(e.prevented&&e.stopped);assert(!title.clicks,'Arrow navigation must not open details');e=event({key:'End'});ctx.cardTitleKeydown(e);assert.equal(title.scrollLeft,450);e=event({key:'Home'});ctx.cardTitleKeydown(e);assert.equal(title.scrollLeft,0);e=event({key:'Enter'});ctx.cardTitleKeydown(e);assert.equal(title.clicks,1,'Enter opens the selected game');
+title.scrollWidth=140;e=event();ctx.cardTitleWheel(e);assert(!e.prevented,'Short title must not trap vertical scrolling');e=event({key:'ArrowRight'});ctx.cardTitleKeydown(e);assert(!e.prevented,'Non-overflowing title needs no scroll interception');
+assert(source.includes("addEventListener('wheel',cardTitleWheel,{passive:false})"));assert(source.includes('if(cardTitleClickSuppressed(e)){e.preventDefault();return;}'));
+const css=fs.readFileSync('host/site/navigation.css','utf8');assert(css.includes('white-space:nowrap'));assert(css.includes('text-overflow:ellipsis'));assert(css.includes('scroll-behavior:auto'));assert(!css.includes('marquee'));
+console.log('Card title scrolling: escaped full label, one-line ellipsis, wheel boundaries, native gestures/zoom, keyboard and click suppression passed');

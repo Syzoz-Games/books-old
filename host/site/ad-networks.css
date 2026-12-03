@@ -142,3 +142,24 @@ dialog.game-detail .ad-network-card[data-state=declared]{backdrop-filter:none;-w
 dialog.game-detail .revenue-coming-soon{border-radius:inherit}
 dialog.game-detail .revenue-locked-preview{overflow:hidden;border-radius:inherit}
 @media(prefers-reduced-motion:reduce){dialog.game-detail :is(.game-stats,.revenue-demo-chart,.ad-networks-panel){animation:none}}
+
+/* Glass layers follow the content, so the release cell is not the last child.
+   Keep its mobile row full-width without changing the decorative material. */
+@media(max-width:650px){
+ dialog.game-detail .game-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ dialog.game-detail .game-stats>div{min-width:0;overflow-wrap:anywhere}
+ dialog.game-detail .game-stats .release-value{max-width:100%;flex-wrap:wrap}
+ dialog.game-detail .game-stats .market-rating-large{max-width:100%;flex-wrap:wrap;gap:4px 8px;padding-right:0}
+ dialog.game-detail .game-stats>div:last-of-type{grid-column:1/-1;padding-top:18px;margin-top:16px;border:0;border-top:1px solid var(--line)}
+ /* Give both actions the header width instead of centering a wider row under
+    the 104px icon. A compact shared row avoids clipping and text overlap. */
+ dialog.game-detail .game-heading:has(>.interactive-install-chart){row-gap:4px}
+ dialog.game-detail .game-heading:has(>.interactive-install-chart)>.game-identity{display:contents}
+ dialog.game-detail .game-heading:has(>.interactive-install-chart)>.game-identity>.app-icon-wrap{grid-column:1;grid-row:1}
+ dialog.game-detail .game-heading:has(>.interactive-install-chart)>.game-identity>.identity-actions{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+ dialog.game-detail .game-heading:has(>.interactive-install-chart)>div:nth-child(2){grid-column:2;grid-row:1}
+}
+@media(max-width:360px){
+ dialog.game-detail .game-stats{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+ dialog.game-detail .game-stats>div{padding-inline:8px}
+}

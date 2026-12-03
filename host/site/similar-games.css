@@ -1,0 +1,70 @@
+/* The dock lives in the top layer beside the existing sliding dialog. */
+.game-action-dock{position:fixed;inset:auto;margin:0;padding:0;width:96px;overflow:visible;border:0;background:transparent;color:inherit;gap:14px;flex-direction:column}
+.game-action-dock:popover-open{display:flex}
+.game-action-tile{--face:#55467a;--light:#726298;--edge:#342d50;--rim:#9584b8;box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;width:96px;height:96px;flex:0 0 96px;padding:12px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px solid var(--rim);border-radius:23px;background:linear-gradient(160deg,var(--light),var(--face) 64%);color:#fff;font:inherit;font-size:12px;font-weight:800;line-height:1.2;text-align:center;text-shadow:0 1px 2px #27134070;box-shadow:inset 0 1px 1px #ffffff30,inset 0 -4px 0 var(--edge),inset 2px 0 4px #ffffff0d,0 0 0 1px #101722,0 3px 0 #111722,0 10px 20px #0005;cursor:pointer;transition:filter .15s,transform .15s,box-shadow .15s}
+.game-action-tile::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-12%;top:-20%;width:124%;height:69%;border-radius:0 0 50% 50%;background:linear-gradient(#ffffff20,#ffffff05)}
+.game-action-tile::after{content:"";position:absolute;pointer-events:none;inset:5px;border-radius:16px;background:radial-gradient(ellipse at 7% 6%,#ffffff70 0 2px,transparent 3px),radial-gradient(ellipse at 92% 91%,#ffffff38 0 2px,transparent 3px);border-top:1px solid #ffffff18}
+.game-action-tile.assets-action{--face:#236a57;--light:#368874;--edge:#17483e;--rim:#6cad98;text-shadow:0 1px 2px #113b2870}
+.game-action-tile svg{width:29px;height:29px;flex:0 0 29px;stroke-width:2.2;filter:drop-shadow(0 2px 0 #0002)}
+.game-action-tile:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-2px)}
+.game-action-tile:active:not(:disabled){transform:translateY(3px);box-shadow:inset 0 1px 1px #ffffff30,inset 0 -3px 0 var(--edge),0 0 0 1px #101722,0 2px 0 #161524,0 4px 10px #0005}
+.game-action-tile:focus-visible{outline:3px solid #fff;outline-offset:6px}
+.game-action-tile:disabled{cursor:progress;filter:saturate(.65)}.game-action-tile[aria-busy=true] svg{opacity:.65}
+.game-action-dock.is-below{flex-direction:row;width:auto}.game-action-dock.is-below .game-action-tile{width:76px;height:76px;flex-basis:76px;border-radius:19px;padding:8px;gap:5px;font-size:11px}.game-action-dock.is-below svg{width:23px;height:23px;flex-basis:23px}
+/* Keep the familiar close symbol, with a raised ruby-red game-button finish. */
+#detail>.close{box-sizing:border-box;width:40px;height:40px;display:grid;place-items:center;padding:9px;border:2px solid #bf7987;border-radius:50%;color:#fff;background:radial-gradient(ellipse at 45% 0,#ffd0d220 0 38%,transparent 40%),linear-gradient(145deg,#b85b70,#943e56 65%,#7d334c);box-shadow:inset 0 1px 1px #ffffff35,inset 0 -3px 0 #622c40,0 0 0 1px #171b28,0 3px 0 #171b28,0 6px 14px #0005;transition:filter .15s,transform .15s}
+#detail>.close svg{width:19px;height:19px;stroke:#fff;stroke-width:3.2;filter:drop-shadow(0 1px 0 #8b193e80)}
+#detail>.close:hover{filter:brightness(1.13)}#detail>.close:active{transform:translateY(2px)}#detail>.close:focus-visible{outline:3px solid #fff;outline-offset:5px}
+@media(max-width:1320px){dialog.game-detail.has-game-actions>#detail-body{height:calc(92dvh - 88px);max-height:calc(92dvh - 88px)}}
+@media(prefers-reduced-motion:reduce){.game-action-tile,#detail>.close{transition:none}}
+
+/* Compact catalog actions use the same muted, raised finish as popup actions. */
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])){--tool-light:#726298;--tool-face:#55467a;--tool-rim:#9584b8;--tool-edge:#342d50;position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--tool-rim);border-radius:11px;color:#fff;background:linear-gradient(160deg,var(--tool-light),var(--tool-face) 64%);font-weight:700;text-shadow:0 1px 2px #10172270;box-shadow:inset 0 1px 1px #ffffff30,inset 0 -3px 0 var(--tool-edge),0 2px 0 #111722,0 4px 9px #0003;transition:filter .15s,transform .15s,box-shadow .15s}
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page]))::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-12%;top:-25%;width:124%;height:75%;border-radius:0 0 50% 50%;background:linear-gradient(#ffffff20,#ffffff05)}
+#reload{--tool-light:#368874;--tool-face:#236a57;--tool-rim:#6cad98;--tool-edge:#17483e}
+#nc-toggle{--tool-light:#4d6a92;--tool-face:#354c70;--tool-rim:#7b95b8;--tool-edge:#253650}
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):active:not(:disabled),#nc-toggle[aria-expanded=true]{transform:translateY(1px);box-shadow:inset 0 1px 1px #ffffff20,inset 0 -1px 0 var(--tool-edge),0 1px 0 #111722}
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):focus-visible{outline:2px solid #d8e6ff;outline-offset:3px}
+:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):disabled{filter:saturate(.5);opacity:.6;cursor:wait}
+@media(prefers-reduced-motion:reduce){:is(#clear,#reload,#nc-toggle,#prev,#go,#next,:where(#filters .nt-tools>.nt-button,.tf-pagination>.nt-button,.developer-pagination>[data-store-page])){transition:none}}
+
+/* Header controls share the compact raised palette{--header-light:#368874;--header-face:#236a57;--header-rim:#6cad98;--header-edge:#17483e;position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--header-rim);border-radius:13px;color:#fff;background:linear-gradient(160deg,var(--header-light),var(--header-face) 64%);font-weight:700;text-shadow:0 1px 2px #10172270;box-shadow:inset 0 1px 1px #ffffff30,inset 0 -3px 0 var(--header-edge),0 2px 0 #111722,0 4px 9px #0003;transition:filter .15s,transform .15s,box-shadow .15s}
+
+
+
+#clear{--tool-light:#b85b70;--tool-face:#943e56;--tool-rim:#bf7987;--tool-edge:#622c40}
+/* Style the switch container without replacing its checked-state behavior. */
+:is(#filters,.results-right) .trends-control{position:relative;isolation:isolate;overflow:hidden;border:1px solid #7587a6;border-radius:11px;color:#fff;background:linear-gradient(160deg,#4c5e7a,#344158 64%);text-shadow:0 1px 2px #10172270;box-shadow:inset 0 1px 1px #ffffff30,inset 0 -3px 0 #253147,0 2px 0 #111722,0 4px 9px #0003;transition:background .15s,border-color .15s,box-shadow .15s}
+:is(#filters,.results-right) .trends-control::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:-12%;top:-25%;width:124%;height:75%;border-radius:0 0 50% 50%;background:linear-gradient(#ffffff20,#ffffff05)}
+:is(#filters,.results-right) .trends-control:has(input:checked){border-color:#9584b8;background:linear-gradient(160deg,#726298,#55467a 64%);box-shadow:inset 0 1px 1px #ffffff30,inset 0 -3px 0 #342d50,0 2px 0 #111722,0 4px 9px #0003}
+:is(#filters,.results-right) .trends-control:hover{border-color:#b9c7e0}
+:is(#filters,.results-right) .trends-control:has(input:focus-visible){outline:2px solid #d8e6ff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){:is(#filters,.results-right) .trends-control{transition:none}}
+
+/* Slow, low-contrast color movement leaves every filter readable. */
+#filters{background-color:#1a2230;background-image:linear-gradient(110deg,#1b2940 0%,#28243d 32%,#183535 66%,#1b2940 100%);background-size:250% 100%;animation:catalog-filter-gradient 22s ease-in-out infinite alternate;border-color:#41536b;box-shadow:inset 0 1px 0 #ffffff07,0 4px 16px #00000012}
+@keyframes catalog-filter-gradient{from{background-position:0% 50%}to{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){#filters{animation:none;background-position:50% 50%}}
+
+#filters .nt-tools>.nt-button+.nt-button{--tool-light:#368874;--tool-face:#236a57;--tool-rim:#6cad98;--tool-edge:#17483e}
+#filters .nt-tools>.nt-button[aria-busy=true]{filter:saturate(.5);cursor:progress}
+
+:is(#prev,#go,#next,:where(.tf-pagination>.nt-button,.developer-pagination>[data-store-page])){--tool-light:#4d6a92;--tool-face:#354c70;--tool-rim:#7b95b8;--tool-edge:#253650}
+:is(#prev,#go,#next,:where(.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):disabled{background:#202a39;border-color:#39485d;color:#92a0b4;opacity:.65;box-shadow:inset 0 1px 0 #ffffff08;cursor:default;transform:none;text-shadow:none}
+:is(#prev,#go,#next,:where(.tf-pagination>.nt-button,.developer-pagination>[data-store-page])):disabled::before{display:none}
+
+/* Inactive decompile entry point, styled to match the game action tiles. */
+.game-action-tile.decompile-action{--face:#355777;--light:#507da1;--edge:#243b55;--rim:#88a8c7;font-size:11px}
+
+.game-action-tile.download-game-action{--face:#2866b5;--light:#579ce5;--edge:#193d76;--rim:#9ccfff}
+@media(max-width:420px){.game-action-dock.is-below{gap:8px}.game-action-dock.is-below .game-action-tile{width:64px;height:68px;flex-basis:64px;padding:7px 4px;font-size:10px}}
+
+/* Cart placeholder matches the raised popup tiles with a warm amber finish. */
+.game-action-tile.cart-action{--face:#946126;--light:#c08b43;--edge:#61401e;--rim:#dfb879;text-shadow:0 1px 2px #38220d70}
+/* Fit all six actions across narrow screens without overlapping the right dock. */
+@media(max-width:600px){.game-action-dock.is-below{gap:6px}.game-action-dock.is-below .game-action-tile{width:clamp(38px,calc((100vw - 72px)/6),76px);height:68px;flex-basis:clamp(38px,calc((100vw - 72px)/6),76px);padding:7px 2px;font-size:10px}.game-action-dock.is-below .decompile-action{font-size:8px}}
+
+/* Play is an intentionally inactive placeholder, with the same raised glass finish. */
+.game-action-tile.play-action{--face:#276b66;--light:#4a9690;--edge:#194a49;--rim:#8bc5bd;cursor:default}
+.game-action-tile.play-action:hover,.game-action-tile.play-action:active{transform:none}

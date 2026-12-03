@@ -5,13 +5,14 @@ function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};}
 function navigation(){
  const nodes={count:{innerHTML:'',textContent:''},results:{innerHTML:'saved rows',attributes:{},setAttribute(k,v){this.attributes[k]=v}},search:{value:''}};
- const requests=[],painted=[],classes=new Set();
- const context=vm.createContext({generation:0,busy:false,document:{body:{classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)}}},$:id=>nodes[id],catalogParams:page=>({page}),loadingDots:text=>text,esc:text=>text,applyCatalog:data=>{painted.push(data.page);nodes.results.innerHTML='page '+data.page},cachedCatalog:params=>{const d=deferred();requests.push({...d,page:params.page});return d.promise}});
+ const requests=[],painted=[],classes=new Set(),cancelledTimers=[];
+ const context=vm.createContext({generation:0,busy:false,searchTimer:42,clearTimeout:id=>cancelledTimers.push(id),document:{body:{classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)}}},$:id=>nodes[id],catalogParams:page=>({page}),loadingDots:text=>text,esc:text=>text,applyCatalog:data=>{painted.push(data.page);nodes.results.innerHTML='page '+data.page},cachedCatalog:params=>{const d=deferred();requests.push({...d,page:params.page});return d.promise}});
  vm.runInContext(section('async function load(','// Paging keeps the current result set'),context);
- return {context,nodes,requests,painted,classes};
+ return {context,nodes,requests,painted,classes,cancelledTimers};
 }
 async function main(){
  const first=navigation();const old=first.context.load(1),current=first.context.load(2);
+ assert.equal(first.cancelledTimers[0],42,'An immediate filter/submit load cancels the pending search debounce');assert.equal(first.context.searchTimer,null,'A later search event owns a fresh timer');
  first.requests[1].resolve({page:2});await current;first.requests[0].resolve({page:1});await old;
  assert.deepEqual(first.painted,[2]);assert.equal(first.nodes.results.innerHTML,'page 2');assert.equal(first.context.busy,false);assert.equal(first.nodes.results.attributes['aria-busy'],'false');assert(!first.classes.has('catalog-loading'));
  const second=navigation();const stale=second.context.load(1),fresh=second.context.load(2);

@@ -10,6 +10,7 @@ function v2_validate_catalog_record(array $r):void{}
 function v2_validate_market_rows(array $r,bool $worker):void{}
 function v2_upsert_rows(PDO $db,string $table,array $columns,array $rows):void{}
 function v2_upsert_catalog_record(array $r):array{catalog_v2_db()->prepare('UPDATE games SET developer=? WHERE id=1')->execute([$r['fields']['developer']]);return ['id'=>1,'created'=>false,'applied'=>true];}
+function v2_resolve_play_release(PDO $db,int $id,?int $update=null):bool{return false;}
 function v2_update_play_metrics(int $id,array $p):array{return ['applied'=>[]];}
 $source=file_get_contents(__DIR__.'/play-worker-patch.php');eval(substr($source,strpos($source,'function v2_validate_play_worker_patch(')));
 $source=file_get_contents(__DIR__.'/play-catalog-write.php');eval(substr($source,strpos($source,'function v2_apply_play_catalog_batch(')));

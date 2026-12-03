@@ -3,12 +3,16 @@ import argparse
 import json
 import os
 import time
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 import ssh_transport
-from .play import request_body, parse_response
+from .play import request_body, parse_response, parse_release_response
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
+# The default US storefront sometimes omits a release date that Play publishes
+# in GB. Request only that field; all other canonical observations remain US.
+PLAY_RELEASE_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=GB&rt=c'
 
 
 class PendingWork(RuntimeError):
@@ -20,6 +24,7 @@ class BudgetExhausted(PendingWork):
 
 
 def fetch_play(packages, timeout=30, discovery=False):
+    deadline=time.monotonic()+timeout
     request = Request(PLAY_URL, data=request_body(packages), headers={
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': 'Mozilla/5.0',
@@ -29,7 +34,29 @@ def fetch_play(packages, timeout=30, discovery=False):
         body = response.read(8_000_001)
     if len(body) > 8_000_000:
         raise ValueError('Play response exceeds limit')
-    return parse_response(body, packages, observed, discovery=discovery)
+    records,errors=parse_response(body, packages, observed, discovery=discovery)
+    missing=[p for p,row in records.items() if isinstance(row.get('play'),dict) and 'release_ts' not in row['play']]
+    remaining=deadline-time.monotonic()
+    if not missing or remaining<2:
+        return records,errors
+    release_request=Request(PLAY_RELEASE_URL,data=request_body(missing,fields=(11,)),headers={
+        'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
+    try:
+        with urlopen(release_request,timeout=min(8,remaining)) as response:
+            release_body=response.read(1_000_001)
+        if len(release_body)>1_000_000:
+            raise ValueError('Release projection exceeds limit')
+        releases=parse_release_response(release_body,missing)
+    except (OSError,ValueError,TypeError,UnicodeError,HTTPException):
+        # Optional source failure must neither discard valid US observations
+        # nor pretend that an existing confirmed release has been cleared.
+        releases={}
+    for package,release in releases.items():
+        records[package]['play'].update(release)
+        records[package]['play'].pop('release_fallback_ts',None)
+    print(json.dumps({'phase':'release_dates','market':'GB','requested':len(missing),
+                      'confirmed':len(releases),'missing_values':'preserved'}),flush=True)
+    return records,errors
 
 
 class Worker:

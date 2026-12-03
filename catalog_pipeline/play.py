@@ -114,13 +114,55 @@ def contact_record(value):
     return result
 
 
-def request_body(packages):
+def request_body(packages, *, fields=FIELDS):
     if not packages or len(packages) > 50 or len(set(packages)) != len(packages):
         raise ValueError('Expected 1–50 unique packages')
     if any(not isinstance(p, str) or len(p) > 250 or not PACKAGE.fullmatch(p) for p in packages):
         raise ValueError('Invalid package')
-    calls = [['Ws7gDc', json.dumps([None, None, [list(FIELDS)], None, None, [[p, 7]]]), None, p] for p in packages]
+    calls = [['Ws7gDc', json.dumps([None, None, [list(fields)], None, None, [[p, 7]]]), None, p] for p in packages]
     return urlencode({'f.req': json.dumps([calls], separators=(',', ':'))}).encode()
+
+
+def parse_release_response(body, packages):
+    """Identity-checked release-only projection from another Play storefront.
+
+    Some listings omit field 11 in US while publishing it elsewhere. Never
+    merge another storefront's price, rating, availability or other fields.
+    """
+    records, seen = {}, set()
+    for line in body.splitlines():
+        if not line.startswith(b'[['):
+            continue
+        for row in json.loads(line):
+            if not isinstance(row, list) or len(row)<7 or row[:2]!=['wrb.fr','Ws7gDc']:
+                continue
+            package=row[6]
+            if not isinstance(package,str) or package not in packages:
+                continue
+            if package in seen:
+                raise ValueError('Duplicate release response identity')
+            seen.add(package)
+            try:
+                data=json.loads(row[2])
+                if nested(data,1,3,'12',0,0)!=package:
+                    continue
+                values=nested(data,1,2)
+                if not isinstance(values,list):
+                    continue
+                release=nested(values,10)
+                if release is None or isinstance(release,dict):
+                    release=nested(values,-1,'11')
+                stamp=nested(release,1,0)
+                if type(stamp) is not int or not 1<=stamp<=253402300799:
+                    continue
+                label=nested(release,0)
+                result={'release_ts':release_calendar_timestamp(stamp,label)}
+                if isinstance(label,str):
+                    result['release_date']=label
+                records[package]=result
+            except (ValueError,TypeError,OverflowError,OSError):
+                continue
+    return records
 
 
 def listing_record(data, package, checked_at):
