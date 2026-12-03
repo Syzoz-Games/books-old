@@ -1,0 +1,38 @@
+<section class="pipeline-panel" aria-labelledby="pipeline-title">
+  <header class="pipeline-header">
+    <div class="pipeline-heading">
+      <p class="pipeline-eyebrow">CATALOG PIPELINE</p>
+      <h1 id="pipeline-title">One connected update cycle</h1>
+      <p class="pipeline-summary">Google Play → Steam → Indexing. The server starts the next cycle only after all three stages finish.</p>
+      <div class="pipeline-meta"><span id="pipeline-state" role="status" aria-live="polite" class="pipeline-status" data-state="waiting">Connecting</span><span id="pipeline-cycle">Reading server status…</span></div>
+    </div>
+    <div class="pipeline-actions">
+      <button id="pipeline-refresh" class="pipeline-button" data-kind="secondary" type="button">Refresh status</button>
+      <button id="pipeline-toggle" aria-describedby="pipeline-control-note" class="pipeline-button" data-kind="pause" type="button" disabled>Pause pipeline</button>
+    </div>
+  </header>
+  <p id="pipeline-control-note" class="pipeline-detail">Pause stops new dispatches and database writes. Running GitHub jobs are not cancelled; saved checkpoints are kept.</p>
+  <p id="pipeline-feedback" class="pipeline-notice" data-kind="info" role="status" aria-live="polite" hidden></p>
+  <p id="pipeline-error" class="pipeline-notice" data-kind="error" role="alert" hidden></p>
+  <p id="pipeline-controller-note" class="pipeline-notice" data-kind="warning" role="status" hidden></p>
+  <ol class="pipeline-stages" aria-label="Catalog update sequence">
+    <li id="pipeline-google_play" class="pipeline-stage" data-state="waiting">
+      <div class="pipeline-stage-heading"><span class="pipeline-step" aria-hidden="true">1</span><h2>Google Play</h2><span class="pipeline-stage-status">Waiting</span></div>
+      <p class="pipeline-stage-note">Discovery, game details, ratings and install history · 60 workers</p>
+      <div class="pipeline-progress"><label for="pipeline-google_play-progress">Discovery pages <span class="pipeline-progress-caption">Not started</span></label><progress id="pipeline-google_play-progress" max="1" value="0" hidden></progress></div>
+      <dl class="pipeline-metrics"></dl><p class="pipeline-detail pipeline-deferred" hidden></p><div class="pipeline-run"></div>
+    </li>
+    <li id="pipeline-steam" class="pipeline-stage" data-state="waiting">
+      <div class="pipeline-stage-heading"><span class="pipeline-step" aria-hidden="true">2</span><h2>Steam</h2><span class="pipeline-stage-status">Waiting</span></div>
+      <p class="pipeline-stage-note">Discovery, game details, reviews, owner estimates and rankings · 60 workers</p>
+      <div class="pipeline-progress"><label for="pipeline-steam-progress">Discovery pages <span class="pipeline-progress-caption">Not started</span></label><progress id="pipeline-steam-progress" max="1" value="0" hidden></progress></div>
+      <dl class="pipeline-metrics"></dl><p class="pipeline-detail pipeline-deferred" hidden></p><div class="pipeline-run"></div>
+    </li>
+    <li id="pipeline-index" class="pipeline-stage" data-state="waiting">
+      <div class="pipeline-stage-heading"><span class="pipeline-step" aria-hidden="true">3</span><h2>Indexing</h2><span class="pipeline-stage-status">Waiting</span></div>
+      <p class="pipeline-stage-note">The host updates search and growth indexes after both providers finish.</p>
+      <dl class="pipeline-metrics"></dl><p class="pipeline-detail">The next cycle waits for this stage to complete. Opening the website does not start a rebuild.</p>
+    </li>
+  </ol>
+  <footer class="pipeline-footer"><span id="pipeline-updated">Waiting for a successful status check</span><span>Live database checkpoints · Refreshes every 10 seconds while visible</span></footer>
+</section>

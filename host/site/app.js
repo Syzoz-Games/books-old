@@ -230,7 +230,7 @@ function platformSelection(value){
  return Array.from($('platform').options).some(option=>option.value===value)?value:null;
 }
 function catalogParams(target){return {...($('availability').value!=='all'?{availability:$('availability').value}:{}),platform:$('platform').value,...($('platform').value==='windows'&&$('engine').value?{engine:$('engine').value}:{}),category:$('category').value,order:$('order').value,q:$('search').value.trim(),from:$('from').value,to:$('to').value,page:target};}
-function catalogCacheKey(params){return detailCacheScope+':'+(catalogGeneration??'unverified')+':'+new URLSearchParams(params);}
+function catalogCacheKey(params,revision=catalogGeneration){return detailCacheScope+':'+(revision??'unverified')+':'+new URLSearchParams(params);}
 function rememberCatalogPlatform(platform){
  try{localStorage.setItem('catalog-platform',platform);}catch{}
  document.cookie='catalog-platform='+encodeURIComponent(platform)+'; Path=/chart/; Max-Age=31536000; SameSite=Lax; Secure';
@@ -279,7 +279,31 @@ window.catalogGenerationChanged=observeCatalogGeneration;
 addEventListener('storage',event=>{if(event.key===catalogGenerationStorageKey&&event.newValue)observeCatalogGeneration(event.newValue,'storage')});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&catalogGeneration!==null)ensureCatalogGeneration().catch(()=>{})});
 function applyCatalog(d){games=d.games;for(const game of games)checkedMetrics.set(game.package,{time:Date.now(),row:{...game}});while(checkedMetrics.size>500)checkedMetrics.delete(checkedMetrics.keys().next().value);page=d.page;pages=d.pages;$('count').textContent=num(d.total)+(d.total===1?' game':' games');const note=$('collection-note');if(note){note.classList.toggle('hidden',!d.collection);note.textContent=d.collection?.ranked_by==='install_growth'?d.collection.label:d.collection?.label?(d.collection.pending?'Rankings have not been published yet':d.collection.label+' · '+new Date(d.collection.snapshot*1000).toLocaleDateString()):d.collection?.window_days?'By installs · Last '+d.collection.window_days+' days':'By installs';}render();}
-async function cachedCatalog(params,force=false){const epoch=catalogCacheEpoch,key=catalogCacheKey(params);if(catalogController&&activeCatalogKey!==key)catalogController.abort();const hit=catalogMemory.get(key);if(!force&&hit&&Date.now()-hit.saved<30000){await ensureCatalogGeneration();if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');if(key===catalogCacheKey(params))return hit.data;}const existing=catalogPending.get(key);if(existing&&!existing.controller.signal.aborted)return existing.promise;const controller=new AbortController();catalogController=controller;activeCatalogKey=key;const pending=api('games',params,'GET',{signal:controller.signal}).then(data=>{if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');catalogMemory.set(key,{saved:Date.now(),data});if(catalogMemory.size>10)catalogMemory.delete(catalogMemory.keys().next().value);return data;}).finally(()=>{if(catalogPending.get(key)?.controller===controller)catalogPending.delete(key);if(catalogController===controller)catalogController=null});catalogPending.set(key,{promise:pending,controller});return pending;}
+async function cachedCatalog(params,force=false){
+ const epoch=catalogCacheEpoch;let key=catalogCacheKey(params);
+ if(catalogController&&activeCatalogKey!==key)catalogController.abort();
+ const hit=catalogMemory.get(key);
+ if(!force&&hit&&Date.now()-hit.saved<30000){
+  await ensureCatalogGeneration();
+  if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');
+  if(key===catalogCacheKey(params))return hit.data;
+  key=catalogCacheKey(params);
+ }
+ const existing=catalogPending.get(key);if(existing&&!existing.controller.signal.aborted)return existing.promise;
+ const controller=new AbortController();catalogController=controller;activeCatalogKey=key;
+ const pending=api('games',params,'GET',{signal:controller.signal}).then(data=>{
+  if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');
+  // api() can advance the revision while reading this response. Cache against
+  // that response's revision, never the revision captured before the request.
+  const revision=catalogGenerationToken(data?.catalog_generation);
+  if(revision!==null&&revision===catalogGeneration){
+   catalogMemory.set(catalogCacheKey(params,revision),{saved:Date.now(),data});
+   if(catalogMemory.size>10)catalogMemory.delete(catalogMemory.keys().next().value);
+  }
+  return data;
+ }).finally(()=>{if(catalogPending.get(key)?.controller===controller)catalogPending.delete(key);if(catalogController===controller)catalogController=null});
+ catalogPending.set(key,{promise:pending,controller});return pending;
+}
 async function load(target=1,force=false){const token=++generation;busy=true;document.body.classList.add('catalog-loading');$('count').innerHTML=loadingDots($('search').value.trim()?'Searching the catalog':'Loading games');$('results').setAttribute('aria-busy','true');try{const d=await cachedCatalog(catalogParams(target),force);if(token!==generation)return;applyCatalog(d)}catch(e){if(token!==generation||e.name==='AbortError')return;$('results').innerHTML=`<div class="empty error-text">${esc(e.message)}</div>`;$('count').textContent='Unable to load games'}finally{if(token===generation){busy=false;document.body.classList.remove('catalog-loading');$('results').setAttribute('aria-busy','false')}}}
 // Paging starts a fresh view; keep the shared request cancellation/cache behavior in load().
 function navigateCatalogPage(target){
@@ -299,9 +323,9 @@ function withKnownCardMetrics(data){
  const row=checkedMetrics.get(data.package)?.row||games.find(g=>g.package===data.package);
  if(!row)return data;
  const out={...data};
- if(out.release_ts==null&&row.release_ts!=null){out.release_ts=row.release_ts;out.release_basis=row.release_basis;out.first_build_date=row.first_build_date;out.catalog_date=row.catalog_date;}
- if(out.rating==null&&row.rating!=null)for(const key of ['rating','rating_source','rating_scope','rating_count'])if(row[key]!=null)out[key]=row[key];
- if(out.installs==null&&row.installs!=null)out.installs=row.installs;
+ if(!Object.hasOwn(out,'release_ts')&&row.release_ts!=null){out.release_ts=row.release_ts;out.release_basis=row.release_basis;out.first_build_date=row.first_build_date;out.catalog_date=row.catalog_date;}
+ if(!Object.hasOwn(out,'rating')&&row.rating!=null)for(const key of ['rating','rating_source','rating_scope','rating_count'])if(!Object.hasOwn(out,key)&&row[key]!=null)out[key]=row[key];
+ if(!Object.hasOwn(out,'installs')&&row.installs!=null)out.installs=row.installs;
  return out;
 }
 function syncDetailCatalogRow(data){
@@ -309,6 +333,8 @@ function syncDetailCatalogRow(data){
  // without reloading its result set, changing its order, or importing provider blobs.
  const keys=['title','developer','icon','card_image','artwork_fallback','version','size','updated_date','rating','rating_source','rating_scope','rating_count','rating_checked_at','release_ts','release_basis','first_build_date','catalog_date','installs','installs_max','installs_source','installs_estimated','installs_checked_at','is_free','iap','ads_supported','architectures','tags','category','status','availability'];
  const patch={};for(const key of keys)if(Object.hasOwn(data,key)&&data[key]!=null)patch[key]=data[key];
+ // A verified zero-review observation intentionally clears an old score.
+ if((data.rating_count===0||data.rating_count==='0')&&Object.hasOwn(data,'rating')&&data.rating===null)for(const key of ['rating','rating_source','rating_scope'])if(Object.hasOwn(data,key))patch[key]=data[key];
  const index=games.findIndex(game=>game.package===data.package),game=games[index];
  let changed=false;if(game)for(const [key,value] of Object.entries(patch))if(JSON.stringify(game[key])!==JSON.stringify(value)){game[key]=value;changed=true;}
  for(const entry of catalogMemory.values())for(const row of entry.data?.games||[])if(row.package===data.package)Object.assign(row,patch);
@@ -325,6 +351,8 @@ function syncDetailCatalogRow(data){
  observeCardMetrics(out);
 }
 function saveGameDetailCache(key,revision,data){
+ const responseGeneration=catalogGenerationToken(data?.catalog_generation);
+ if(responseGeneration!==null){if(responseGeneration!==catalogGeneration)return;key='syzoz-detail:v8:'+detailCacheScope+':'+responseGeneration+':'+data.package;}
  const incomplete=!!(data.play_error||data.apk_error||data.version_history_error||data._refresh_parts?.length);
  const item={saved:Date.now(),revision,data,ttl:incomplete?60000:DETAIL_TTL};detailMemory.set(key,item);
  while(detailMemory.size>20)detailMemory.delete(detailMemory.keys().next().value);

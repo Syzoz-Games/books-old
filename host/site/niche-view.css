@@ -1,0 +1,15 @@
+.results-right{flex-wrap:wrap}
+.niche-view-switch{margin-right:2px;height:34px;font-size:12px;flex-shrink:0}
+#niche-status{display:block;font-size:12px;color:var(--muted,#a9b8cf);margin-top:5px}
+#niche-status[hidden]{display:none}
+#results>.catalog-niche-groups{grid-column:1/-1;width:100%;min-width:0}
+
+#niche-all-control[hidden]{display:none}
+.catalog-niche-pages{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:16px;padding:20px 0;flex-wrap:wrap}
+.catalog-niche-pages span{color:var(--muted);font-size:13px}
+
+.results-right .custom-select[data-select-id="availability"]{width:116px;flex:0 0 116px}
+.results-right .custom-select[data-select-id="availability"] .custom-select-trigger{min-height:34px;height:34px;padding:0 10px;font-size:12px}
+
+/* Small screens give the count its own row instead of squeezing it beside wrapped tools. */
+@media(max-width:650px){.explorer-page .results-head{flex-direction:column;align-items:stretch;gap:10px}.explorer-page .results-head .result-summary{min-width:0;width:100%}.explorer-page .results-head .results-right{width:100%;gap:8px}}
