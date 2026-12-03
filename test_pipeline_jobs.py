@@ -87,7 +87,48 @@ class JobsTests(unittest.TestCase):
         owners=Mock();owners.run.side_effect=lambda deadline:events.append(('owners',deadline))
         with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery',return_value=discovery),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda folder,slot,deadline:events.append(('rankings',deadline))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
             jobs.work(1,'steam',0,900)
-        self.assertEqual(events,[('rankings',880),('owners',880)])
+        self.assertEqual(events,[('rankings',550),('owners',550)])
+    def test_poisoned_page_does_not_starve_later_pages_or_refresh(self):
+        pages=[];events=[]
+        discovery=Mock()
+        def run_page(plan,page,deadline):
+            pages.append(page)
+            if page==0:raise PendingWork('malformed listing')
+            return {'page':page}
+        discovery.run_page.side_effect=run_page
+        worker=Mock();worker.run.side_effect=lambda seconds:events.append('refresh') or {'state':'drained'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':121},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'discovery_pages.*1'):jobs.work(1,'google_play',0,900)
+        self.assertEqual(pages,[0,60,120,0]);self.assertEqual(events,['refresh'])
+    def test_discovery_deadline_reserves_refresh_then_uses_spare_time(self):
+        now=[100.0];events=[]
+        discovery=Mock()
+        def run_page(plan,page,deadline):
+            events.append(('page',page,deadline))
+            now[0]=min(now[0]+300,deadline-35)
+            return {'page':page}
+        discovery.run_page.side_effect=run_page
+        worker=Mock();worker.run.side_effect=lambda seconds:events.append(('refresh',seconds)) or {'state':'drained'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':241},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=lambda:now[0]),patch('builtins.print'):
+            with self.assertRaises(PendingWork):jobs.work(1,'google_play',0,900)
+        self.assertEqual(events[:3],[('page',0,550),('page',60,550),('refresh',485)])
+        self.assertEqual(events[3],('page',120,995))
+    def test_transient_page_failure_recovers_after_refresh(self):
+        discovery=Mock();discovery.run_page.side_effect=[OSError('timeout'),{'page':0}]
+        worker=Mock();worker.run.return_value={'state':'drained'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
+            jobs.work(1,'google_play',0,900)
+        self.assertEqual(discovery.run_page.call_count,2);worker.run.assert_called_once()
+    def test_pending_steam_owners_cannot_starve_refresh(self):
+        events=[];owners=Mock();owners.run.side_effect=PendingWork('owner deadline')
+        worker=Mock();worker.run.side_effect=lambda seconds:events.append('refresh') or {'state':'drained'}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda *a,**kw:events.append('rankings')),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'owners'):jobs.work(1,'steam',0,900)
+        self.assertEqual(events,['rankings','refresh']);owners.run.assert_called_once_with(550)
+    def test_pending_refresh_is_not_reported_as_success(self):
+        worker=Mock();worker.run.side_effect=PendingWork('lease pending')
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'refresh'):jobs.work(1,'google_play',0,900)
     def test_rank_worker_network_calls_have_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
             folder=Path(directory);(folder/'plan.json').write_text(json.dumps({'tasks':[['list',100]],'first':{}}))

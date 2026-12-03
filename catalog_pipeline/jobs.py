@@ -15,8 +15,8 @@ from .worker import Worker, PendingWork
 from .discovery import PlayDiscovery
 from .steam_discovery import SteamDiscovery
 from .steam_worker import SteamWorker
-from .steam_enrichment import FreeStatus
-from .steam_free import store_free_status
+from .steam_enrichment import ListingStatus
+from .steam_free import store_listing_status
 from .steam_fields import parse_store_tags
 from .rankings import database_snapshots
 
@@ -80,29 +80,68 @@ def work(cycle, provider, slot, seconds):
         raise ValueError('Invalid worker bounds')
     plan = read_plan(cycle, provider)
     bind_run(cycle, provider)
-    deadline = time.monotonic()+seconds
-    with (FreeStatus(store_free_status) if provider == 'steam' else nullcontext(None)) as free_status:
+    started = time.monotonic()
+    deadline = started+seconds
+    # Discovery must not starve updates to saved games. Steam's ranking/owner
+    # lanes share the first half; unused time is borrowed back after refresh.
+    refresh_reserved = max(60, seconds//2)
+    collection_deadline = deadline-refresh_reserved
+    discovery_deadline = started+(collection_deadline-started)/(2 if provider == 'steam' else 1)
+    pending_pages = list(range(slot, plan['discovery']['pages'], WORKERS))
+    pending_phases = []
+    with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
         discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc, plan['tags'], free_status=free_status)
-        for page in range(slot, plan['discovery']['pages'], WORKERS):
-            if time.monotonic() > deadline-65:
-                raise PendingWork('Discovery remains unfinished')
-            print(json.dumps(discovery.run_page(plan['discovery'], page, deadline)), flush=True)
-        # Finish the ranking artifact before the single ownership lane can use hours.
+        def discover(until):
+            nonlocal pending_pages
+            remaining_pages = []
+            for index, page in enumerate(pending_pages):
+                if time.monotonic() > until-65:
+                    remaining_pages.extend(pending_pages[index:])
+                    break
+                try:
+                    print(json.dumps(discovery.run_page(plan['discovery'], page, until)), flush=True)
+                except (PendingWork, OSError) as error:
+                    # The receipt stays unfinished. Other pages and saved-game
+                    # refresh can still make progress during this same run.
+                    remaining_pages.append(page)
+                    print(json.dumps({'phase':'discovery_pending','page':page,'error':str(error)[:250]}), flush=True)
+            pending_pages = remaining_pages
+        discover(discovery_deadline)
+        # Keep ranking collection before the rate-limited ownership lane.
         if provider == 'steam':
-            steam_rankings.worker(RANKS, slot, deadline=deadline-120)
+            try:
+                steam_rankings.worker(RANKS, slot, deadline=collection_deadline)
+            except (PendingWork, OSError, ValueError) as error:
+                pending_phases.append('rankings')
+                print(json.dumps({'phase':'rankings_pending','error':str(error)[:250]}), flush=True)
         if provider == 'steam' and slot == 0:
             from .steam_owners import SteamOwners
-            SteamOwners(cycle, rpc).run(deadline-120)
+            try:
+                SteamOwners(cycle, rpc).run(collection_deadline)
+            except (PendingWork, OSError, ValueError) as error:
+                pending_phases.append('owners')
+                print(json.dumps({'phase':'owners_pending','error':str(error)[:250]}), flush=True)
         remaining = int(deadline-time.monotonic())
-        if remaining < 120:
-            raise PendingWork('Refresh remains unfinished')
-        if provider == 'steam':
-            from .steam_enrichment import PublicBuilds
-            from collect import fetch_engines
-            worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
+        if remaining < 60:
+            pending_phases.append('refresh')
         else:
-            worker = Worker(cycle, rpc)
-        print(json.dumps(worker.run(remaining)), flush=True)
+            if provider == 'steam':
+                from .steam_enrichment import PublicBuilds
+                from collect import fetch_engines
+                worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
+            else:
+                worker = Worker(cycle, rpc)
+            try:
+                print(json.dumps(worker.run(remaining)), flush=True)
+            except PendingWork as error:
+                pending_phases.append('refresh')
+                print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)
+        # A drained refresh often leaves most of its reserve unused. Spend that
+        # time on the remaining discovery pages, at most one extra pass.
+        if pending_pages and time.monotonic() < deadline-70:
+            discover(deadline-5)
+        if pending_pages or pending_phases:
+            raise PendingWork('Worker checkpointed unfinished work: '+json.dumps({'discovery_pages':len(pending_pages),'phases':pending_phases}))
 
 
 def finalize(cycle, provider):
@@ -125,7 +164,7 @@ def finalize(cycle, provider):
         # Validate all lists before resolving newly ranked apps in bounded chunks.
         snapshots = database_snapshots(result)
         packages = sorted({entry['package'] for snapshot in snapshots for entry in snapshot['entries']})
-        with FreeStatus(store_free_status) as free_status:
+        with ListingStatus(store_listing_status) as free_status:
             resolver = SteamDiscovery(cycle, rpc, plan['tags'], free_status=free_status)
             excluded = {}
             for offset in range(0, len(packages), 1000):

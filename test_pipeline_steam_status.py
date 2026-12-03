@@ -1,0 +1,103 @@
+import copy
+import io
+import json
+import time
+import unittest
+from unittest.mock import Mock, patch
+from catalog_pipeline.steam import neutral_listing_issue, query_page
+from catalog_pipeline.steam_free import listing_status_fields, store_listing_status, store_free_status
+from catalog_pipeline.steam_enrichment import ListingStatus, apply_listing_status
+from catalog_pipeline.steam_worker import SteamWorker
+from catalog_pipeline.steam_discovery import SteamDiscovery
+from test_pipeline_steam import fixture
+
+
+def document(coming=False, date='18 Apr, 2011', free=False):
+    return {'10': {'success': True, 'data': {'steam_appid': 10, 'type': 'game',
+            'is_free': free, 'release_date': {'coming_soon': coming, 'date': date}}}}
+
+
+class SteamRealStatusCases(unittest.TestCase):
+    def test_live_query_end_omits_empty_items(self):
+        document={'response':{'metadata':{'total_matching_records':203310,'start':203400,'count':0}}}
+        with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(document).encode())):
+            self.assertEqual(query_page(203400),([],203310))
+        for metadata in ({'total_matching_records':203500,'start':203400,'count':0},
+                         {'total_matching_records':203310,'start':203400},
+                         {'total_matching_records':203310,'start':1,'count':0},
+                         {'total_matching_records':203310,'start':203400,'count':False}):
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'metadata':metadata}}).encode())):
+                with self.assertRaises(ValueError):query_page(203400)
+
+    def test_real_unavailable_sentinel_identity(self):
+        raw={'item_type':0,'id':480,'success':15,'visible':False,'name':'','store_url_path':'app/0/','store_url_slug':'','appid':0}
+        self.assertEqual(neutral_listing_issue(480, raw), {'code':'steam_listing_unavailable','source_result':15})
+        for change in ({'id':481},{'appid':481},{'success':1},{'appid':False},{'success':False}):
+            self.assertIsNone(neutral_listing_issue(480,{**raw,**change}))
+
+    def test_free_and_released_status_from_one_response(self):
+        payload=document()
+        with patch('catalog_pipeline.steam_free.urllib.request.urlopen',return_value=io.BytesIO(json.dumps(payload).encode())) as fetch:
+            value=store_listing_status(10)
+        self.assertEqual(fetch.call_count,1)
+        self.assertIs(value['is_free'],False)
+        self.assertIs(value['coming_soon'],False)
+        self.assertEqual(value['release_ts'],1303084800)
+        self.assertEqual(value['release_label'],'18 Apr, 2011')
+
+    def test_undated_upcoming_omits_date_instead_of_clearing(self):
+        value=listing_status_fields(10,document(True,'Coming soon'))
+        self.assertIs(value['coming_soon'],True)
+        self.assertNotIn('release_ts',value)
+        row={'appid':10,'release_ts':1303084800};detail={'appid':10,'release_ts':1303084800}
+        apply_listing_status(row,detail,value)
+        self.assertEqual(row['release_ts'],1303084800)
+        self.assertEqual(detail['release_ts'],1303084800)
+        self.assertIs(row['coming_soon'],True)
+
+    def test_partial_missing_release_keeps_free_and_existing_release(self):
+        source=document();del source['10']['data']['release_date']
+        value=listing_status_fields(10,source)
+        self.assertEqual(value,{'is_free':False})
+        row={'appid':10,'coming_soon':True};detail={'appid':10}
+        apply_listing_status(row,detail,value)
+        self.assertIs(row['coming_soon'],True)
+
+    def test_wrong_identity_or_failed_source_never_updates(self):
+        for change in ({'steam_appid':11},{'steam_appid':True},{'type':'dlc'}):
+            data=document();data['10']['data'].update(change)
+            self.assertIsNone(listing_status_fields(10,data))
+        data=document();data['10']['success']=False
+        self.assertIsNone(listing_status_fields(10,data))
+        with patch('catalog_pipeline.steam_free.urllib.request.urlopen',side_effect=OSError('offline')):
+            self.assertIsNone(store_listing_status(10))
+
+    def test_legacy_free_wrapper_remains_boolean(self):
+        with patch('catalog_pipeline.steam_free.store_listing_status',return_value={'is_free':False,'coming_soon':False}):
+            self.assertIs(store_free_status(10),False)
+
+    def test_worker_supplements_release_even_when_free_is_known(self):
+        source=Mock();source.fetch.return_value={10:listing_status_fields(10,document())}
+        worker=SteamWorker(1,lambda *a:None,free_status=source,clock=lambda:0)
+        rows={'steam:10':{'row':{'appid':10,'is_free':False},'detail':{'appid':10}}}
+        result=worker.enrich_records(rows,100)
+        source.fetch.assert_called_once()
+        self.assertIs(result['steam:10']['row']['coming_soon'],False)
+        self.assertEqual(result['steam:10']['detail']['release_ts'],1303084800)
+
+    def test_discovery_supplement_reaches_both_documents(self):
+        source=Mock();source.fetch.return_value={10:listing_status_fields(10,document())}
+        resolver=SteamDiscovery(1,lambda *a:None,free_status=source,sleep=lambda _:None)
+        item=fixture();del item['release']['is_coming_soon']
+        with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}):
+            rows,details,_,_=resolver.resolve(['steam:10'],[],time.monotonic()+60)
+        self.assertIs(rows['steam:10']['coming_soon'],False)
+        self.assertEqual(details['steam:10']['release_label'],'18 Apr, 2011')
+
+    def test_same_pool_validates_sparse_observations(self):
+        with ListingStatus(lambda appid,deadline:{'is_free':False,'coming_soon':False}) as source:
+            self.assertEqual(source.fetch([10],timeout=1),{10:{'is_free':False,'coming_soon':False}})
+        with ListingStatus(lambda appid,deadline:{'release_ts':None}) as source:
+            self.assertEqual(source.fetch([10],timeout=1),{})
+
+if __name__=='__main__':unittest.main()

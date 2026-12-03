@@ -4,6 +4,7 @@ import time
 from .discovery import PlayDiscovery
 from .steam import query_page, fetch_items, listing_record, neutral_listing_issue
 from .worker import PendingWork
+from .steam_enrichment import needs_listing_status, apply_listing_status
 
 
 class SteamDiscovery(PlayDiscovery):
@@ -88,15 +89,13 @@ class SteamDiscovery(PlayDiscovery):
         if needed:
             raise PendingWork(f'{len(needed)} Steam discovery identities unresolved')
         if self.free_status is not None and rows and deadline-self.worker.clock()>15:
-            missing = [row['appid'] for row in rows.values() if 'is_free' not in row]
+            missing = [row['appid'] for row in rows.values() if needs_listing_status(row)]
             if missing:
                 flags = self.free_status.fetch(missing, timeout=min(10, deadline-self.worker.clock()-15))
-                if set(flags)-set(missing) or any(type(flag) is not bool for flag in flags.values()):
+                if set(flags)-set(missing):
                     raise ValueError('Invalid supplemental discovery free status')
                 for package,row in rows.items():
                     appid = row['appid']
                     if appid in flags:
-                        row['is_free'] = flags[appid]
-                        details[package]['is_free'] = flags[appid]
-                        if flags[appid]:row['price']='0'
+                        apply_listing_status(row, details[package], flags[appid])
         return rows, details, excluded, at

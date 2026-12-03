@@ -138,6 +138,10 @@ def listing_record(data, package, checked_at):
             if not isinstance(display, str):
                 raise ValueError('Invalid installs')
             play['install_display'] = display
+        elif count is not None:
+            # A verified exact reading with no published bucket clears an old label.
+            # Whole-field absence above remains an unknown observation and preserves it.
+            play['install_display'] = None
     score, count = field(52, 0, 1), field(52, 2, 1)
     if score is not None:
         if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 5:

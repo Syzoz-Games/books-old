@@ -58,5 +58,11 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     if($owner)$result['stages']['steam']['owners']=['state'=>$owner['state'],'pages_completed'=>(int)$owner['next_page'],'observed_rows'=>(int)$owner['observed_rows'],'updated_rows'=>(int)$owner['updated_rows']];
     $index=$fetch('SELECT state,captured_at,completed_at FROM pipeline_index_runs WHERE cycle_id=?',[$id])[0]??null;
     if($index){$result['stages']['index']['pending_items']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_index_items WHERE cycle_id=?',[$id])[0]['n']??0);foreach(['captured_at','completed_at'] as $key)$result['stages']['index'][$key]=$index[$key]===null?null:(int)$index[$key];if($index['state']==='ready')$result['stages']['index']['state']='done';}
+    // A new dispatch supersedes the previous run's retry report immediately.
+    $provider=match($cycle['state']){'play'=>'google_play','steam'=>'steam',default=>null};
+    $run=$provider===null?null:$result['stages'][$provider]['run'];
+    if($run&&is_int($result['controller']['last_checked_at']??null)&&$result['controller']['last_checked_at']<$run['dispatched_at']){
+        $result['controller']=['state'=>$run['id']===null?'awaiting_dispatch_visibility':'running','last_checked_at'=>$result['controller']['last_checked_at']];
+    }
     return $result;
 }

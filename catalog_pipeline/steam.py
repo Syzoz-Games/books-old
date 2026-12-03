@@ -14,13 +14,21 @@ DATA_REQUEST = {'include_release': True, 'include_basic_info': True,
 
 def neutral_listing_issue(appid, item):
     """An identified unavailable/ineligible listing is evidence to defer, never removal."""
-    if not isinstance(item, dict) or type(item.get('id', item.get('appid'))) is not int or item.get('id', item.get('appid')) != appid or ('appid' in item and type(item['appid']) is not int) or item.get('appid', appid) != appid:
+    if not isinstance(item, dict) or type(item.get('id', item.get('appid'))) is not int or item.get('id', item.get('appid')) != appid:
         return None
     result = item.get('success')
     if type(result) is not int:
         return None
+    observed_appid = item.get('appid', appid)
+    if type(observed_appid) is not int:
+        return None
     if result != 1:
+        # Real StoreBrowse unavailable objects retain the requested id but use appid=0.
+        if observed_appid not in (0, appid):
+            return None
         return {'code': 'steam_listing_unavailable', 'source_result': result}
+    if observed_appid != appid:
+        return None
     kind = item.get('type')
     platforms = item.get('platforms')
     windows = platforms.get('windows') if isinstance(platforms, dict) else None
@@ -197,6 +205,10 @@ def query_page(start, timeout=30):
     items, total = result.get('store_items'), result['metadata'].get('total_matching_records')
     if isinstance(total, str) and total.isascii() and total.isdecimal():
         total = int(total)
+    # Protobuf JSON omits an empty repeated field at the end of a live result set.
+    metadata = result['metadata']
+    if items is None and type(total) is int and total >= 0 and start >= total and type(metadata.get('count')) is int and metadata['count'] == 0 and metadata.get('start') == start:
+        items = []
     if not isinstance(items, list) or len(items) > 100 or type(total) is not int or total < 0 or not items and start < total:
         raise ValueError('Incomplete Steam discovery page')
     appids = set()

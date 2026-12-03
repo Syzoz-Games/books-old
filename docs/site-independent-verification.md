@@ -41,3 +41,15 @@ Passed:
 - `node test_chart_reviews.cjs`
 
 No additional product defect was independently reproduced beyond the request agent's stale-score/cache-revision findings. Candidate source tests passed; the newly changed candidate app.js was not deployed or browser-verified by this agent. A post-deployment check remains the parent agent's responsibility.
+
+## Post-deployment browser verification
+
+After the parent deployed the combined chart fixes on December 3, a fresh Chrome chart tab passed a bounded follow-up:
+
+- Mobile / Lowest rating loaded populated results beginning with 1.0-rated games, without an API error.
+- Removed filtering retained the saved 4.2 APK rating for Candy Crush and displayed the correct singular count.
+- At a temporary 390 × 844 viewport, the full wordmark and three header controls fitted without overlap; filter controls remained within the viewport. The override was reset afterward.
+- Returning to All, opening Candy Crush Saga, advancing screenshots from 1–2 / 18 to 3–4 / 18, closing both overlays, and switching to Table preserved the filtered result set.
+- Captured warning/error logs remained empty. No unsolicited disappearing/reloading cycle appeared during the approximately four-minute pass.
+
+The explicit zero-review/null-score case remains verified by executable regressions rather than a freshly identified live zero-review example. Normal detail opening triggered its existing provider refresh, visible through the updated checked time; no administrator action was taken. These results supersede the previous paragraph's pre-deployment verification limitation, but remain bounded smoke coverage rather than exhaustive testing.

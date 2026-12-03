@@ -128,7 +128,15 @@ class PlayDatabaseContractTests(unittest.TestCase):
                     self.assertFalse(errors)
                     self.assertEqual(records[PACKAGE]['play']['install_count'], count)
                     self.assertNotIn('install_floor', records[PACKAGE]['play'])
-                    self.assertNotIn('install_display', records[PACKAGE]['play'])
+                    self.assertIn('install_display', records[PACKAGE]['play'])
+                    self.assertIsNone(records[PACKAGE]['play']['install_display'])
+
+    def test_missing_install_observation_preserves_old_display(self):
+        for installs in (None, [], [None, None, None]):
+            data = fixture(); data[1][2][13] = installs
+            observed = listing_record(data, PACKAGE, NOW)['play']
+            self.assertNotIn('install_count', observed)
+            self.assertNotIn('install_display', observed)
 
     def test_install_bucket_does_not_invent_exact_count(self):
         for value in (['100+', 100, None], [None, None, None], []):

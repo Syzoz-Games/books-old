@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 
 
-def store_free_status(appid, deadline=None, timeout_context=None):
+def store_listing_status(appid, deadline=None, timeout_context=None):
     # Optional StoreBrowse protobuf-field absence alone does not prove paid.
     remaining = 8 if deadline is None else deadline-time.monotonic()
     if remaining <= 1:
@@ -24,10 +24,38 @@ def store_free_status(appid, deadline=None, timeout_context=None):
         reply = json.loads(raw)
         item = reply.get(str(appid)) if isinstance(reply, dict) else None
         data = item.get('data') if isinstance(item, dict) and item.get('success') is True else None
-        if isinstance(data, dict) and type(data.get('steam_appid')) is int and data['steam_appid'] == appid and data.get('type') == 'game' and type(data.get('is_free')) is bool:
-            return data['is_free']
+        if isinstance(data, dict) and type(data.get('steam_appid')) is int and data['steam_appid'] == appid and data.get('type') == 'game':
+            return listing_status_fields(appid, reply)
     except urllib.error.HTTPError as error:
         error.close()
     except (OSError, ValueError):
         pass
     return None
+
+
+def listing_status_fields(appid, document):
+    """Only explicit fields from the matched appdetails game can supplement a listing."""
+    entry = document.get(str(appid)) if isinstance(document, dict) else None
+    data = entry.get('data') if isinstance(entry, dict) and entry.get('success') is True else None
+    if not isinstance(data, dict) or type(data.get('steam_appid')) is not int or data['steam_appid'] != appid or data.get('type') != 'game':
+        return None
+    out = {}
+    if type(data.get('is_free')) is bool:
+        out['is_free'] = data['is_free']
+    from steam_releases import release_fields
+    try:
+        release = release_fields(appid, document, int(time.time()))
+    except (ValueError, TypeError, OverflowError):
+        release = None
+    if release is not None:
+        out['coming_soon'] = release['coming_soon']
+        out['release_label'] = release['release_label']
+        if release['release_ts'] is not None:
+            out['release_ts'] = release['release_ts']
+    return out or None
+
+
+def store_free_status(appid, deadline=None, timeout_context=None):
+    """Legacy callers retain the boolean contract without a second network request."""
+    status = store_listing_status(appid, deadline, timeout_context)
+    return status.get('is_free') if isinstance(status, dict) else None

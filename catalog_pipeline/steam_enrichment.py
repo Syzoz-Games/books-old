@@ -94,12 +94,15 @@ class FreeStatus:
                     continue
                 try:value = future.result()
                 except (OSError, ValueError, RuntimeError):continue
-                if type(value) is bool:
+                if self.accepts(value):
                     values[appid] = value
             if exhausted and not pending:
                 break
         # Running requests keep their slot; no next batch can exceed two total requests.
         return values
+
+    def accepts(self, value):
+        return type(value) is bool
 
     def __enter__(self):
         return self
@@ -109,3 +112,43 @@ class FreeStatus:
 
     def close(self):
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+class ListingStatus(FreeStatus):
+    """Same bounded request pool; one response supplies free and release state."""
+    def accepts(self, value):
+        return valid_listing_status(value)
+
+
+def valid_listing_status(value):
+    if not isinstance(value, dict) or not value or set(value)-{'is_free','coming_soon','release_ts','release_label'}:
+        return False
+    if any(key in value and type(value[key]) is not bool for key in ('is_free','coming_soon')):
+        return False
+    if 'release_ts' in value and (type(value['release_ts']) is not int or not 0 < value['release_ts'] < 2**32):
+        return False
+    if 'release_label' in value and (not isinstance(value['release_label'],str) or len(value['release_label'])>200):
+        return False
+    if ('release_ts' in value or 'release_label' in value) and 'coming_soon' not in value:
+        return False
+    return True
+
+
+def needs_listing_status(row):
+    return 'is_free' not in row or 'coming_soon' not in row
+
+
+def apply_listing_status(row, detail, value):
+    # Boolean support preserves older callers/tests; production uses ListingStatus.
+    if type(value) is bool:
+        value = {'is_free':value}
+    if not valid_listing_status(value):
+        raise ValueError('Invalid supplemental listing observation')
+    for key in ('is_free','coming_soon','release_ts'):
+        if key in value:
+            row[key] = value[key]
+    for key in ('is_free','release_ts','release_label'):
+        if key in value:
+            detail[key] = value[key]
+    if value.get('is_free') is True:
+        row['price'] = '0'
