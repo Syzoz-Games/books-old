@@ -68,7 +68,7 @@ a.ad-network-card:focus-visible{outline:2px solid #e2edff;outline-offset:-3px}a.
 dialog.game-detail .glass-motion{display:block;position:absolute;inset:-1px;margin:0;padding:1px;width:auto;height:auto;border:0;border-radius:inherit;pointer-events:none;z-index:2;overflow:hidden;contain:strict;background:linear-gradient(115deg,#ffffff55,#ffffff10 40%,#ffffff18 65%,#ffffff60);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
 .glass-motion:before{content:'';position:absolute;left:50%;top:50%;width:110%;aspect-ratio:1;background:conic-gradient(from 0deg,transparent 0deg,transparent 25deg,#ffffff18 34deg,#ffffffa8 40deg,#ffffff20 47deg,transparent 60deg,transparent 205deg,#ffffff12 215deg,#ffffff90 222deg,#ffffff1a 230deg,transparent 242deg);transform:translate3d(-50%,-50%,0) rotate(0deg);animation:syzoz-outline-reflection 26s linear infinite paused}
 .ad-networks-panel>.glass-motion:before{animation-delay:-6s}.revenue-demo-chart>.glass-motion:before{animation-delay:-12s}
-dialog[open] .glass-motion.is-visible:before{animation-play-state:running}html.glass-motion-paused .glass-motion:before{animation-play-state:paused}
+dialog[open] .glass-motion.is-visible:before{animation-play-state:paused}html.glass-motion-paused .glass-motion:before{animation-play-state:paused}
 @keyframes syzoz-outline-reflection{to{transform:translate3d(-50%,-50%,0) rotate(360deg)}}
 @media(min-width:901px){dialog.game-detail #detail-body>.popup-pane{padding:28px 36px}dialog.game-detail .game-heading>div:nth-child(2){max-width:245px}dialog.game-detail .game-stats{padding:7px 0}}
 @media(max-width:650px){dialog.game-detail .interactive-install-chart .chart-heading{padding-right:0}}
@@ -122,7 +122,7 @@ dialog.game-detail .glass-aura-mask:before{
  filter:blur(24px) saturate(1.35) brightness(1.15);
  mask:radial-gradient(ellipse 28% 85% at 50% 50%,#000 0%,#000b 25%,#0004 60%,transparent 100%);
  -webkit-mask:radial-gradient(ellipse 28% 85% at 50% 50%,#000 0%,#000b 25%,#0004 60%,transparent 100%);
- animation:syzoz-glass-offset 26s linear infinite paused;will-change:transform
+ animation:syzoz-glass-offset 26s linear infinite paused;will-change:auto
 }
 dialog.game-detail .glass-aura{mask:none;-webkit-mask:none;filter:blur(8px);opacity:.8}
 dialog.game-detail .glass-aura:before{content:none}
@@ -135,7 +135,7 @@ dialog.game-detail .ad-networks-panel :is(.glass-motion,.glass-aura-mask):before
 dialog.game-detail .revenue-demo-chart :is(.glass-motion,.glass-aura-mask):before{animation-delay:-12s}
 dialog.game-detail .revenue-demo-chart{overflow:visible}
 dialog.game-detail[open] .glass-motion.is-visible:before,
-dialog.game-detail[open] :is(.game-stats,.revenue-demo-chart,.ad-networks-panel):has(>.glass-motion.is-visible) .glass-aura-mask:before{animation-play-state:running}
+dialog.game-detail[open] :is(.game-stats,.revenue-demo-chart,.ad-networks-panel):has(>.glass-motion.is-visible) .glass-aura-mask:before{animation-play-state:paused}
 html.glass-motion-paused dialog.game-detail :is(.glass-motion,.glass-aura-mask):before{animation-play-state:paused}
 dialog.game-detail .ad-network-card[data-state=declared]{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){dialog.game-detail :is(.glass-motion,.glass-aura-mask):before{animation:none;will-change:auto}}

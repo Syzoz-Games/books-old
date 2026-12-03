@@ -11,7 +11,7 @@ function v2_validate_play_contacts(array $contacts):array {
   if(!is_string($value)||!preg_match('//u',$value)||strlen($value)>$limit)throw new InvalidArgumentException('Invalid contact text');$value=trim($value);
   if($value===''){$out[$key]=null;continue;}
   if($key==='website'){
-   $url=parse_url($value);if($url===false||!in_array($url['scheme']??null,['http','https'],true)||empty($url['host'])||isset($url['user'])||isset($url['pass'])||!filter_var($value,FILTER_VALIDATE_URL))throw new InvalidArgumentException('Invalid contact website');
+   $url=parse_url($value);if($url===false||!in_array(strtolower($url['scheme']??''),['http','https'],true)||empty($url['host'])||isset($url['user'])||isset($url['pass'])||!filter_var($value,FILTER_VALIDATE_URL))throw new InvalidArgumentException('Invalid contact website');
   }elseif(str_ends_with($key,'email')&&!filter_var($value,FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Invalid contact email');
   $out[$key]=$value;
  }
@@ -37,4 +37,12 @@ function v2_save_play_contacts(PDO $db,int $gameId,array $contacts,int $checkedA
 function v2_read_play_contacts(PDO $db,string $package):?array {
  $query=$db->prepare("SELECT g.developer,p.publisher_url,p.website,p.support_email,p.developer_email,p.phone,p.address,p.contacts_checked_at FROM games g JOIN play_details p ON p.game_id=g.id WHERE g.package=? AND g.platform='mobile'");$query->execute([$package]);$row=$query->fetch(PDO::FETCH_ASSOC);if(!$row||$row['contacts_checked_at']===null)return null;
  return ['status'=>'ok','account_type'=>$row['phone']!==null&&$row['phone']!==''?'Organization':'Individual','account_type_inferred'=>true,'name'=>$row['developer'],'website'=>$row['website'],'support_email'=>$row['support_email'],'developer_email'=>$row['developer_email'],'phone'=>$row['phone'],'address'=>$row['address'],'publisher_url'=>$row['publisher_url'],'source_url'=>'https://play.google.com/store/apps/details?id='.rawurlencode($package),'checked_at'=>(int)$row['contacts_checked_at']];
+}
+
+/** Optional provider fields may be malformed without invalidating a verified game. */
+function v2_prepare_optional_play_contacts(array &$play):int {
+ if(!array_key_exists('contacts',$play))return 0;
+ try{if(!is_array($play['contacts']))throw new InvalidArgumentException('Invalid contact structure');$play['contacts']=v2_validate_play_contacts($play['contacts']);}
+ catch(InvalidArgumentException $error){unset($play['contacts']);return 1;}
+ return 0;
 }

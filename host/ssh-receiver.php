@@ -19,5 +19,9 @@ try{
  // Retired writers must never recreate the deleted SQLite catalogs.
  if($command!=='catalog-database-v2')throw new InvalidArgumentException('Legacy catalog protocol retired');
  echo json_encode(pipeline_authenticated_request($request),JSON_THROW_ON_ERROR);
-}catch(InvalidArgumentException|JsonException|DomainException $e){echo '{"error":"Catalog request rejected"}';exit(2);}
+}catch(InvalidArgumentException|JsonException|DomainException $e){
+ // Record the rejecting code location, never the request, credentials or field values.
+ error_log('Database catalog rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
+ echo '{"error":"Catalog request rejected"}';exit(2);
+}
 catch(Throwable $e){error_log('Database catalog checkpoint: '.$e->getMessage());echo '{"error":"Catalog checkpoint unavailable"}';exit(75);}

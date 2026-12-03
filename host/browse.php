@@ -35,15 +35,20 @@ function v2_games_query(array $r,?Closure $resultQuery=null):array{
  $pricing=in_array($order,['top_free','top_paid','new_free','new_paid'],true);
  $whereSql=$w?' WHERE '.implode(' AND ',$w):'';
  $countBase=' FROM games g'.($pricing?' JOIN game_commerce c ON c.game_id=g.id':'').$extraJoin.$whereSql;
- $metricIndex=['rating_count_desc'=>'most_rated','installs_desc'=>'most_installed'][$order]??null;
+ $metricIndex=['rating_count_desc'=>'most_rated','installs_desc'=>'most_installed','top_free'=>'most_installed','top_paid'=>'most_installed'][$order]??null;
+ if($pricing&&($platform!=='mobile'||$availability!=='all'))$metricIndex=null;
  $ratingIndex=$resultQuery===null&&in_array($order,['rating_asc','rating_desc'],true);
  // Selective filters should sort their candidates instead of walking the global metric index.
- if($search!==''||$cat!=='game'||($r['engine']??'')!==''||($r['from']??'')!==''||($r['to']??'')!==''){$metricIndex=null;$ratingIndex=false;}
+ $selective=$search!==''||$cat!=='game'||($r['engine']??'')!==''||($r['from']??'')!==''||($r['to']??'')!=='';
+ if($selective){$metricIndex=null;$ratingIndex=false;}
+ // Test pricing before primary-key game lookups; most imported rows have unknown prices.
+ // Keep selective/date/availability counts on their existing game indexes.
+ if(!$selective&&$platform==='mobile'&&$availability==='all'&&in_array($order,['top_free','top_paid'],true))$countBase=' FROM game_commerce c STRAIGHT_JOIN games g ON g.id=c.game_id'.$whereSql;
  $base=(($metricIndex||$ratingIndex)?' FROM game_metrics m FORCE INDEX('.($metricIndex??'highest_rating').') STRAIGHT_JOIN games g ON g.id=m.game_id':' FROM games g'.(str_contains($orders[$order],'m.')?' JOIN game_metrics m ON m.game_id=g.id':'')).($pricing?' JOIN game_commerce c ON c.game_id=g.id':'').$extraJoin.$whereSql;
  if($resultQuery)return $resultQuery(catalog_v2_db(),$base,$countBase,$a,$orders[$order],$collection);
  $total=(int)v2_query('SELECT COUNT(*)'.$countBase,$a)->fetchColumn();$pages=max(1,(int)ceil($total/100));$page=min($pages,max(1,(int)($r['page']??1)));
  $titleIndex=in_array($order,['all','title','title_desc'],true)&&in_array($platform,['all','mobile','windows'],true)&&$search===''&&$cat==='game'&&($r['engine']??'')===''&&($r['from']??'')===''&&($r['to']??'')==='';
- $ranked=$total===0?[]:($titleIndex?v2_title_page($platform,($page-1)*100,$order==='title_desc',$availability):($ratingIndex?v2_rating_page($base,$a,$order==='rating_desc',($page-1)*100):($metricIndex?v2_metric_page($base,$a,$order==='installs_desc'?'installs':'rating_count',($page-1)*100):v2_query('SELECT g.id'.($extras?','.implode(',',$extras):'').$base.' ORDER BY '.$orders[$order].' LIMIT 100 OFFSET '.(($page-1)*100),$a)->fetchAll())));$ids=array_column($ranked,'id');$extraBy=array_column($ranked,null,'id');$games=[];
+ $ranked=$total===0?[]:($titleIndex?v2_title_page($platform,($page-1)*100,$order==='title_desc',$availability):($ratingIndex?v2_rating_page($base,$a,$order==='rating_desc',($page-1)*100):($metricIndex?v2_metric_page($base,$a,$order==='rating_count_desc'?'rating_count':'installs',($page-1)*100,100,$pricing?'g.release_ts IS NULL,g.release_ts DESC,g.package':'g.package'):v2_query('SELECT g.id'.($extras?','.implode(',',$extras):'').$base.' ORDER BY '.$orders[$order].' LIMIT 100 OFFSET '.(($page-1)*100),$a)->fetchAll())));$ids=array_column($ranked,'id');$extraBy=array_column($ranked,null,'id');$games=[];
  if($ids){$rows=v2_query('SELECT * FROM catalog_cards WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).')',$ids)->fetchAll();$map=array_column($rows,null,'id');foreach($ids as $id)$games[]=array_merge($map[$id],$extraBy[$id]);}
  return ['games'=>$games,'total'=>$total,'page'=>$page,'pages'=>$pages,'page_size'=>100,'collection'=>$collection];
 }

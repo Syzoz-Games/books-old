@@ -108,7 +108,7 @@ def contact_record(value):
                 raise ValueError('Invalid contact website')
         elif name.endswith('email'):
             parts = value.rsplit('@', 1)
-            if len(parts) != 2 or len(value) > 254 or len(parts[0]) > 64 or not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+", parts[0]) or parts[0].startswith('.') or parts[0].endswith('.') or '..' in parts[0] or '.' not in parts[1] or any(not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label) for label in parts[1].split('.')):
+            if len(parts) != 2 or len(value) > 254 or len(parts[0]) > 64 or not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+", parts[0]) or parts[0].startswith('.') or parts[0].endswith('.') or '..' in parts[0] or '.' not in parts[1] or not re.match(r'[A-Za-z]', parts[1].rsplit('.', 1)[-1]) or any(not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label) for label in parts[1].split('.')):
                 raise ValueError('Invalid contact email')
         result[name] = value
     return result

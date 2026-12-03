@@ -29,6 +29,13 @@ def response(data, package=PACKAGE):
 
 
 class PlayDatabaseContractTests(unittest.TestCase):
+    def test_contact_email_terminal_label_matches_php_contract(self):
+        from catalog_pipeline.play import contact_record
+        for email in ('a@example.123', 'a@example.1ab'):
+            with self.assertRaises(ValueError):
+                contact_record([None, [email]])
+        self.assertEqual(contact_record([None, ['a@example.a12']])['support_email'], 'a@example.a12')
+
     def test_contacts_projection_and_explicit_clear(self):
         data = fixture()
         data[1][2][69] = [[None, None, None, None, None, [None, None, 'https://example.com']], ['support@example.com'], None, None,
