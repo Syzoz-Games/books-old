@@ -1,58 +1,45 @@
-.revenue-demo-chart{position:relative;overflow:hidden;height:auto;min-height:182px;margin:0 0 18px;padding:16px 20px;border:1px solid #d4ad5638;border-radius:14px;background:linear-gradient(115deg,#b88d2910,transparent 65%),var(--input);color:var(--text)}
-.revenue-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap}
-.revenue-chart-title{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.revenue-chart-title>svg{width:21px;height:21px;color:#f1c66e;fill:#e7b65618}
-.revenue-chart-title h3{font-size:16px;line-height:1.3;margin:0;font-weight:650}
-.revenue-demo-label{font-size:10px;line-height:1.3;font-weight:700;letter-spacing:.6px;color:#f4d99d;background:#d4a34819;border:1px solid #dbb35440;border-radius:4px;padding:3px 6px}
+/* Component layout; shared glass and reflective border live in ad-networks.css. */
+.revenue-demo-chart{position:relative;margin:0 0 18px;padding:20px 24px;border:1px solid #d4ad5638;border-radius:18px;background:var(--input);color:var(--text)}
+.revenue-chart-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.revenue-chart-title{display:flex;align-items:center;gap:9px}
+.revenue-chart-title>svg{width:25px;height:25px;color:#f1c66e;fill:#e7b65618;flex:none}
+.revenue-chart-title h3{font-size:20px;line-height:1.25;margin:0;font-weight:700}
+.revenue-demo-label{font-size:10px;font-weight:700;letter-spacing:.7px;line-height:1.4;color:#f4d99d;background:#d4a34819;border:1px solid #dbb35440;border-radius:5px;padding:3px 6px}
 .revenue-periods{display:flex;flex-wrap:wrap;gap:5px}
-.revenue-periods button{font:inherit;font-size:12px;line-height:1.2;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--muted)}
+.revenue-periods button{font:inherit;font-size:12px;line-height:1.2;min-width:36px;min-height:30px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:default}
+.revenue-periods button:disabled{opacity:.7}
 .revenue-periods button[aria-pressed=true]{color:#f7d48d;background:#d4a3481c;border-color:#dbb35465}
-.revenue-chart-body{display:grid;grid-template-columns:180px minmax(0,1fr);align-items:center;gap:20px}
-.revenue-summary{display:flex;flex-direction:column;gap:5px}
-.revenue-summary small{font-size:11px;line-height:1.4;letter-spacing:.7px;color:var(--muted)}
-.revenue-summary strong{font-size:30px;letter-spacing:-.8px;color:#f6d591;line-height:1.2}
-.revenue-summary>span{font-size:12px;line-height:1.4;color:var(--muted)}
-.revenue-plot{position:relative;min-width:0}
-.revenue-plot>svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
-.revenue-plot svg>line{stroke:var(--muted);opacity:.2}
-.revenue-plot svg text{font-size:11px;fill:var(--muted)}
-.revenue-line{fill:none;stroke:#f2c468;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-.revenue-plot svg circle{fill:#f8d98e}
-.revenue-cursor{pointer-events:none}
-.revenue-cursor line{stroke:#efc46c;stroke-dasharray:3 3;opacity:.65}
-.revenue-cursor circle{stroke:#755b25;stroke-width:2}
-.revenue-plot>svg:focus-visible{outline:1px solid #cda45b;outline-offset:3px;border-radius:6px}
-.revenue-tooltip{position:absolute;top:0;pointer-events:none;padding:8px 10px;min-width:155px;max-width:calc(100% - 4px);border:1px solid #b99b5c70;background:#222a32ed;backdrop-filter:blur(10px);border-radius:8px;box-shadow:0 6px 18px #0004;font-size:10px;color:#f1ebdf}
-.revenue-tooltip[hidden]{display:none}
-.revenue-tooltip time{display:block;color:#c4bda9;margin-bottom:4px}
-.revenue-tooltip>span{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.revenue-tooltip strong{color:#f6d591;font-size:13px}
-:root[data-theme=light] .revenue-summary strong,:root[data-theme=light] .revenue-tooltip strong{color:#8e641a}
+.revenue-chart-body{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:center;gap:28px}
+.revenue-summary{display:flex;flex-direction:column;gap:8px}
+.revenue-summary small{font-size:11px;line-height:1.4;letter-spacing:.8px;color:var(--muted)}
+.revenue-summary strong{font-size:32px;letter-spacing:-.8px;color:#f6d591;line-height:1.15;font-weight:750}
+.revenue-summary>span{font-size:12px;line-height:1.5;color:var(--muted)}
+.revenue-chart-preview{position:relative;min-width:0;border-radius:12px}
+/* Only the illustrative plot is softened; section labels remain readable. */
+.revenue-locked-preview{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;opacity:.45;filter:blur(.6px);pointer-events:none;user-select:none}
+.revenue-axis{display:flex;flex-direction:column;justify-content:space-between;height:120px;font-size:11px;line-height:1;color:var(--muted)}
+.revenue-plot{min-width:0}
+.revenue-plot>svg{display:block;width:100%;height:120px;overflow:visible;background:repeating-linear-gradient(to bottom,transparent 0,transparent 59px,#aab8cc20 59px,#aab8cc20 60px)}
+.revenue-line{fill:none;stroke:#f2c468;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.revenue-area{fill:#f2c4680c}
+.revenue-x-axis{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;line-height:1.3;color:var(--muted)}
+.revenue-coming-soon{position:absolute;top:60px;left:calc(50% + 22px);transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:12px;width:max-content;max-width:calc(100% - 44px);padding:12px 18px;border:1px solid #edc56c45;border-radius:12px;color:#f6ce78;text-align:center;background:#1c2332f5;box-shadow:0 4px 16px #0002;pointer-events:none}
+.revenue-coming-soon>svg{width:24px;height:27px;flex:none}
+.revenue-coming-soon>strong{font-size:21px;line-height:1.25;font-weight:750;white-space:nowrap}
+:root[data-theme=light] .revenue-summary strong{color:#8e641a}
 :root[data-theme=light] .revenue-demo-label,:root[data-theme=light] .revenue-periods button[aria-pressed=true]{color:#81580c}
-:root[data-theme=light] .revenue-tooltip{background:#fffaf0f5;color:#44371f}
-:root[data-theme=light] .revenue-tooltip time{color:#796a50}/* Revenue is a preview until real revenue data is available. Blur the inert
-   preview once; the overlay does not need another backdrop filter. */
-.revenue-locked-preview{opacity:.48;filter:blur(1px);pointer-events:none;user-select:none}
-.revenue-coming-soon{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(ellipse at center,#151d2bd9,#151d2b66);color:#f6ce78;text-align:center;backdrop-filter:none;-webkit-backdrop-filter:none}
-.revenue-coming-soon>svg{width:30px;height:34px;filter:drop-shadow(0 2px 0 #78561c) drop-shadow(0 0 14px #e8b64c30)}
-.revenue-coming-soon>strong{font-size:16px;line-height:1.4;font-weight:750;letter-spacing:.1px;text-shadow:0 2px 8px #0005}
-:root[data-theme=light] .revenue-coming-soon{background:radial-gradient(ellipse at center,#f1f4f9ed,#eef2f68c);color:#b98321}
+:root[data-theme=light] .revenue-coming-soon{background:#fff9edf5;border-color:#ae812d55;color:#866019;box-shadow:0 4px 16px #62421412}
 :root[data-theme=light] .revenue-coming-soon>strong{text-shadow:none}
-
-/* This component owns its sizing; the shared panel stylesheet owns the skin. */
-@media(min-width:901px){
- .revenue-plot>svg{height:128px}
-}
 @media(max-width:650px){
- .revenue-demo-chart{padding:14px;min-height:0}
- .revenue-chart-head{align-items:flex-start;gap:8px}
- .revenue-periods{gap:4px}
- .revenue-periods button{font-size:11px;padding:5px 7px}
- .revenue-chart-body{grid-template-columns:minmax(0,1fr);gap:10px}
- .revenue-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
- .revenue-summary strong{grid-column:2;grid-row:1/3;font-size:26px}
- .revenue-summary>span{grid-column:1}
- .revenue-summary small,.revenue-summary>span{font-size:11px}
- .revenue-tooltip{min-width:145px}
- .revenue-plot>svg{height:auto;min-height:90px;max-height:128px}
+ .revenue-demo-chart{padding:16px}
+ .revenue-coming-soon{gap:10px;padding:11px 14px}
+ .revenue-coming-soon>strong{font-size:18px}
+ .revenue-chart-head{gap:12px;margin-bottom:18px}
+ .revenue-chart-body{grid-template-columns:minmax(0,1fr);gap:20px}
+ .revenue-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center}
+ .revenue-summary strong{grid-column:2;grid-row:1/3;font-size:28px}
+ .revenue-summary>span{grid-column:1;font-size:11px}
+ .revenue-summary small{font-size:10px}
+ .revenue-periods{gap:5px}
+ .revenue-periods button{min-width:34px}
 }

@@ -305,19 +305,18 @@ async function cachedCatalog(params,force=false){
  catalogPending.set(key,{promise:pending,controller});return pending;
 }
 async function load(target=1,force=false){const token=++generation;busy=true;document.body.classList.add('catalog-loading');$('count').innerHTML=loadingDots($('search').value.trim()?'Searching the catalog':'Loading games');$('results').setAttribute('aria-busy','true');try{const d=await cachedCatalog(catalogParams(target),force);if(token!==generation)return;applyCatalog(d)}catch(e){if(token!==generation||e.name==='AbortError')return;$('results').innerHTML=`<div class="empty error-text">${esc(e.message)}</div>`;$('count').textContent='Unable to load games'}finally{if(token===generation){busy=false;document.body.classList.remove('catalog-loading');$('results').setAttribute('aria-busy','false')}}}
-// Paging starts a fresh view; keep the shared request cancellation/cache behavior in load().
+// Paging keeps the current result set attached until the replacement is ready.
+// load() owns loading state and shared request cancellation/cache behavior.
 function navigateCatalogPage(target){
  if(busy)return;
  const requested=Number(target);
  target=Math.max(1,Math.min(pages,Number.isFinite(requested)?Math.trunc(requested):1));
  clearTimeout(searchTimer);
- games=[];render();
- $('results').replaceChildren();
  window.scrollTo({top:0,left:0,behavior:'instant'});
  return load(target);
 }
-let detailCacheScope='';const detailMemory=new Map(),DETAIL_TTL=5*60*1000,detailPending=new Map();
-function clearDetailCache(){generationCheckedAt=0;catalogCacheEpoch++;catalogController?.abort();catalogController=null;catalogPending.clear();catalogMemory.clear();detailMemory.clear();detailPending.clear();generationPending=null;try{for(const key of Object.keys(sessionStorage))if(key.startsWith('syzoz-detail:')||key.startsWith('syzoz-catalog:')||key.startsWith('syzoz-ratings:'))sessionStorage.removeItem(key)}catch{}document.dispatchEvent(new Event('catalog-cache-reset'));}
+let detailCacheScope='',detailRefreshController=null;const detailMemory=new Map(),DETAIL_TTL=5*60*1000,detailPending=new Map();
+function clearDetailCache(){detailRefreshController?.abort();detailRefreshController=null;generationCheckedAt=0;catalogCacheEpoch++;catalogController?.abort();catalogController=null;catalogPending.clear();catalogMemory.clear();detailMemory.clear();detailPending.clear();generationPending=null;try{for(const key of Object.keys(sessionStorage))if(key.startsWith('syzoz-detail:')||key.startsWith('syzoz-catalog:')||key.startsWith('syzoz-ratings:'))sessionStorage.removeItem(key)}catch{}document.dispatchEvent(new Event('catalog-cache-reset'));}
 function detailCatalogRevision(pkg){const g=games.find(x=>x.package===pkg);return g?JSON.stringify([g.icon,g.version,g.size,g.updated_date,g.rating,g.rating_count,g.rating_checked_at,g.release_ts,g.release_basis,g.first_build_date,g.catalog_date,g.installs,g.installs_max,g.installs_checked_at,g.is_free,g.iap,g.architectures,g.tags]):'';}
 function withKnownCardMetrics(data){
  const row=checkedMetrics.get(data.package)?.row||games.find(g=>g.package===data.package);
@@ -358,14 +357,14 @@ function saveGameDetailCache(key,revision,data){
  while(detailMemory.size>20)detailMemory.delete(detailMemory.keys().next().value);
  try{sessionStorage.setItem(key,JSON.stringify(item));const keys=Object.keys(sessionStorage).filter(k=>k.startsWith('syzoz-detail:'));while(keys.length>20)sessionStorage.removeItem(keys.shift());}catch{}
 }
-async function cachedGameDetails(pkg,force=false,onRefresh=null,preview=false,onRefreshError=null){
+async function cachedGameDetails(pkg,force=false,onRefresh=null,preview=false,onRefreshError=null,options={}){
  const epoch=catalogCacheEpoch,revision=detailCatalogRevision(pkg),key='syzoz-detail:v8:'+detailCacheScope+':'+catalogGeneration+':'+pkg;
  let entry=detailMemory.get(key);if(!force&&!entry)try{entry=JSON.parse(sessionStorage.getItem(key)||'null');}catch{}
  let data;
  if(!force&&entry&&entry.revision===revision&&Date.now()-entry.saved<(entry.ttl||DETAIL_TTL)){
   await ensureCatalogGeneration();
   if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');
-  if(key!=='syzoz-detail:v8:'+detailCacheScope+':'+catalogGeneration+':'+pkg)return cachedGameDetails(pkg,force,onRefresh,preview,onRefreshError);
+  if(key!=='syzoz-detail:v8:'+detailCacheScope+':'+catalogGeneration+':'+pkg)return cachedGameDetails(pkg,force,onRefresh,preview,onRefreshError,options);
   detailMemory.set(key,entry);data=withKnownCardMetrics(entry.data);if(!preview)syncDetailCatalogRow(data);
  }
  else{
@@ -373,21 +372,22 @@ async function cachedGameDetails(pkg,force=false,onRefresh=null,preview=false,on
   if(!pending){pending=api('detail',{package:pkg,...(preview?{preview:1}:{})}).then(value=>{if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');value=withKnownCardMetrics(value);if(!preview)syncDetailCatalogRow(value);saveGameDetailCache(key,detailCatalogRevision(pkg),value);return value;}).finally(()=>{if(detailPending.get(key)===pending)detailPending.delete(key);});pending.preview=preview;detailPending.set(key,pending);}
   try{data=await pending;}catch(error){
    // A click may have joined an in-flight hover preview. Retry that denied preview as an interactive read once.
-   if(!preview&&pending.preview&&error.status===429){if(detailPending.get(key)===pending)detailPending.delete(key);return cachedGameDetails(pkg,force,onRefresh,false,onRefreshError);}
+   if(!preview&&pending.preview&&error.status===429){if(detailPending.get(key)===pending)detailPending.delete(key);return cachedGameDetails(pkg,force,onRefresh,false,onRefreshError,options);}
    throw error;
   }
  }
- if(data._refresh_parts?.length){
-  const refreshStarted=Date.now();
-  const refresh=(attempt=0)=>queueEnrichment('detail:'+epoch+':'+pkg,()=>api('detail',{package:pkg,refresh:1,...(preview?{preview:1}:{})}),()=>epoch===catalogCacheEpoch,'package:'+epoch+':'+pkg,preview?1:2)
+ if(data._refresh_parts?.length&&!options.signal?.aborted){
+  const refreshStarted=Date.now(),refreshKey='detail:'+epoch+':'+pkg+(options.refreshKey===undefined?'':':view:'+options.refreshKey),refreshValid=()=>epoch===catalogCacheEpoch&&!options.signal?.aborted;
+  const refresh=(attempt=0)=>queueEnrichment(refreshKey,()=>api('detail',{package:pkg,refresh:1,...(preview?{preview:1}:{})},'GET',{signal:options.signal}),refreshValid,'package:'+epoch+':'+pkg,preview?1:2)
   .then(fresh=>{
-   if(!fresh||epoch!==catalogCacheEpoch)return;
+   if(!fresh||!refreshValid())return;
    fresh=withKnownCardMetrics(fresh);if(!preview)syncDetailCatalogRow(fresh);saveGameDetailCache(key,detailCatalogRevision(pkg),fresh);onRefresh?.(fresh);
    // Another browser may own the server lock. Retry only that condition, with a bound.
-   if(fresh._refresh_after){if(attempt<3)setTimeout(()=>{if(epoch===catalogCacheEpoch)refresh(attempt+1);},[1000,3000,8000][attempt]);else onRefreshError?.(new Error('Details are still being refreshed. Please retry.'));}
+   if(fresh._refresh_after){if(attempt<3)setTimeout(()=>{if(refreshValid())refresh(attempt+1);},[1000,3000,8000][attempt]);else onRefreshError?.(new Error('Details are still being refreshed. Please retry.'));}
   }).catch(error=>{
+   if(!refreshValid()||error.name==='AbortError')return;
    const delay=error.status===429?Math.max(1000,Number(error.retryAfter||1)*1000):1500;
-   if(!preview&&attempt===0&&Date.now()-refreshStarted+delay<60000){setTimeout(()=>{if(epoch===catalogCacheEpoch)refresh(attempt+1);},delay);return;}
+   if(!preview&&attempt===0&&Date.now()-refreshStarted+delay<60000){setTimeout(()=>{if(refreshValid())refresh(attempt+1);},delay);return;}
    onRefreshError?.(error);
   });
   refresh();
@@ -451,7 +451,14 @@ function reconcileDetailSections(pane,html,previous,descriptionKey){
 }
 async function showDetail(pkg,force=false,navigation={}){
  const g=games.find(x=>x.package===pkg)||navigation.game||window.developerStore?.findGame(pkg);if(!g)return;
+ detailRefreshController?.abort();detailRefreshController=null;
  const token=++detailGeneration;const restored=await window.developerStore?.gameOpening(g,navigation);if(token!==detailGeneration||restored)return;const dialog=$('detail');dialog.querySelector('.image-viewer')?.remove();dialog.classList.add('game-detail');$('detail-body').innerHTML=detailPlaceholder(g);$('detail-body').scrollTop=0;openGameDialog(dialog);window.developerStore?.entered();
+ // A provider refresh belongs to this visible view. Leave shared saved-detail
+ // reads/cache intact, but release obsolete long-running refresh connections.
+ const refreshController=new AbortController();detailRefreshController=refreshController;
+ const stopRefresh=()=>{if(token!==detailGeneration||!dialog.open)refreshController.abort();};
+ dialog.addEventListener('detail-view-change',stopRefresh);dialog.addEventListener('close',stopRefresh);
+ refreshController.signal.addEventListener('abort',()=>{dialog.removeEventListener('detail-view-change',stopRefresh);dialog.removeEventListener('close',stopRefresh);if(detailRefreshController===refreshController)detailRefreshController=null;},{once:true});
  let deferredRefresh=null,refreshObserver=null,descriptionNode=null,trailerNode=null,viewerKey=null,showShot=null;
  const sections=new Map(),mountedCharts=new WeakSet();
  const mediaBusy=()=>!!dialog.querySelector('.image-viewer[open]')||!!$('detail-body').querySelector('.is-playing');
@@ -529,21 +536,38 @@ const model=gameDetailView(d),p=model.fields,apk=model.apk;const shots=p.screens
   notice.querySelector('button').onclick=()=>showDetail(pkg,true,{mode:'refresh',game:g});
   const state=pane.querySelector('.detail-screenshot-state');if(state)state.textContent='Screenshots are temporarily unavailable. Retry details above.';
  };
- try{let refreshed=false;const d=await cachedGameDetails(pkg,force,fresh=>{refreshed=true;draw(fresh,true);},false,refreshFailed);if(!refreshed)draw(d);
+ try{let refreshed=false;const d=await cachedGameDetails(pkg,force,fresh=>{refreshed=true;draw(fresh,true);},false,refreshFailed,{signal:refreshController.signal,refreshKey:token});if(!refreshed)draw(d);
  }catch(e){if(token!==detailGeneration||!dialog.open||e.name==='AbortError')return;$('detail-body').innerHTML=`<div class="detail-loading"><h2>Couldn’t load this game</h2><p class="error-text">${esc(e.message)}</p><button class="button" id="retry-play">Try again</button></div>`;if($('retry-play'))$('retry-play').onclick=()=>showDetail(pkg,true,{mode:'refresh',game:g});}
 }
 
-$('filters').onsubmit=e=>{e.preventDefault();load(1)};for(const id of ['availability','category','engine','order','from','to'])$(id).onchange=()=>load(1);$('search').oninput=()=>{clearTimeout(searchTimer);generation++;catalogController?.abort();searchTimer=setTimeout(()=>load(1),220)};$('clear').onclick=()=>{$('availability').value='all';$('engine').value='';document.dispatchEvent(new Event('catalog-select-sync'));$('from').value=$('to').value=$('search').value='';load(1)};$('reload').onclick=()=>load(page,true);$('prev').onclick=()=>navigateCatalogPage(page-1);$('next').onclick=()=>navigateCatalogPage(page+1);$('go').onclick=()=>navigateCatalogPage(Number($('page-number').value)||1);$('page-number').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();navigateCatalogPage(Number(e.target.value)||1)}};for(const v of ['grid','table'])$(v+'-view').onclick=()=>{view=v;try{localStorage.setItem('catalog-view',v)}catch{};for(const k of ['grid','table']){$(k+'-view').classList.toggle('active',v===k);$(k+'-view').setAttribute('aria-pressed',String(v===k))}render()};$('results').onclick=async e=>{const download=e.target.closest('[data-download-package]');if(download){e.preventDefault();openTableDownloads(download,download.dataset.downloadPackage);return;}const copy=e.target.closest('[data-copy-package]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.copyPackage);copy.classList.add('copied');copy.querySelector('span').textContent='Copied';setTimeout(()=>{if(copy.isConnected){copy.classList.remove('copied');copy.querySelector('span').textContent='Copy ID'}},1600)}catch{copy.title='Clipboard unavailable';}return;}if(e.target.closest('a'))return;const c=e.target.closest('[data-package]');if(c)showDetail(c.dataset.package)};$('results').addEventListener('keydown',e=>{if(e.target.matches('article[data-package]')&&['Enter',' '].includes(e.key)){e.preventDefault();showDetail(e.target.dataset.package)}});$('detail').querySelector('.close').onclick=()=>$('detail').close();const popupBar=$('popup-scrollbar');function updatePopupScrollbar(){
- const dialog=$('detail'),box=$('detail-body'),r=dialog.getBoundingClientRect(),max=box.scrollHeight-box.clientHeight;
- const top=r.top+16,decompile=dialog.querySelector('.decompile-dock:popover-open:not(.is-below)');
- // Leave room above the adjacent action tile, including its hover/focus outline.
- const bottom=decompile?Math.min(r.bottom-16,decompile.getBoundingClientRect().top-12):r.bottom-16;
- const height=Math.max(0,bottom-top);
- popupBar.style.left=Math.min(window.innerWidth-15,r.right+8)+'px';
- popupBar.style.top=top+'px';popupBar.style.height=height+'px';
- popupBar.style.display=dialog.open&&max>1&&height>=48?'block':'none';
- popupBar.value=max>0?String(Math.round(box.scrollTop/max*1000)):'0';
-}popupBar.oninput=()=>{const box=$('detail-body');box.scrollTop=(box.scrollHeight-box.clientHeight)*Number(popupBar.value)/1000;};$('detail-body').addEventListener('scroll',updatePopupScrollbar,true);window.addEventListener('resize',updatePopupScrollbar);new ResizeObserver(updatePopupScrollbar).observe($('detail-body'));new MutationObserver(()=>requestAnimationFrame(updatePopupScrollbar)).observe($('detail'),{attributes:true,attributeFilter:['open']});
+$('filters').onsubmit=e=>{e.preventDefault();load(1)};for(const id of ['availability','category','engine','order','from','to'])$(id).onchange=()=>load(1);$('search').oninput=()=>{clearTimeout(searchTimer);generation++;catalogController?.abort();searchTimer=setTimeout(()=>load(1),220)};$('clear').onclick=()=>{$('availability').value='all';$('engine').value='';document.dispatchEvent(new Event('catalog-select-sync'));$('from').value=$('to').value=$('search').value='';load(1)};$('reload').onclick=()=>load(page,true);$('prev').onclick=()=>navigateCatalogPage(page-1);$('next').onclick=()=>navigateCatalogPage(page+1);$('go').onclick=()=>navigateCatalogPage(Number($('page-number').value)||1);$('page-number').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();navigateCatalogPage(Number(e.target.value)||1)}};for(const v of ['grid','table'])$(v+'-view').onclick=()=>{view=v;try{localStorage.setItem('catalog-view',v)}catch{};for(const k of ['grid','table']){$(k+'-view').classList.toggle('active',v===k);$(k+'-view').setAttribute('aria-pressed',String(v===k))}render()};$('results').onclick=async e=>{const download=e.target.closest('[data-download-package]');if(download){e.preventDefault();openTableDownloads(download,download.dataset.downloadPackage);return;}const copy=e.target.closest('[data-copy-package]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.copyPackage);copy.classList.add('copied');copy.querySelector('span').textContent='Copied';setTimeout(()=>{if(copy.isConnected){copy.classList.remove('copied');copy.querySelector('span').textContent='Copy ID'}},1600)}catch{copy.title='Clipboard unavailable';}return;}if(e.target.closest('a'))return;const c=e.target.closest('[data-package]');if(c)showDetail(c.dataset.package)};$('results').addEventListener('keydown',e=>{if(e.target.matches('article[data-package]')&&['Enter',' '].includes(e.key)){e.preventDefault();showDetail(e.target.dataset.package)}});$('detail').querySelector('.close').onclick=()=>$('detail').close();const popupBar=$('popup-scrollbar');let popupScrollFrame=0,popupScrollLayoutDirty=true,popupScrollTrackHeight=0;
+// Scroll events can arrive faster than display frames. Only resize/open needs
+// dialog/dock geometry; ordinary scrolling updates the thumb once per frame.
+function renderPopupScrollbar(){
+ popupScrollFrame=0;const dialog=$('detail');
+ if(!dialog.open){popupBar.style.display='none';popupScrollLayoutDirty=true;return;}
+ const box=$('detail-body'),max=box.scrollHeight-box.clientHeight;
+ if(popupScrollLayoutDirty){
+  popupScrollLayoutDirty=false;
+  const r=dialog.getBoundingClientRect(),top=r.top+16,decompile=dialog.querySelector('.decompile-dock:popover-open:not(.is-below)');
+  const bottom=decompile?Math.min(r.bottom-16,decompile.getBoundingClientRect().top-12):r.bottom-16;
+  popupScrollTrackHeight=Math.max(0,bottom-top);
+  popupBar.style.left=Math.min(window.innerWidth-15,r.right+8)+'px';
+  popupBar.style.top=top+'px';popupBar.style.height=popupScrollTrackHeight+'px';
+ }
+ const display=max>1&&popupScrollTrackHeight>=48?'block':'none';
+ if(popupBar.style.display!==display)popupBar.style.display=display;
+ const value=max>0?String(Math.round(box.scrollTop/max*1000)):'0';
+ if(popupBar.value!==value)popupBar.value=value;
+}
+function schedulePopupScrollPosition(){if(!popupScrollFrame)popupScrollFrame=requestAnimationFrame(renderPopupScrollbar);}
+function updatePopupScrollbar(){popupScrollLayoutDirty=true;schedulePopupScrollPosition();}
+popupBar.oninput=()=>{const box=$('detail-body');box.scrollTop=(box.scrollHeight-box.clientHeight)*Number(popupBar.value)/1000;};
+$('detail-body').addEventListener('scroll',schedulePopupScrollPosition,{capture:true,passive:true});
+window.addEventListener('resize',updatePopupScrollbar,{passive:true});
+const popupSizeObserver=new ResizeObserver(updatePopupScrollbar);popupSizeObserver.observe($('detail-body'));popupSizeObserver.observe($('detail'));
+new MutationObserver(updatePopupScrollbar).observe($('detail'),{attributes:true,attributeFilter:['open']});
+$('detail').addEventListener('detail-view-change',updatePopupScrollbar);
 let lockedPagePosition=null;
 function lockDetailScroll(){
  if(lockedPagePosition)return;

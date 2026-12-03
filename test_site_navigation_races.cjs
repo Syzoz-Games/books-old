@@ -7,7 +7,7 @@ function navigation(){
  const nodes={count:{innerHTML:'',textContent:''},results:{innerHTML:'saved rows',attributes:{},setAttribute(k,v){this.attributes[k]=v}},search:{value:''}};
  const requests=[],painted=[],classes=new Set();
  const context=vm.createContext({generation:0,busy:false,document:{body:{classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)}}},$:id=>nodes[id],catalogParams:page=>({page}),loadingDots:text=>text,esc:text=>text,applyCatalog:data=>{painted.push(data.page);nodes.results.innerHTML='page '+data.page},cachedCatalog:params=>{const d=deferred();requests.push({...d,page:params.page});return d.promise}});
- vm.runInContext(section('async function load(','// Paging starts a fresh view'),context);
+ vm.runInContext(section('async function load(','// Paging keeps the current result set'),context);
  return {context,nodes,requests,painted,classes};
 }
 async function main(){

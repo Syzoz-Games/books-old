@@ -10,3 +10,7 @@
 
 /* The wordmark is the only brand mark; keep it visible beside mobile actions. */
 @media(max-width:440px){.explorer-page>header .brand-name{display:block;font-size:clamp(16px,5vw,20px);letter-spacing:-.6px}.explorer-page>header .brand{flex:1 1 auto}}
+
+/* The catalog is obscured by the dialog; freeze its decorative gradient so
+   the shared modal backdrop does not sample a changing background. */
+:root.detail-open #filters,:root.glass-motion-paused #filters{animation-play-state:paused}
