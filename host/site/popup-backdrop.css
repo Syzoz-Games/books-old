@@ -1,0 +1,18 @@
+/* Dark, stationary icon artwork behind the scrolling game content. */
+dialog.game-detail>.popup-icon-backdrop{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:0;display:none;background:#111722}
+dialog.game-detail.has-icon-backdrop>.popup-icon-backdrop{display:block}
+.popup-icon-backdrop::before{content:"";position:absolute;inset:-48px;background-image:var(--popup-icon-image);background-size:cover;background-position:center;filter:blur(36px) saturate(.75);opacity:.48}
+.popup-icon-backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(12,18,29,.64),rgba(12,18,29,.78) 65%,rgba(10,15,24,.87))}
+dialog.game-detail.has-icon-backdrop>#detail-body{z-index:1}
+dialog.game-detail.has-icon-backdrop>#detail-body>.popup-pane.is-active{background:transparent}
+@media(max-width:650px){.popup-icon-backdrop::before{inset:-32px;filter:blur(26px) saturate(.75)}}
+/* Keep the same dark treatment legible when the surrounding site uses light mode. */
+:root[data-theme=light] dialog.game-detail.has-icon-backdrop{--text:#edf2fc;--muted:#acb9cc;--input:#131a26;--line:#354055;--blue:#8cb9ff;--green:#88dfb1;--red:#ff9c9c;--track:#303c50;--panel:#1a202c;color:var(--text)}
+
+/* Low-opacity texture only; the expensive blur below stays stationary. */
+.popup-page-pattern{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;pointer-events:none;overflow:hidden;contain:strict}
+.popup-page-pattern::backdrop{background:transparent;pointer-events:none}
+.popup-page-pattern::before{content:"";position:absolute;inset:-96px;pointer-events:none;background-image:linear-gradient(45deg,transparent 49.5%,rgba(155,204,240,.12) 50%,transparent 50.5%),linear-gradient(-45deg,transparent 49.5%,rgba(155,204,240,.12) 50%,transparent 50.5%),radial-gradient(circle,rgba(180,220,245,.22) .8px,transparent 1.2px);background-size:96px 96px,96px 96px,48px 48px;opacity:.65;animation:popup-page-pattern-drift 36s linear infinite;will-change:transform}
+.popup-page-pattern:not(:popover-open)::before{animation-play-state:paused}
+@keyframes popup-page-pattern-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(96px,96px,0)}}
+@media(prefers-reduced-motion:reduce){.popup-page-pattern::before{animation:none;will-change:auto}}

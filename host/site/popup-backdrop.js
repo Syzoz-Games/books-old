@@ -5,9 +5,25 @@
  const backdrop=document.createElement('div');
  backdrop.className='popup-icon-backdrop';backdrop.setAttribute('aria-hidden','true');
  dialog.prepend(backdrop);
+ // A separate composited texture sits above the stationary modal blur. Cut
+ // holes for the dialog/action docks so the pattern never crosses their UI.
+ const pattern=document.createElement('div');pattern.className='popup-page-pattern';
+ pattern.setAttribute('popover','manual');pattern.setAttribute('aria-hidden','true');
+ document.body.append(pattern);
+ function syncPattern(){
+  if(typeof pattern.showPopover!=='function')return;
+  const visible=dialog.open&&!document.hidden&&!Array.from(document.querySelectorAll('dialog[open]')).some(other=>other!==dialog);
+  if(!visible){if(pattern.matches(':popover-open'))pattern.hidePopover();return;}
+  const holes=[dialog,...document.querySelectorAll('.game-action-dock:popover-open')].map(node=>node.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  const points=['0 0','100% 0','100% 100%','0 100%','0 0'];
+  for(const r of holes)points.push(`${r.left}px ${r.top}px`,`${r.left}px ${r.bottom}px`,`${r.right}px ${r.bottom}px`,`${r.right}px ${r.top}px`,`${r.left}px ${r.top}px`,'0 0');
+  const clip='polygon(evenodd, '+points.join(', ')+')';if(pattern.style.clipPath!==clip)pattern.style.clipPath=clip;
+  if(!pattern.matches(':popover-open'))pattern.showPopover();
+ }
  let frame=0,lastUrl='';
  function sync(){
   frame=0;
+  syncPattern();
   const pane=viewport.querySelector('.popup-pane.is-active')||viewport;
   const icon=dialog.open&&!dialog.classList.contains('developer-detail')?pane.querySelector('.game-icon'):null;
   const url=icon?.complete&&icon.naturalWidth>0?(icon.currentSrc||icon.src):'';
@@ -39,5 +55,8 @@
  dialog.addEventListener('close',sync);
  new MutationObserver(schedule).observe(viewport,{childList:true,subtree:true,attributes:true,attributeFilter:['class','src','srcset']});
  new MutationObserver(schedule).observe(dialog,{attributes:true,attributeFilter:['open']});
+ new MutationObserver(schedule).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ document.addEventListener('visibilitychange',syncPattern);
+ document.addEventListener('toggle',e=>{if(e.target.matches?.('.game-action-dock'))schedule();},true);
  schedule();
 })();
