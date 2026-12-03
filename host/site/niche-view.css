@@ -13,3 +13,6 @@
 
 /* Small screens give the count its own row instead of squeezing it beside wrapped tools. */
 @media(max-width:650px){.explorer-page .results-head{flex-direction:column;align-items:stretch;gap:10px}.explorer-page .results-head .result-summary{min-width:0;width:100%}.explorer-page .results-head .results-right{width:100%;gap:8px}}
+
+/* Group cards use their own layout; preserve the saved grid/table preference. */
+#grid-view:disabled,#table-view:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.35);transform:none}
