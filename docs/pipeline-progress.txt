@@ -155,3 +155,8 @@ Other findings:
 - Deployed verified app.js card-sync, MCPbatchreleasebasis and developer canonical release sorting. Appversion74efc123d2eb; backup /home/syzondmr/catalog-pipeline-release/site-backup-20261203-120911.
 - Remote main still20bf4c404608a79b95a8f635ccc1c9470818ea12; candidate1c290394189c6c46f50eff9a1872afd47048ee59 is fastforward. Bundle imported at catalog-pipeline-release/git-deploy. Server token Gitpush rejectedHTTP403; repoAPI userpermissions admin/push true does NOT grant token contentswrite. Actionssecrets metadata also403. No running/queued GitHubruns. Local gh unauthenticated and no git credential available. Requested user gh auth login via async question; pending. Do not print token or assume main updated.
 - Remaining: authenticatedpush, workflowsecret/actualrestrictedSSH verification, newcron installation, authorized newcycle start and realPlay->Steam->index->nextcycle proof. Goal remains active; no broader completion claim.
+
+2026-12-03 scheduler installation while publishing blocked:
+- Rechecked local gh: still unauthenticated. Production controller still paused=1/activeNULL.
+- Installed marked cron block: new Python scheduler everyminute; bounded terminal receipt cleanup hourly atminute17. Logs overwrite latestoutput, avoiding unbounded append growth. Existing bounded maintenance retained; old collectors remain commented. Crontab backup under catalog-pipeline-release/crontab-before-*.txt. No unpause or dispatch.
+- GitHubwrite login remains required; pending user async question. No actual pipeline cycle proven.
