@@ -19,7 +19,7 @@ function fixture(viewport){
 }
 for(const width of [320,390,520,540,600,768,1600]){
  const f=fixture(width),right=docks[1],play=right.buttons[0];
- assert.match(play.attrs,/class="game-action-tile play-action"/);assert.match(play.attrs,/aria-disabled="true"/);assert.match(play.html,/<span>Play<\/span>/);
+ assert.match(play.attrs,/class="game-action-tile decompile-action play-action"/);assert.match(play.attrs,/aria-disabled="true"/);assert.match(play.html,/<span>Play<\/span>/);
  assert.match(right.buttons[1].attrs,/decompile-action/);assert.equal(play.onclick,undefined);assert.equal(calls,0);
  if(width>=1440){assert.equal(right.style.top,'554px');assert.equal(right.offsetHeight,206,'Play above Decompile');}
  else{const leftEnd=parseFloat(docks[0].style.left)+docks[0].offsetWidth;assert.ok(leftEnd<=parseFloat(right.style.left),`${width}: docks overlap`);assert.ok(parseFloat(right.style.left)+right.offsetWidth<=width-12,`${width}: right overflow`);}

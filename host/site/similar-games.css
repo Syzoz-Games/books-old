@@ -66,5 +66,5 @@
 @media(max-width:600px){.game-action-dock.is-below{gap:6px}.game-action-dock.is-below .game-action-tile{width:clamp(38px,calc((100vw - 72px)/6),76px);height:68px;flex-basis:clamp(38px,calc((100vw - 72px)/6),76px);padding:7px 2px;font-size:10px}.game-action-dock.is-below .decompile-action{font-size:8px}}
 
 /* Play is an intentionally inactive placeholder, with the same raised glass finish. */
-.game-action-tile.play-action{--face:#276b66;--light:#4a9690;--edge:#194a49;--rim:#8bc5bd;cursor:default}
-.game-action-tile.play-action:hover,.game-action-tile.play-action:active{transform:none}
+.game-action-tile.play-action{--face:#a33f78;--light:#db7bb1;--edge:#69294e;--rim:#f2b0d6}
+
