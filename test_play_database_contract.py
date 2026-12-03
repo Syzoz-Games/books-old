@@ -116,6 +116,40 @@ class PlayDatabaseContractTests(unittest.TestCase):
         self.assertEqual(result['play']['rating_count'], 0)
         self.assertIsNone(result['play']['rating'])
 
+    def test_nullable_install_bucket_preserves_exact_observation(self):
+        # Real RPC variants from miside/sheru (0) and bazv2 (3).
+        for count in (0, 3):
+            for sparse in (False, True):
+                with self.subTest(count=count, sparse=sparse):
+                    data = fixture(); data[1][2][13] = [None, None, count]
+                    if sparse:
+                        data[1][2] = [{str(i+1): v for i, v in enumerate(data[1][2]) if v is not None}]
+                    records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=True)
+                    self.assertFalse(errors)
+                    self.assertEqual(records[PACKAGE]['play']['install_count'], count)
+                    self.assertNotIn('install_floor', records[PACKAGE]['play'])
+                    self.assertNotIn('install_display', records[PACKAGE]['play'])
+
+    def test_install_bucket_does_not_invent_exact_count(self):
+        for value in (['100+', 100, None], [None, None, None], []):
+            data = fixture(); data[1][2][13] = value
+            result = listing_record(data, PACKAGE, NOW)['play']
+            self.assertNotIn('install_count', result)
+            if value[0:1] == ['100+']:
+                self.assertEqual(result['install_floor'], 100)
+                self.assertEqual(result['install_display'], '100+')
+            else:
+                self.assertNotIn('install_floor', result)
+
+    def test_invalid_install_observations_still_reject(self):
+        for value in (True, '100+', [None, None, True], [None, -1, None],
+                      [None, None, 1.5], [None, None, 9007199254740992],
+                      ['100+', 100, 99], [123, None, 3]):
+            with self.subTest(value=value):
+                data = fixture(); data[1][2][13] = value
+                with self.assertRaisesRegex(ValueError, 'Invalid installs'):
+                    listing_record(data, PACKAGE, NOW)
+
     def test_invalid_count_is_not_accepted(self):
         data = fixture(); data[1][2][51][2][1] = True
         with self.assertRaisesRegex(ValueError, 'rating count'): listing_record(data, PACKAGE, NOW)

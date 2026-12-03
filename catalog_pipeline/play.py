@@ -121,12 +121,23 @@ def listing_record(data, package, checked_at):
     play = {'package': package, 'checked_at': checked_at, 'source': 'Google Play · US'}
     installs = field(14)
     if installs is not None:
-        floor, count = nested(installs, 1), nested(installs, 2)
-        if type(floor) is not int or type(count) is not int or not 0 <= floor <= count <= 9007199254740991:
+        if not isinstance(installs, list):
             raise ValueError('Invalid installs')
-        play.update(install_floor=floor, install_count=count)
-        if isinstance(nested(installs, 0), str):
-            play['install_display'] = installs[0]
+        floor, count = nested(installs, 1), nested(installs, 2)
+        # Low-install listings can supply an exact count without a public bucket.
+        # Missing observations stay absent; never invent a count from the bucket.
+        for key, value in [('install_floor', floor), ('install_count', count)]:
+            if value is not None:
+                if type(value) is not int or not 0 <= value <= 9007199254740991:
+                    raise ValueError('Invalid installs')
+                play[key] = value
+        if floor is not None and count is not None and floor > count:
+            raise ValueError('Invalid installs')
+        display = nested(installs, 0)
+        if display is not None:
+            if not isinstance(display, str):
+                raise ValueError('Invalid installs')
+            play['install_display'] = display
     score, count = field(52, 0, 1), field(52, 2, 1)
     if score is not None:
         if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 5:

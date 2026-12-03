@@ -1,6 +1,7 @@
 """Play sitemap discovery sharing the canonical listing parser and database writer."""
 from http.client import HTTPException
 import hashlib
+import json
 import time
 from play_discovery import manifest, sitemap, sitemap_url
 from .worker import Worker, fetch_play, PendingWork
@@ -72,7 +73,8 @@ class PlayDiscovery:
                         raise PendingWork('Discovery retry reached deadline')
                     self.worker.sleep(delay)
             if needed:
-                raise PendingWork(f'{len(needed)} discovery identities unresolved')
+                summary = {p: errors.get(p, 'Missing provider observation') for p in needed[:8]}
+                raise PendingWork(f'Page {number}: {len(needed)} discovery identities unresolved: '+json.dumps(summary, ensure_ascii=True))
             receipt = self.call('discovery-submit', deadline, page=number, offset=offset,
                                 packages=chunk, records=records, excluded=excluded)
             if receipt.get('processed') != offset+len(chunk):
