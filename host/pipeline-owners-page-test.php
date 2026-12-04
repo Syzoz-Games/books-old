@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/pipeline-protocol.php';
+require __DIR__.'/pipeline-protocol.php';require_once __DIR__.'/pipeline-owners.php';
 $d=catalog_v2_db();
 if($d->query('SELECT DATABASE()')->fetchColumn()!=='syzondmr_capacity_test')throw new LogicException('Isolated database required');
 function owner_page_check(bool $ok,string $why):void{if(!$ok)throw new LogicException($why);}

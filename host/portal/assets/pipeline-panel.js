@@ -31,9 +31,8 @@
     model.metrics.push(['Saved-game scan',refresh.scan_done ? 'Complete' : !count(refresh.ids_scanned) ? 'Not started' : 'In progress']);
     model.deferred=count(stage.deferred_observations)||0;
     if(provider === 'steam') {
-      const rankings=stage.rankings||{},owners=stage.owners||{};
+      const rankings=stage.rankings||{};
       model.metrics.push(['Ranking lists',number(rankings.completed)+' / '+number(rankings.total)]);
-      model.metrics.push(['Owner estimates',owners.state === 'done' ? 'Complete' : owners.state === 'pending' || !owners.state ? 'Not started' : 'Collecting']);
     }
     model.run=safeRunUrl(stage.run && stage.run.url);
     return model;

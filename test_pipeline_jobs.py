@@ -158,13 +158,15 @@ class JobsTests(unittest.TestCase):
                     if 'actions/download-artifact' in step.get('uses',''):
                         self.assertIn('github.run_id',step['with'].get('name',step['with'].get('pattern','')))
             self.assertNotIn('${{ github.run_attempt }}',raw)
-    def test_steam_ranking_budget_propagates_before_ownership(self):
-        events=[]
+    def test_steam_slot_zero_completes_without_ownership_collection(self):
         worker=Mock();worker.run.return_value={'state':'drained'}
-        owners=Mock();owners.run.side_effect=lambda deadline:events.append(('owners',deadline)) or {'state':'done'}
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda folder,slot,deadline:events.append(('rankings',deadline))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
-            jobs.work(1,'steam',0,900)
-        self.assertEqual(events,[('rankings',400),('owners',995)])
+        host=Mock(side_effect=AssertionError('Unexpected host request, including ownership collection'))
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'rpc',host),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker') as rankings,patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',return_value=100),patch('builtins.print'):
+            result=jobs.work(1,'steam',0,900)
+        self.assertEqual(result,{'state':'complete','discovery_pages':0,'phases':[]})
+        worker.run.assert_called_once()
+        rankings.assert_called_once_with(jobs.RANKS,0,deadline=995)
+        host.assert_not_called()
     def test_refresh_starts_first_and_interleaves_with_discovery(self):
         clock=FakeClock();events=[];worker=Mock();discovery=Mock()
         def refresh(seconds):
@@ -210,22 +212,6 @@ class JobsTests(unittest.TestCase):
         with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
             jobs.work(1,'google_play',0,900)
         self.assertEqual(discovery.run_page.call_count,2);worker.run.assert_called_once()
-    def test_pending_steam_owners_yield_back_to_refresh(self):
-        clock=FakeClock();events=[];owners=Mock();worker=Mock()
-        def refresh(seconds):
-            events.append(('refresh',clock.time()))
-            if worker.run.call_count==1:clock.sleep(115);raise PendingWork('slice ended')
-            clock.sleep(3);return {'state':'drained'}
-        def owner(until):
-            events.append(('owners',clock.time(),until))
-            if owners.run.call_count==1:clock.now=until-65;raise PendingWork('owner slice ended')
-            return {'state':'done'}
-        worker.run.side_effect=refresh;owners.run.side_effect=owner
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':0},'tags':{}}),patch.object(jobs,'SteamDiscovery'),patch.object(jobs,'SteamWorker',return_value=worker),patch.object(jobs.steam_rankings,'worker',side_effect=lambda *a,**kw:events.append(('rankings',clock.time()))),patch('catalog_pipeline.steam_owners.SteamOwners',return_value=owners),patch('catalog_pipeline.steam_enrichment.PublicBuilds'),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
-            jobs.work(1,'steam',0,900)
-        self.assertEqual([e[0] for e in events],['refresh','rankings','owners','refresh','owners'])
-        self.assertEqual(events[2][2]-events[2][1],240)
-        self.assertEqual(owners.run.call_count,2)
     def test_slow_rankings_borrow_budget_without_blocking_refresh_or_discovery(self):
         clock=FakeClock();deadlines=[];events=[];worker=Mock();worker.run.return_value={'state':'drained'};discovery=Mock()
         def rankings(folder,slot,deadline):
@@ -300,15 +286,6 @@ class JobsTests(unittest.TestCase):
         def failed(*args):raise OSError('host unavailable')
         with self.assertRaises(PendingWork) as error:Worker(1,failed,clock=clock.time,sleep=clock.sleep).run(120)
         self.assertNotIsInstance(error.exception,BudgetExhausted)
-    def test_actual_owner_source_failure_is_not_clean_budget(self):
-        from catalog_pipeline.steam_owners import SteamOwners
-        clock=FakeClock()
-        def rpc(payload,timeout):
-            return {'state':'pending','next_page':0} if payload['action']=='owners-state' else {'state':'reserved','checked_at':100}
-        def fetch(*args,**kwargs):clock.sleep(40);raise OSError('source failed')
-        with self.assertRaises(PendingWork) as error:SteamOwners(1,rpc,fetch=fetch,clock=clock.time,sleep=clock.sleep).run(200)
-        self.assertNotIsInstance(error.exception,BudgetExhausted)
-        with self.assertRaises(BudgetExhausted):SteamOwners(1,rpc,clock=lambda:135).run(200)
     def test_checkpoint_artifact_exists_even_without_ranking_partition(self):
         import yaml
         for provider in ['google-play','steam']:

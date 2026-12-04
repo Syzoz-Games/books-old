@@ -1,5 +1,5 @@
 <?php
-declare(strict_types=1);require_once __DIR__.'/pipeline-submit.php';require_once __DIR__.'/pipeline-cycle.php';require_once __DIR__.'/pipeline-discovery.php';require_once __DIR__.'/pipeline-rankings.php';require_once __DIR__.'/pipeline-runs.php';require_once __DIR__.'/pipeline-owners.php';
+declare(strict_types=1);require_once __DIR__.'/pipeline-submit.php';require_once __DIR__.'/pipeline-cycle.php';require_once __DIR__.'/pipeline-discovery.php';require_once __DIR__.'/pipeline-rankings.php';require_once __DIR__.'/pipeline-runs.php';
 /** Authenticated forced-command boundary: no controller operations exposed. */
 function pipeline_request(array $request):array {
  if(($request['schema']??null)!==2||!is_int($request['cycle']??null)||$request['cycle']<1)throw new InvalidArgumentException('Invalid pipeline request');
@@ -28,9 +28,6 @@ function pipeline_request(array $request):array {
   throw new InvalidArgumentException('Invalid discovery operation');
  }
  if($action==='ranking-resolve'){if($provider!=='steam'||!is_array($request['packages']??null)||!is_array($request['records']??null)||!is_array($request['details']??null)||!is_array($request['excluded']??null)||!is_int($request['checked_at']??null))throw new InvalidArgumentException('Invalid ranking resolution');return pipeline_resolve_ranked_games($cycle,$request['packages'],$request['records'],$request['details'],$request['excluded'],$request['checked_at']);}
- if($action==='owners-state'&&$provider==='steam')return pipeline_owner_state($cycle);
- if($action==='owners-reserve'&&$provider==='steam'&&is_int($request['page']??null))return pipeline_owner_reserve($cycle,$request['page']);
- if($action==='owners-submit'&&$provider==='steam'&&is_array($request['payload']??null))return pipeline_owner_submit($cycle,$request['payload']);
  if($action==='ranking-known'&&$provider==='steam'){return ['packages'=>pipeline_ranking_known($request['packages']??null)];}
  if($action==='ranking-status'){if($provider!=='steam')throw new InvalidArgumentException('Invalid ranking provider');$q=catalog_v2_db()->prepare('SELECT list FROM pipeline_ranking_receipts WHERE cycle_id=?');$q->execute([$cycle]);return ['lists'=>$q->fetchAll(PDO::FETCH_COLUMN)];}
  if($action==='ranking-publish'){if($provider!=='steam'||!is_array($request['snapshot']??null))throw new InvalidArgumentException('Invalid ranking request');return pipeline_publish_ranking($cycle,$request['snapshot']);}

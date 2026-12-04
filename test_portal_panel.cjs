@@ -9,6 +9,7 @@ assert.equal(stageState({state:'running'},true),'paused');assert.equal(stageStat
 assert.equal(stageModel('google_play',{state:'pending',discovery:{pages_total:null,pages_done:0}},false).progress,null);
 assert.equal(stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.find(r=>r[0]==='Saved-game scan')[1],'In progress');
 assert(!stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.some(r=>r[1]==='100,000'));
+assert(!stageModel('steam',{state:'running',owners:{state:'pending'},rankings:{completed:3,total:3}},false).metrics.some(row=>row[0]==='Owner estimates'));
 class Element{
  constructor(){this.dataset={};this.textContent='';this.hidden=false;this.disabled=false;this.listeners={};this.children=[];this.parts={};}
  get textContent(){return this.text||'';}set textContent(value){this.text=value;this.textWrites=(this.textWrites||0)+1;}

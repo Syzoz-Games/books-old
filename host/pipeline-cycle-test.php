@@ -18,9 +18,8 @@ try{
  check_cycle(!pipeline_advance_provider($id,'steam')['advanced'],'Steam skipped rankings');
  try{pipeline_finish_index($id);throw new LogicException('Index completed before Steam');}catch(RuntimeException $expected){}
  $d->prepare("UPDATE pipeline_stages SET rankings_done=1 WHERE cycle_id=? AND provider='steam'")->execute([$id]);
- check_cycle(!pipeline_advance_provider($id,'steam')['advanced'],'Steam skipped ownership completion');
- $d->prepare("INSERT INTO pipeline_owner_runs(cycle_id,state,completed_at) VALUES(?,'done',?)")->execute([$id,time()]);
- check_cycle(pipeline_advance_provider($id,'steam')['state']==='index','Steam did not advance to index');
+ $d->prepare("INSERT INTO pipeline_owner_runs(cycle_id,state) VALUES(?,'pending')")->execute([$id]);
+ check_cycle(pipeline_advance_provider($id,'steam')['state']==='index','Retired ownership checkpoint blocked Steam advancement');
  check_cycle((int)pipeline_start_cycle()['id']===$id,'Next cycle started during index');
  try{pipeline_finish_index($id);throw new LogicException('Unverified index accepted');}catch(RuntimeException $expected){}
  $d->prepare("INSERT INTO pipeline_index_runs(cycle_id,captured_at,state,completed_at) VALUES(?,?,'ready',?)")->execute([$id,time(),time()]);

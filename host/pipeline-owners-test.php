@@ -1,5 +1,5 @@
 <?php
-declare(strict_types=1);require __DIR__.'/pipeline-protocol.php';
+declare(strict_types=1);require __DIR__.'/pipeline-protocol.php';require_once __DIR__.'/pipeline-owners.php';
 function owner_check(bool $ok,string $why):void{if(!$ok)throw new LogicException($why);}
 $d=catalog_v2_db();$d->beginTransaction();
 try{

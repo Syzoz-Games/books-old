@@ -29,7 +29,6 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
         $result['stages'][$provider]=['state'=>'pending','workers'=>60,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
     }
     $result['stages']['steam']['rankings']=['completed'=>0,'total'=>3];
-    $result['stages']['steam']['owners']=['state'=>'pending','pages_completed'=>0,'observed_rows'=>0,'updated_rows'=>0];
     $result['stages']['index']=['state'=>'pending','pending_items'=>null,'captured_at'=>null,'completed_at'=>null];
     if(!$cycle)return $result;
     $id=$cycle['id'];$position=array_search($cycle['state'],['play','steam','index','done'],true);
@@ -54,8 +53,6 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
         $result['stages'][$row['provider']]['run']=['id'=>$run,'attempt'=>(int)$row['run_attempt'],'url'=>$run===null?null:'https://github.com/Syzoz-Games/books-old/actions/runs/'.$run,'sha'=>$row['expected_sha'],'dispatched_at'=>(int)$row['dispatched_at']];
     }
     $result['stages']['steam']['rankings']['completed']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_ranking_receipts WHERE cycle_id=?',[$id])[0]['n']??0);
-    $owner=$fetch('SELECT state,next_page,observed_rows,updated_rows FROM pipeline_owner_runs WHERE cycle_id=?',[$id])[0]??null;
-    if($owner)$result['stages']['steam']['owners']=['state'=>$owner['state'],'pages_completed'=>(int)$owner['next_page'],'observed_rows'=>(int)$owner['observed_rows'],'updated_rows'=>(int)$owner['updated_rows']];
     $index=$fetch('SELECT state,captured_at,completed_at FROM pipeline_index_runs WHERE cycle_id=?',[$id])[0]??null;
     if($index){$result['stages']['index']['pending_items']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_index_items WHERE cycle_id=?',[$id])[0]['n']??0);foreach(['captured_at','completed_at'] as $key)$result['stages']['index'][$key]=$index[$key]===null?null:(int)$index[$key];if($index['state']==='ready')$result['stages']['index']['state']='done';}
     // A new dispatch supersedes the previous run's retry report immediately.

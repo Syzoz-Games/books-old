@@ -1,3 +1,5 @@
+> Retired on 2026-12-04 at the user’s request. SteamSpy collection is no longer part of the GitHub catalog workflow or its completion requirements. Previously saved estimates and history remain stored. The notes below describe the retired implementation.
+
 # Ownership and review-history verification
 
 Candidate changes, not deployed by this verification agent.
