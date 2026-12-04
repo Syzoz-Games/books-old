@@ -5,7 +5,7 @@ function checkpoint_batch_requests(array $request):array {
  if(($request['schema']??null)!==2||($request['provider']??null)!=='google_play'||($request['action']??null)!=='checkpoint-batch'||!is_int($request['cycle']??null)||$request['cycle']<1||!is_array($request['github']??null)||!is_string($request['dispatch_token']??null))throw new InvalidArgumentException('Invalid checkpoint batch');
  $items=$request['requests']??null;
  if(!is_array($items)||!array_is_list($items)||!$items||count($items)>100)throw new InvalidArgumentException('Invalid checkpoint batch size');
- $allowed=['discovery-pages-current','discovery-page-current','discovery-known','discovery-page','discovery-submit'];$out=[];$saves=0;
+ $allowed=['discovery-pages-current','discovery-known','discovery-page','discovery-submit'];$out=[];$saves=0;
  foreach($items as $item){
   if(!is_array($item)||($item['schema']??null)!==2||($item['provider']??null)!=='google_play'||($item['cycle']??null)!==$request['cycle']||!in_array($item['action']??null,$allowed,true)||array_key_exists('github',$item)||array_key_exists('dispatch_token',$item)||array_key_exists('token',$item))throw new InvalidArgumentException('Invalid checkpoint batch member');
   if($item['action']==='discovery-submit'&&++$saves>10)throw new InvalidArgumentException('Too many batched saves');

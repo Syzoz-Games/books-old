@@ -6,7 +6,7 @@ import time
 
 from .checkpoint_transport import CheckpointCapacityBusy
 
-ACTIONS = frozenset(('discovery-pages-current', 'discovery-page-current',
+ACTIONS = frozenset(('discovery-pages-current',
                      'discovery-known', 'discovery-page', 'discovery-submit'))
 MAX_ITEMS = 100
 MAX_BYTES = 4_000_000

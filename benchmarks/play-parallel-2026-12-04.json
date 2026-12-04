@@ -91,7 +91,7 @@
       "sha": "d24014a45589fbc9558eb5fdb02770e9fe7b7be6",
       "completed_pages_before": 32454,
       "processed_identities_before": 1734437,
-      "conclusion": "in_progress",
+      "conclusion": "cancelled after stable recovery to enable coalesced discovery checkpoints",
       "production_validation": "pending",
       "lanes_per_worker": 100,
       "workers": 60,
@@ -101,10 +101,40 @@
       "completed_pages_observed": 32638,
       "processed_identities_observed": 1744607,
       "workers_started": 60,
-      "workers_succeeded": 1,
-      "workers_running": 59,
+      "workers_succeeded": 7,
+      "workers_running": 0,
       "workers_failed": 0,
-      "new_mysql_connection_limit_errors": 0
+      "new_mysql_connection_limit_errors": 0,
+      "confirmed_recoveries": [
+        {
+          "worker": 3,
+          "previously_failed_pages": 15,
+          "all_fifteen_committed": true,
+          "final_pending_pages": 0,
+          "provider_fetch_calls": 22,
+          "fetch_exceptions": 0
+        },
+        {
+          "worker": 1,
+          "confirmed_capacity_waits": 47,
+          "final_pending_pages": 0,
+          "provider_fetch_calls": 124,
+          "fetch_exceptions": 0
+        },
+        {
+          "worker": 0,
+          "confirmed_capacity_waits": 6,
+          "final_pending_pages": 0,
+          "provider_fetch_calls": 102,
+          "fetch_exceptions": 0
+        }
+      ],
+      "observed_logged_production_peak_for_workers_0_1_3": 2,
+      "completed_pages_after": 47297,
+      "processed_identities_after": 2507809,
+      "workers_cancelled": 53,
+      "replacement_validation": "pending",
+      "pre_batching_recent_median_completed_pages_per_minute": 808.1
     }
   ],
   "host_connection_validation": {
@@ -170,5 +200,20 @@
       }
     ],
     "artifacts_deleted": true
+  },
+  "discovery_transport_batching": {
+    "commit": "30f5abb",
+    "provider_lanes_per_worker": 100,
+    "host_http_calls_in_flight_per_worker": 1,
+    "max_items_per_http_batch": 100,
+    "max_save_items_per_batch": 10,
+    "max_item_bytes_per_batch": 4000000,
+    "host_batch_processing_budget_seconds": 5,
+    "local_tests_passed": 90,
+    "real_job_path_local_provider_peak_at_least": 50,
+    "host_temporary_table_integration_passed": true,
+    "invalid_ticket_http_status": 422,
+    "live_production_validation": "pending",
+    "scope": "Replay-safe discovery calls only; refresh claims and async saves keep existing transport"
   }
 }
