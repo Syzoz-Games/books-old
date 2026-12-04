@@ -36,7 +36,7 @@
       }
     }
   ],
-  "pipeline_completion": "Steam refresh/discovery saved; SteamSpy retired at user request. Replacement run finalization and production indexing remain to be verified.",
+  "pipeline_completion": "Cycle 47 completed Google Play, Steam, finite search indexing and growth maintenance; authoritative host cycle state done.",
   "checkpoint_before_cancel": {
     "refresh_batches_done": 977,
     "refresh_batches_in_flight": 30,
@@ -254,5 +254,146 @@
       "isolated_cycle_with_pending_retired_ownership_passed": true
     },
     "deployment_backup": "/home/syzondmr/catalog-pipeline-release/remove-steamspy-1796410862"
+  },
+  "post_retirement_validation": {
+    "run": 47404147347,
+    "sha": "9ffcfbc0128acc69e61a0bd9e01fa09f1ed70105",
+    "workers_succeeded": 60,
+    "worker_zero_complete_without_ownership": true,
+    "finalizer": "failed",
+    "cause": "Top-seller head changed, triggering full recheck; Steam HTTP 429 cooldowns exhausted fixed 180-second list budget. Wishlist and new releases validated.",
+    "fixes": [
+      "0edd53b",
+      "9a5db77"
+    ],
+    "regression_tests_passed": 43,
+    "retry_run": 47406426424,
+    "retry_sha": "9a5db77197d09426e5ffc17cee232321ff1d707c"
+  },
+  "ranking_identity_recovery": {
+    "failed_run": 47406426424,
+    "all_60_workers_succeeded": true,
+    "all_three_lists_validated": true,
+    "failure": "Steam discovery identity unresolved",
+    "requested_appid": 201270,
+    "canonical_appid": 34330,
+    "name": "Total War: SHOGUN 2",
+    "source_confirmations": [
+      "StoreBrowse id/appid/store_url_path",
+      "appdetails steam_appid"
+    ],
+    "fix": "499aa0b",
+    "known_missing_platform_ranking_audit_corrected": true,
+    "full_unknown_ranked_identity_audit": {
+      "checked": 2681,
+      "aliases": [
+        {
+          "package": "steam:201270",
+          "code": "steam_identity_alias",
+          "source_result": 1,
+          "canonical_appid": 34330,
+          "store_url_path": "app/34330/Total_War_SHOGUN_2"
+        }
+      ],
+      "unresolved": []
+    },
+    "python_tests_passed": 101,
+    "isolated_alias_replay_preservation_and_ranking_audit_passed": true,
+    "host_backup": "/home/syzondmr/catalog-pipeline-release/steam-identity-alias-1796412500",
+    "temporarily_paused_for_fix": true,
+    "resumed": true,
+    "validation_run": 47408695805
+  },
+  "post_fix_success": {
+    "run": 47408695805,
+    "sha": "499aa0be72dd6be04c06d290ab419a28bbefd821",
+    "attempt": 2,
+    "conclusion": "success",
+    "finalizer_job": 145310490151,
+    "completed_at": "2026-12-04T19:42:48Z",
+    "first_attempt": {
+      "successful_workers": 59,
+      "failed_worker": 11,
+      "failure": "Unmarked upstream HTTP 403 at bind-run startup",
+      "exact_rejecting_layer": "unproven",
+      "failed_jobs_only_retry_succeeded": true
+    },
+    "refresh_batches_done": 4062,
+    "refresh_batches_pending": 0,
+    "discovery_chunks_done": 2036,
+    "discovery_identities_remaining": 0,
+    "alias_201270_durably_recorded": true,
+    "wrong_identity_201270_game_rows": 0,
+    "top_seller_recheck_exceeded_old_180_second_budget": true,
+    "host_final_audit": {
+      "rankings": [
+        {
+          "state": "published",
+          "list": "popularetopsellerfile",
+          "source_total": 9933,
+          "source_app_rows": 9930,
+          "excluded_counts": {
+            "steam_store_ineligible": 2583,
+            "steam_identity_alias": 1
+          },
+          "result": {
+            "popularetopsellerfile": "published",
+            "catalog_generation": "v2:74393"
+          }
+        },
+        {
+          "state": "published",
+          "list": "popularnewrelisesfile",
+          "source_total": 415,
+          "source_app_rows": 408,
+          "excluded_counts": {
+            "steam_store_ineligible": 8
+          },
+          "result": {
+            "popularnewrelisesfile": "published",
+            "catalog_generation": "v2:74392"
+          }
+        },
+        {
+          "state": "published",
+          "list": "popularwishlistfile",
+          "source_total": 5756,
+          "source_app_rows": 5755,
+          "excluded_counts": {
+            "steam_store_ineligible": 106
+          },
+          "result": {
+            "popularwishlistfile": "published",
+            "catalog_generation": "v2:74391"
+          }
+        }
+      ],
+      "index": {
+        "cycle_id": 47,
+        "captured_at": 1796413458,
+        "state": "ready",
+        "completed_at": 1796413756
+      },
+      "index_pending": 0,
+      "cycle": {
+        "id": 47,
+        "state": "done",
+        "created_at": 1796318178,
+        "completed_at": 1796413756
+      },
+      "sqlite": {
+        "ready": "1",
+        "similar_ready": "1"
+      }
+    }
+  },
+  "portal_permission_repair": {
+    "path": "/home/syzondmr/public_html/me/.htaccess",
+    "old_mode": "0600",
+    "new_mode": "0644",
+    "reason": "Repeated Apache read-permission errors for public DirectoryIndex directive",
+    "http_after": 200,
+    "collector_403_cause_not_established": true,
+    "backup": "/home/syzondmr/catalog-pipeline-release/portal-htaccess-1796413120/.htaccess"
   }
 }

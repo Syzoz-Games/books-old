@@ -4,7 +4,7 @@
 
 The staged-only deployment notes below describe the earlier audit. Live SHA-256 verification now matches the repository for `pipeline-index.php`, `pipeline-cycle.php`, `search-sync.php`, `maintenance-gate.php` and `pipeline-cleanup.php`. Bounded cleanup has also been deployed; it preserves active/pending work, the recent terminal cycles and required ownership source receipts. This closes the earlier receipt-retention implementation gap.
 
-Actual cycle 47 remains in Google Play. No production Play → Steam → index → next-cycle completion has yet been observed, so the isolated tests and matching deployments do not constitute full-cycle proof.
+Production follow-up, December 4: cycle 47 completed Google Play, Steam and indexing. Steam run 47408695805 attempt 2 succeeded; the normal controller then advanced to indexing. Bounded controller ticks drained the captured search revisions and growth work. MariaDB reports cycle 47 `done`, its index run `ready`, both completed at Unix timestamp 1796413756, and zero remaining captured search items. The final growth tick reported zero pending calculations. SQLite reports both `ready=1` and `similar_ready=1`. The normal controller subsequently started cycle 48 in `play`. Exact observed receipts are recorded in `benchmarks/steam-recovery-2026-12-04.json`.
 
 ## Fixes
 
