@@ -83,3 +83,41 @@ Required next work before rollout/completion:
 - Plan/install bounded queue cron drainer + schema + endpoint behind feature flag,
   then deploy compatible workers and enable only after validation. Keep old batch
   receipts/leases/cycle progress and all pending website work intact.
+
+2026-12-04 persistent and GitHub validation:
+- Created isolated syzondmr_capacity_test database on the same host, copied 50
+  table schemas including constraints, zero production rows. Tests guard DB name.
+- 60 separate PHP producers durably accepted 3,000 fixture games in 1.739s. A
+  writer was SIGKILLed after canonical changes/receipt but before commit. Those
+  changes rolled back; the committed claim survived. Restart saved all 3,000 in
+  36.087s; all titles, metrics, versions, release provenance, history counts and
+  60 receipts verified. Lost-response replay did not duplicate history.
+- Batched history clock/earliest-sample reads reduce prepared executions from
+  93,361 to 84,421 per 3,000 updates (39.57s vs 26.86s in one run). Repeated
+  1,000-update comparison: 31,121 -> 28,141 executions, 12.32s -> 10.60s. All
+  11 saved table hashes identical excluding wall-clock audit timestamps. These
+  are fixture measurements, not a guaranteed sustained production rate.
+- Actual history-writer release tests passed: merge/replace, stale/equal revision,
+  explicit clearing, retained earliest observation, confirmed release preserved.
+- GitHub run 47296942433 on test branch 2e1700c succeeded: 100 simultaneous HTTPS
+  clients, 5,000 fixtures, intake 1.820s, zero retries, fully saved/verified in
+  71.305s, 100 committed replays including reordered object keys. Website 200
+  before/after, 0.624s/0.527s. This was one runner with 100 clients, not 100 runners.
+  Host verified 5,000 games, 100 receipts, exact history counts; drainer 0 errors.
+- Temporary public capacity endpoint and permit removed after the test. Private
+  isolated fixtures retained for regression checks; never mixed with live games.
+- Backpressure/cleanup test passed: at 2,000 pending batches new work gets retry,
+  no false ack or changed claim; accepted retries still work; cleanup removes at
+  most 1,000 old receipts from completed cycles and preserves queued/active/recent.
+- Injected SQL failure at batch completion rolled back preceding canonical writes
+  while keeping durable queue work; lease-expiry retry then committed successfully.
+- 77 Python worker/transport/finalizer/scheduler tests passed. Added finalizer
+  queue wait and budget-expiry checks. Fixed canonical key-order replay after drain.
+- Drainer now yields 25ms between committed batches for synchronous discovery and
+  claims sharing the writer slot, and runs up to 55s per cron minute.
+- Collector run 47292217491 was cancelled to free a GitHub runner for capacity
+  testing; 60 jobs had remained active, zero failed. Cycle/checkpoints preserved.
+  Scheduler retains its existing five-minute terminal-run retry backoff.
+- Next: deploy queue schema/runtime/cron/endpoint, push compatible workers to main,
+  enable marker, resume via host scheduler and measure real backlog/drain behavior.
+  Async support currently covers Play refresh submissions, not discovery or Steam.

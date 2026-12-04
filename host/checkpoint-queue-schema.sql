@@ -15,5 +15,6 @@ CREATE TABLE IF NOT EXISTS pipeline_checkpoint_queue (
  receipt MEDIUMTEXT NULL,
  UNIQUE KEY request_identity(request_key),
  KEY ready_queue(state,lease_until,id),
- KEY cycle_queue(cycle_id,provider,state)
+ KEY cycle_queue(cycle_id,provider,state),
+ KEY completed_queue(state,completed_at,id)
 ) ENGINE=InnoDB;

@@ -32,3 +32,10 @@ function checkpoint_queue_finish(PDO $d,int $id,string $token,array $receipt,int
  $q=$d->prepare("UPDATE pipeline_checkpoint_queue SET state='done',payload='',receipt=?,completed_at=?,lease_until=NULL WHERE id=? AND state='processing' AND lease_token=?");$q->execute([json_encode($receipt,JSON_THROW_ON_ERROR),$now,$id,$token]);
  if($q->rowCount()!==1)throw new RuntimeException('Queue lease superseded; rollback catalog writes');
 }
+/** Retain active-cycle retry receipts. Only completed cycles older than seven
+ * days qualify; a bounded deletion keeps maintenance off the intake path. */
+function checkpoint_queue_cleanup(PDO $d,int $now):int {
+ $q=$d->prepare("SELECT id FROM pipeline_checkpoint_queue WHERE state='done' AND completed_at<? AND cycle_id IN (SELECT id FROM pipeline_cycles WHERE state='done' AND completed_at<?) ORDER BY completed_at,id LIMIT 1000");$q->execute([$now-7*86400,$now-7*86400]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+ if(!$ids)return 0;
+ $q=$d->prepare("DELETE FROM pipeline_checkpoint_queue WHERE state='done' AND id IN (".implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);return $q->rowCount();
+}
