@@ -1,0 +1,48 @@
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
+from catalog_pipeline import checkpoint_transport as transport
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def do_POST(self):
+        self.server.calls.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
+        if self.path == '/redirect':
+            self.send_response(307);self.send_header('Location', '/leak');self.end_headers();return
+        status = int(self.path[1:]) if self.path[1:].isdigit() else 200
+        self.send_response(status);self.end_headers()
+        self.wfile.write(b'{"state":"committed","result":{"deferred_observations":1}}' if status==200 else b'secret upstream error')
+
+class CheckpointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server=ThreadingHTTPServer(('127.0.0.1',0),Handler);cls.server.calls=[]
+        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start()
+    @classmethod
+    def tearDownClass(cls): cls.server.shutdown();cls.server.server_close();cls.thread.join()
+    def call(self,path):
+        with patch.object(transport,'URL','http://127.0.0.1:%d%s'%(self.server.server_port,path)):
+            return transport.request({'batch':4},'private-token',3)
+    def test_wire_and_receipt(self):
+        self.assertEqual(self.call('/ok')['result']['deferred_observations'],1)
+        path,body=self.server.calls[-1];self.assertNotIn('private-token',path)
+        self.assertEqual(json.loads(body),{'token':'private-token','request':{'batch':4}})
+    def test_capacity_retries_without_exposing_body(self):
+        for status in (429,503):
+            with self.assertRaises(transport.CheckpointBusy) as caught:self.call('/'+str(status))
+            self.assertTrue(caught.exception.retry_jitter);self.assertNotIn('secret',str(caught.exception))
+    def test_rejections_are_not_retried_as_overload(self):
+        for status in (400,403,413,422):
+            with self.assertRaises(RuntimeError):self.call('/'+str(status))
+    def test_redirect_cannot_forward_credential(self):
+        before=len(self.server.calls)
+        with self.assertRaises(RuntimeError):self.call('/redirect')
+        self.assertEqual(len(self.server.calls),before+1)
+        self.assertEqual(self.server.calls[-1][0],'/redirect')
+    def test_payload_limit_before_network(self):
+        before=len(self.server.calls)
+        with self.assertRaises(ValueError):transport.request({'large':'x'*transport.MAX_BYTES},'private',3)
+        self.assertEqual(len(self.server.calls),before)
+if __name__=='__main__':unittest.main()

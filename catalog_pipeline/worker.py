@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import random
 import time
 from http.client import HTTPException
 from urllib.request import Request, urlopen
@@ -92,9 +93,11 @@ class Worker:
         while self.clock() < deadline - 1:
             try:
                 return self.rpc(payload, min(45, deadline - self.clock()))
-            except OSError:
+            except OSError as error:
                 attempt += 1
                 delay = min(2 ** min(attempt, 4), max(0, deadline - self.clock()))
+                if getattr(error, 'retry_jitter', False):
+                    delay = min(random.uniform(2, 4), max(0, deadline - self.clock()))
                 self.sleep(delay)
         raise PendingWork('Host checkpoint remains unacknowledged')
 
@@ -167,7 +170,7 @@ class Worker:
                 raise RuntimeError('Invalid commit receipt')
             submitted += 1
             # The host can isolate invalid records after provider parsing succeeds.
-            deferred_count = receipt.get('deferred_observations', len(deferred))
+            deferred_count = receipt.get('result', {}).get('deferred_observations', len(deferred))
             deferred_total += deferred_count
             if deferred_count:
                 print(f'::warning::{deferred_count} {self.provider} observations deferred; saved values retained and issues recorded.', flush=True)

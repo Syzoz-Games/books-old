@@ -1,0 +1,46 @@
+"""Bounded HTTPS checkpoints; credentials never appear in URLs or redirects."""
+import json
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+
+URL = 'https://syzoz.com/chart/catalog-checkpoint.php'
+MAX_BYTES = 6_004_096
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+class CheckpointBusy(OSError):
+    retry_jitter = True
+
+
+def request(data, token, timeout):
+    wire = json.dumps({'token': token, 'request': data}, ensure_ascii=False,
+                      separators=(',', ':'), allow_nan=False).encode()
+    if len(wire) > MAX_BYTES:
+        raise ValueError('Catalog checkpoint payload exceeds limit')
+    req = Request(URL, data=wire, headers={'Content-Type': 'application/json',
+                  'Accept': 'application/json', 'User-Agent': 'SyzozCatalogWorker/2'})
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+            body = response.read(MAX_BYTES + 1)
+    except HTTPError as error:
+        code = error.code
+        error.close()
+        if code in (429, 503):
+            raise CheckpointBusy('Catalog checkpoint capacity busy; retry identical request') from None
+        if code in (400, 401, 403, 413, 422) or 300 <= code < 400:
+            raise RuntimeError('Catalog checkpoint rejected request (HTTP %d)' % code) from None
+        raise OSError('Catalog checkpoint unavailable (HTTP %d)' % code) from None
+    except (URLError, HTTPException, TimeoutError):
+        raise OSError('Catalog checkpoint connection interrupted') from None
+    if len(body) > MAX_BYTES:
+        raise OSError('Catalog checkpoint response exceeds limit')
+    try:
+        result = json.loads(body)
+    except (ValueError, UnicodeError):
+        raise OSError('Catalog checkpoint returned invalid JSON') from None
+    if not isinstance(result, dict) or 'error' in result:
+        raise RuntimeError('Catalog checkpoint returned an application error')
+    return result

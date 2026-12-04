@@ -1,0 +1,31 @@
+<?php
+declare(strict_types=1);
+// Authenticated worker-only endpoint. No shell, controller or arbitrary SQL access.
+ini_set('display_errors','0');
+header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
+if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){http_response_code(405);header('Allow: POST');echo '{"error":"POST required"}';exit;}
+if((int)($_SERVER['CONTENT_LENGTH']??0)>6004096){http_response_code(413);echo '{"error":"Payload too large"}';exit;}
+$slot=null;$status=200;$reply=[];
+try{
+ $raw=file_get_contents('php://input',false,null,0,6004097);
+ if($raw===false||strlen($raw)>6004096){http_response_code(413);echo '{"error":"Payload too large"}';exit;}
+ $envelope=json_decode($raw,true,40,JSON_THROW_ON_ERROR);
+ $cfg=json_decode(file_get_contents('/home/syzondmr/steam-catalog/private.json'),true,32,JSON_THROW_ON_ERROR);
+ if(!is_array($envelope)||!is_string($envelope['token']??null)||strlen($cfg['upload_token']??'')<32||!hash_equals($cfg['upload_token'],$envelope['token'])){http_response_code(403);echo '{"error":"Forbidden"}';exit;}
+ $request=$envelope['request']??null;if(!is_array($request))throw new InvalidArgumentException('Invalid request');
+ require '/home/syzondmr/catalog-migration/checkpoint-slots.php';
+ // Serial checkpoint mutations avoid cross-batch gap-lock deadlocks.
+ // Busy requests return immediately; all waiting occurs on GitHub.
+ if(($request['action']??null)!=='transport-health'){
+  $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
+  if($slot===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
+ }
+ require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
+ if(($request['action']??null)==='transport-health'){$reply=['transport'=>'https','protocol'=>'catalog-database-v2','write_capacity'=>1,'paused'=>(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn()];}
+ else $reply=pipeline_authenticated_request($request);
+}catch(InvalidArgumentException|JsonException|DomainException $e){
+ error_log('Catalog HTTPS rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=422;$reply=['error'=>'Catalog request rejected'];
+}catch(Throwable $e){
+ error_log('Catalog HTTPS unavailable: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=503;header('Retry-After: 2');$reply=['error'=>'Catalog checkpoint unavailable'];
+}finally{if(is_resource($slot))checkpoint_release_slot($slot);}
+http_response_code($status);echo json_encode($reply,JSON_THROW_ON_ERROR);

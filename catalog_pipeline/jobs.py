@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-import ssh_transport
+from . import checkpoint_transport
 import steam_rankings
 from .worker import Worker, PendingWork, BudgetExhausted
 from .discovery import PlayDiscovery
@@ -37,7 +37,7 @@ def provenance():
 
 def rpc(payload, timeout):
     payload = {**payload, 'github': provenance(), 'dispatch_token': os.environ['PIPELINE_DISPATCH_TOKEN']}
-    return ssh_transport.request(payload, os.environ['STEAM_SYNC_TOKEN'], timeout, protocol='catalog-database-v2')
+    return checkpoint_transport.request(payload, os.environ['STEAM_SYNC_TOKEN'], timeout)
 
 
 def tags():

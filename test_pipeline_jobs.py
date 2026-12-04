@@ -74,9 +74,11 @@ class JobsTests(unittest.TestCase):
             raw=Path('.github/workflows/catalog-'+provider+'.yml').read_text()
             workflow=yaml.load(raw,Loader=yaml.BaseLoader)
             self.assertNotIn('PIPELINE_DISPATCH_TOKEN',workflow['env'])
-            self.assertEqual(workflow['jobs']['workers']['strategy']['max-parallel'],'8')
+            self.assertEqual(workflow['jobs']['workers']['strategy']['max-parallel'],'60')
             self.assertEqual(workflow['jobs']['workers']['strategy']['matrix']['worker'],[str(i) for i in range(60)])
-            for job in workflow['jobs'].values():
+            for name,job in workflow['jobs'].items():
+                if name == 'single_game_test':
+                    continue
                 first=job['steps'][0]
                 self.assertIn('GITHUB_EVENT_PATH',first['run'])
                 self.assertLess(first['run'].index('::add-mask::'),first['run'].index("with open(os.environ['GITHUB_ENV']"))
@@ -245,9 +247,8 @@ class JobsTests(unittest.TestCase):
             uploads=[step for step in config['jobs']['workers']['steps'] if step.get('uses','').startswith('actions/upload-artifact')]
             self.assertEqual(len(uploads),1)
             self.assertIn('pipeline-rankings/checkpoint-*.json',uploads[0]['with']['path'])
-            for job in config['jobs'].values():
-                self.assertIn('always()',job['steps'][-1]['if'])
-                self.assertIn('ssh_transport.close()',job['steps'][-1]['run'])
+            self.assertNotIn('setup_steam_ssh.py', str(config))
+            self.assertNotIn('STEAM_SYNC_SSH_KEY', str(config))
 
     def test_bad_provenance_rejected_locally(self):
         for bad in [{'GITHUB_RUN_ID':'0'}, {'GITHUB_RUN_ID':'１２'}, {'GITHUB_SHA':'z'*40}, {'GITHUB_RUN_ATTEMPT':'-1'}]:

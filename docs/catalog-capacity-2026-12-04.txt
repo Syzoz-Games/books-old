@@ -1,0 +1,39 @@
+Catalog capacity investigation and tested transport — 2026-12-04
+
+Verified cPanel account limits: CPU 400%, physical RAM 2 GiB, entry processes 40,
+number of processes 200, IOPS 1024, I/O 50 MiB/s. These are resource budgets, not
+an established maximum number of GitHub fetchers. ModSecurity enabled; no
+applicable user IP/rate block found in site .htaccess/PHP overrides. Provider SSH
+and firewall logs unavailable to this account; cPanel API audit history disabled.
+
+Existing SSH probe run 47287636786: 8/8 health requests passed; 13/16 passed at
+16 connections, with three connection resets. Exact provider-side reset cause
+unverified. This does not establish hardware capacity.
+
+Concurrent rollback-only new-game writes reproduced MariaDB error 1213. An
+experimental missing-row lock change and READ COMMITTED test did not remove all
+contention; neither was deployed to production.
+
+HTTPS prototype initially admitted one mutation but used exponential client
+backoff. Access logs showed 503 responses from our own Checkpoint busy limiter;
+GitHub diagnostic confirmed that body, without network errors. Therefore the
+initial failed capacity levels did not measure hosting maximum capacity.
+
+Final GitHub test: https://github.com/Syzoz-Games/books-old/actions/runs/47290629517
+Authenticated HTTPS, one concurrent checkpoint mutation, steady randomized 2–4s
+wait after capacity busy, original identical payload on retry, 90s retry budget.
+Each client used the actual canonical writer for 50 new synthetic games including
+metadata, media, ratings, install history, and cache-generation updates. Every
+transaction was rolled back; no test games persisted.
+32 concurrent clients: 32 passed, 33.095s; zero network errors.
+60 concurrent clients: 60 passed, 53.133s; zero network errors.
+100 concurrent clients: 100 passed, 83.674s; zero network errors.
+Website checks before/after stages: HTTP 200, approximately 0.42–0.71s.
+This is a burst capacity test, not a proven indefinite throughput or hard maximum.
+
+Production design: 60 GitHub fetching jobs, HTTPS instead of per-job SSH, single
+short host checkpoint transaction, host-owned leases and committed receipts for
+idempotency. Work is acknowledged only after commit. Busy workers wait on GitHub;
+the PHP endpoint never holds a process waiting for the writer slot. Existing
+run/cycle/SHA/attempt authorization and field validation remain enforced.
+This is bounded admission with client retries, not a separate durable upload queue.

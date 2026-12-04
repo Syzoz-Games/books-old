@@ -30,11 +30,27 @@ class WorkerTests(unittest.TestCase):
         def rpc(request, timeout):
             result = self.rpc(request, timeout)
             if request['action'] == 'submit':
-                result['deferred_observations'] = 1
+                result['result'] = {'deferred_observations': 1}
             return result
         result = self.worker(rpc=rpc).run()
         self.assertEqual(result['deferred_observations'], 1)
         self.assertEqual(self.calls[1]['deferred'], {})
+
+    def test_capacity_busy_retries_identical_payload_with_steady_wait(self):
+        from catalog_pipeline.checkpoint_transport import CheckpointBusy
+        from unittest.mock import patch
+        tries = []
+        def rpc(request, timeout):
+            if request['action'] == 'submit':
+                tries.append(copy.deepcopy(request))
+                if len(tries) < 4:
+                    raise CheckpointBusy('busy')
+            return self.rpc(request, timeout)
+        with patch('catalog_pipeline.worker.random.uniform', return_value=3):
+            result = self.worker(rpc=rpc).run()
+        self.assertEqual(result['batches_submitted'], 1)
+        self.assertEqual(self.now, 9)
+        self.assertTrue(all(row == tries[0] for row in tries))
 
     def test_complete_batch(self):
         self.assertEqual(self.worker().run()['batches_submitted'], 1)
