@@ -94,6 +94,7 @@ class Worker:
         self.clock, self.sleep = clock, sleep
 
     provider = 'google_play'
+    wait_for_leases = False
 
     def validate_packages(self, packages):
         request_body(packages)
@@ -139,6 +140,19 @@ class Worker:
                                   'provider': self.provider, 'limit': 50}, min(deadline, self.clock() + 90))
             state = claim.get('state')
             if state == 'drained':
+                if self.wait_for_leases:
+                    status = self.request({'schema': 2, 'action': 'status', 'cycle': self.cycle,
+                                           'provider': self.provider}, min(deadline, self.clock()+90))
+                    leased = status.get('batches', {}).get('leased')
+                    if type(leased) is not int or leased < 0:
+                        raise RuntimeError('Invalid outstanding lease count')
+                    if leased:
+                        # Another worker may finish, or an abandoned lease may
+                        # expire. Keep claiming within this slice so a retry
+                        # cannot exit just before unfinished work becomes due.
+                        delay = min(30, max(0, deadline-self.clock()-65))
+                        if delay > 0:self.sleep(delay)
+                        continue
                 # This means no allocation is available, not that the provider is complete.
                 return {'state': 'drained', 'batches_submitted': submitted, 'batches_queued': queued, 'deferred_observations': deferred_total}
             if state == 'paused':

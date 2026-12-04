@@ -9,6 +9,7 @@ from .steam_enrichment import BUILD_FIELDS, apply_listing_status
 
 class SteamWorker(Worker):
     provider = 'steam'
+    wait_for_leases = True
 
     def __init__(self, cycle, rpc, tag_names=None, fetch_items_fn=fetch_items, builds=None, engines_fn=None, free_status=None, **kwargs):
         self.tag_names = tag_names or {}

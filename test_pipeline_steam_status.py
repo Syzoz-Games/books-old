@@ -18,6 +18,26 @@ def document(coming=False, date='18 Apr, 2011', free=False):
 
 
 class SteamRealStatusCases(unittest.TestCase):
+    def test_finished_scan_waits_for_existing_leases_before_exiting(self):
+        clock=[0];calls=[];counts=iter([1,0])
+        def rpc(request,timeout):
+            calls.append(request['action'])
+            return {'state':'drained'} if request['action']=='claim' else {'batches':{'leased':next(counts)}}
+        worker=SteamWorker(1,rpc,clock=lambda:clock[0],sleep=lambda n:clock.__setitem__(0,clock[0]+n))
+        result=worker.run(180)
+        self.assertEqual(result['state'],'drained')
+        self.assertEqual(calls,['claim','status','claim','status'])
+        self.assertEqual(clock[0],30)
+
+    def test_waiting_for_leases_keeps_slice_deadline(self):
+        from catalog_pipeline.worker import BudgetExhausted
+        clock=[0]
+        def rpc(request,timeout):
+            return {'state':'drained'} if request['action']=='claim' else {'batches':{'leased':1}}
+        worker=SteamWorker(1,rpc,clock=lambda:clock[0],sleep=lambda n:clock.__setitem__(0,clock[0]+n))
+        with self.assertRaises(BudgetExhausted):worker.run(120)
+        self.assertEqual(clock[0],55)
+
     def test_mutable_details_refresh_even_with_known_free_and_release(self):
         payload=document();payload['10']['data'].update(genres=[{'description':'Adventure'}],
             categories=[{'description':'Single-player'}],achievements={'total':0})
