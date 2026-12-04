@@ -1,0 +1,36 @@
+name: Catalog host capacity test
+on:
+  workflow_dispatch:
+    inputs:
+      probe_nonce:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: catalog-host-capacity-test
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure existing restricted SSH transport
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
+      - name: Test increasing concurrent checkpoint saves
+        env:
+          STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+          PROBE_NONCE: ${{ inputs.probe_nonce }}
+        run: python diagnostics/catalog_host_load.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-capacity-results
+          path: host-load-results.json
+          if-no-files-found: warn
