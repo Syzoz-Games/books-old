@@ -16,6 +16,32 @@ def request(n, action='discovery-page'):
 
 
 class BatchTests(unittest.TestCase):
+    def test_busy_packet_preserves_parallel_fetch_wave_and_payload(self):
+        packets=[]
+        def server(payload,timeout):
+            packets.append(copy.deepcopy(payload))
+            if len(packets)<=2:raise CheckpointCapacityBusy('writer busy')
+            return self.server(payload,timeout)
+        rpc=BatchedRPC(SerializedRPC(server),retry_delay=lambda:.01)
+        fetch=FetchActivity(lambda *a,**k:time.sleep(.15));start=threading.Barrier(100)
+        def lane(n):
+            start.wait(5);reply=rpc(request(n),5);fetch([str(n)]);return reply
+        with ThreadPoolExecutor(max_workers=100) as pool:rows=list(pool.map(lane,range(100)))
+        self.assertEqual([r['page'] for r in rows],list(range(100)))
+        self.assertEqual(len(packets),3)
+        self.assertEqual(packets[0],packets[1]);self.assertEqual(packets[1],packets[2])
+        self.assertGreaterEqual(fetch.snapshot()['peak_fetches'],50)
+        self.assertEqual(rpc.snapshot()['checkpoint_batch_capacity_retries'],2)
+
+    def test_busy_batch_respects_original_deadlines(self):
+        def server(*args):raise CheckpointCapacityBusy('writer busy')
+        rpc=BatchedRPC(server,gather_seconds=.01,retry_delay=lambda:.01)
+        started=time.monotonic()
+        def lane(n):
+            with self.assertRaises(CheckpointCapacityBusy):rpc(request(n),.15)
+        with ThreadPoolExecutor(max_workers=2) as pool:list(pool.map(lane,range(2)))
+        self.assertLess(time.monotonic()-started,.5)
+
     def server(self, payload, timeout):
         if payload['action'] != 'checkpoint-batch':
             return {'page': payload['page']}

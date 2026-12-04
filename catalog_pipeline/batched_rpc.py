@@ -1,6 +1,7 @@
 """Coalesce independent, replay-safe discovery checkpoints into bounded HTTP calls."""
 from collections import deque
 import json
+import random
 import threading
 import time
 
@@ -12,6 +13,11 @@ MAX_ITEMS = 100
 MAX_BYTES = 4_000_000
 MAX_SAVES = 10
 
+class BatchCapacityBusy(CheckpointCapacityBusy):
+    # Keep callers released from the same packet together on their next attempt.
+    # The packet's own retry already used jitter against other GitHub workers.
+    retry_jitter = False
+
 
 class BatchedRPC:
     """One calling thread dispatches each batch; no detached writer threads.
@@ -19,19 +25,22 @@ class BatchedRPC:
     Claims and refresh submissions retain their existing transport and leases.
     Every discovery item retains its own deadline, receipt and retry identity.
     """
-    def __init__(self, rpc, gather_seconds=.2):
+    def __init__(self, rpc, gather_seconds=.2, retry_delay=None):
         self.rpc = rpc
         self.gather_seconds = gather_seconds
+        self.retry_delay = retry_delay or (lambda: random.uniform(2, 4))
         self.condition = threading.Condition()
         self.pending = deque()
         self.dispatching = False
         self.calls = self.items = self.peak = 0
+        self.capacity_retries = 0
 
     def snapshot(self):
         with self.condition:
             return {'checkpoint_batches': self.calls,
                     'batched_checkpoint_requests': self.items,
-                    'max_checkpoint_batch': self.peak}
+                    'max_checkpoint_batch': self.peak,
+                    'checkpoint_batch_capacity_retries': self.capacity_retries}
 
     def __call__(self, payload, timeout):
         if (not isinstance(payload, dict) or payload.get('schema') != 2 or
@@ -105,9 +114,10 @@ class BatchedRPC:
                          'reply': self.rpc(batch[0]['payload'], timeout)}]
             else:
                 first = batch[0]['payload']
-                result = self.rpc({'schema': 2, 'cycle': first['cycle'], 'provider': 'google_play',
-                                   'action': 'checkpoint-batch',
-                                   'requests': [item['payload'] for item in batch]}, timeout)
+                result = self._send_batch({'schema': 2, 'cycle': first['cycle'], 'provider': 'google_play',
+                                           'action': 'checkpoint-batch',
+                                           'requests': [item['payload'] for item in batch]},
+                                          min(item['deadline'] for item in batch))
                 rows = result.get('results')
                 if result.get('schema') != 2 or not isinstance(rows, list) or len(rows) != len(batch):
                     raise RuntimeError('Invalid discovery batch response coverage')
@@ -133,3 +143,22 @@ class BatchedRPC:
             with self.condition:
                 for item in batch:
                     item.update(done=True, error=error)
+
+    def _send_batch(self, payload, deadline):
+        # A confirmed admission refusal executed no batch members. Retry this
+        # exact packet together, rather than scattering its lanes across 100
+        # different jitter delays. Yield after eight seconds so later packets
+        # retain their opportunity within the original per-request deadlines.
+        until = min(deadline, time.monotonic()+8)
+        last = None
+        while True:
+            remaining = deadline-time.monotonic()
+            if remaining <= 0 or last is not None and time.monotonic() >= until:
+                raise BatchCapacityBusy(str(last or 'Discovery batch admission deadline reached')) from None
+            try:
+                return self.rpc(payload, remaining)
+            except CheckpointCapacityBusy as error:
+                last = error
+                with self.condition:
+                    self.capacity_retries += 1
+                time.sleep(min(self.retry_delay(), max(0, until-time.monotonic())))
