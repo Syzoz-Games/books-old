@@ -28,8 +28,13 @@ function pipeline_owner_submit(int $cycle,array $payload):array {
   if($saved['reserved_at']===null||(int)$saved['reserved_at']!==$at)throw new InvalidArgumentException('Owner page does not match source reservation');
   if($total>0&&$saved['last_identity_hash']!==null&&hash_equals($saved['last_identity_hash'],$identityHash))throw new InvalidArgumentException('Source repeated the previous ownership page');
   $known=[];if($rows){$packages=array_map(fn($r)=>'steam:'.$r['appid'],$rows);$q=$d->prepare("SELECT package FROM games WHERE platform='windows' AND package IN (".implode(',',array_fill(0,count($packages),'?')).')');$q->execute($packages);$known=array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN),true);}
-  $apply=[];$samples=[];foreach($rows as $r){$p='steam:'.$r['appid'];if(!isset($known[$p]))continue;$apply[]=$r;$samples[]=['package'=>$p,'revision'=>$at,'points'=>[['observed_at'=>$at,'total_installs'=>$r['installs'],'period'=>1]]];}
-  $result=$apply?v2_apply_update_envelope(['schema'=>1,'kind'=>'steam_metrics','records'=>$apply,'history'=>['schema'=>1,'mode'=>'merge','games'=>$samples]]):[];
+  $apply=[];foreach($rows as $r){if(isset($known['steam:'.$r['appid']]))$apply[]=$r;}
+  // SteamSpy pages contain up to 1,000 entries; the shared history contract
+  // accepts 500. Keep every chunk and the page receipt in this outer transaction.
+  $result=[];foreach(array_chunk($apply,500) as $chunk){
+   $samples=array_map(static fn($r)=>['package'=>'steam:'.$r['appid'],'revision'=>$at,'points'=>[['observed_at'=>$at,'total_installs'=>$r['installs'],'period'=>1]]],$chunk);
+   $result[]=v2_apply_update_envelope(['schema'=>1,'kind'=>'steam_metrics','records'=>$chunk,'history'=>['schema'=>1,'mode'=>'merge','games'=>$samples]]);
+  }
   $done=$total===0;$receipt=['state'=>$done?'done':'pending','next_page'=>$page+1,'source_rows'=>$total,'known_rows'=>count($apply),'unknown_rows'=>count($rows)-count($apply),'invalid_rows'=>count($invalid),'result'=>$result];
   $d->prepare('UPDATE pipeline_owner_runs SET next_page=?,state=?,completed_at=?,first_observed_at=COALESCE(first_observed_at,?),reserved_at=NULL,last_identity_hash=?,observed_rows=observed_rows+?,updated_rows=updated_rows+?,unknown_rows=unknown_rows+?,invalid_rows=invalid_rows+?,last_page=?,last_hash=?,last_receipt=? WHERE cycle_id=?')->execute([$page+1,$receipt['state'],$done?time():null,$at,$identityHash,$total,count($apply),$receipt['unknown_rows'],count($invalid),$page,$hash,json_encode($receipt,JSON_THROW_ON_ERROR),$cycle]);return $receipt;
  });
