@@ -11,8 +11,11 @@ class Handler(BaseHTTPRequestHandler):
         self.server.calls.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
         if self.path == '/redirect':
             self.send_response(307);self.send_header('Location', '/leak');self.end_headers();return
-        status = int(self.path[1:]) if self.path[1:].isdigit() else 200
-        self.send_response(status);self.end_headers()
+        status = 403 if self.path in ('/html-forbidden','/json-forbidden') else int(self.path[1:]) if self.path[1:].isdigit() else 200
+        self.send_response(status)
+        if self.path=='/html-forbidden':self.send_header('Content-Type','text/html')
+        elif self.path=='/json-forbidden':self.send_header('Content-Type','application/json')
+        self.end_headers()
         self.wfile.write(b'{"state":"committed","result":{"deferred_observations":1}}' if status==200 else b'secret upstream error')
 
 class CheckpointTests(unittest.TestCase):
@@ -36,6 +39,10 @@ class CheckpointTests(unittest.TestCase):
     def test_rejections_are_not_retried_as_overload(self):
         for status in (400,403,413,422):
             with self.assertRaises(RuntimeError):self.call('/'+str(status))
+    def test_only_upstream_html_forbidden_is_retryable(self):
+        with self.assertRaises(transport.CheckpointBusy) as caught:self.call('/html-forbidden')
+        self.assertNotIn('secret',str(caught.exception))
+        with self.assertRaises(RuntimeError):self.call('/json-forbidden')
     def test_redirect_cannot_forward_credential(self):
         before=len(self.server.calls)
         with self.assertRaises(RuntimeError):self.call('/redirect')

@@ -16,9 +16,10 @@ try{
  // Disabled until schema, drainer and compatible workers are verified/deployed.
  $queueSubmission=($request['action']??null)==='submit'&&($request['provider']??null)==='google_play'&&($request['async_accept']??null)===true&&is_file('/home/syzondmr/catalog-migration/checkpoint-queue.enabled');
  require '/home/syzondmr/catalog-migration/checkpoint-slots.php';
+ require '/home/syzondmr/catalog-migration/checkpoint-routing.php';
  // Serial checkpoint mutations avoid cross-batch gap-lock deadlocks.
  // Busy requests return immediately; all waiting occurs on GitHub.
- if(!$queueSubmission&&($request['action']??null)!=='transport-health'){
+ if(!$queueSubmission&&!checkpoint_is_read_only($request)&&($request['action']??null)!=='transport-health'){
   $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
   if($slot===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
  }
