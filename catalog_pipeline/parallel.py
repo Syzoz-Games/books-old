@@ -2,21 +2,18 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
-import random
 import threading
 import time
 
-from .checkpoint_transport import CheckpointBusy
 from .worker import fetch_play, PendingWork
 
 
 class SerializedRPC:
-    """FIFO host access. Busy responses cool down the entire job, not every lane."""
+    """FIFO host access; each lane's existing retry loop owns its backoff."""
     def __init__(self, rpc):
         self.rpc = rpc
         self.condition = threading.Condition()
         self.waiters = deque()
-        self.next_attempt = 0
 
     def __call__(self, payload, timeout):
         deadline = time.monotonic()+timeout
@@ -31,17 +28,10 @@ class SerializedRPC:
                     raise OSError('Host request waited for the local checkpoint queue')
                 self.condition.wait(left)
         try:
-            delay = max(0, self.next_attempt-time.monotonic())
-            if delay:
-                time.sleep(min(delay, max(0, deadline-time.monotonic())))
             left = deadline-time.monotonic()
             if left <= 0:
                 raise OSError('Host request budget exhausted in local checkpoint queue')
-            try:
-                return self.rpc(payload, left)
-            except CheckpointBusy:
-                self.next_attempt = time.monotonic()+random.uniform(2,4)
-                raise
+            return self.rpc(payload, left)
         finally:
             with self.condition:
                 assert self.waiters.popleft() is ticket

@@ -9,6 +9,16 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
+    def test_busy_request_does_not_hold_up_other_lanes(self):
+        from catalog_pipeline.checkpoint_transport import CheckpointBusy
+        def rpc(payload,timeout):
+            if payload==1:raise CheckpointBusy('busy')
+            return payload
+        serial=SerializedRPC(rpc)
+        with self.assertRaises(CheckpointBusy):serial(1,1)
+        with patch('catalog_pipeline.parallel.time.sleep',side_effect=AssertionError('Duplicate job-wide cooldown')):
+            self.assertEqual(serial(2,1),2)
+
     def test_fifty_and_hundred_requests_are_actually_concurrent(self):
         for count in (50,100):
             with self.subTest(count=count):
