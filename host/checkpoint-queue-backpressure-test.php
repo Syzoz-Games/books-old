@@ -25,5 +25,7 @@ try{
  pressure_check(checkpoint_queue_cleanup($d,time())===1000,'Cleanup was not bounded');
  pressure_check(checkpoint_queue_cleanup($d,time())===5,'Old completed receipts were retained');
  pressure_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue')->fetchColumn()===3,'Cleanup removed pending, active-cycle or recent receipts');
+ $put->execute([hash('sha256','orphan-receipt'),str_repeat('b',64),9000003,'done',$old,$old]);
+ pressure_check(checkpoint_queue_cleanup($d,time())===1,'Cycle cleanup orphaned a retained receipt permanently');
  echo json_encode(['high_water_retry'=>true,'no_false_acknowledgement'=>true,'capacity_recovery'=>true,'accepted_retry_allowed'=>true,'bounded_cleanup_preserves_pending_active_recent'=>true,'all_changes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}

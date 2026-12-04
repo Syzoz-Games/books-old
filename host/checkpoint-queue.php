@@ -35,7 +35,9 @@ function checkpoint_queue_finish(PDO $d,int $id,string $token,array $receipt,int
 /** Retain active-cycle retry receipts. Only completed cycles older than seven
  * days qualify; a bounded deletion keeps maintenance off the intake path. */
 function checkpoint_queue_cleanup(PDO $d,int $now):int {
- $q=$d->prepare("SELECT id FROM pipeline_checkpoint_queue WHERE state='done' AND completed_at<? AND cycle_id IN (SELECT id FROM pipeline_cycles WHERE state='done' AND completed_at<?) ORDER BY completed_at,id LIMIT 1000");$q->execute([$now-7*86400,$now-7*86400]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+ // The existing cycle cleanup can prune a completed cycle before this retention
+ // period ends. Its orphaned done receipts must remain eligible for cleanup.
+ $q=$d->prepare("SELECT q.id FROM pipeline_checkpoint_queue q WHERE q.state='done' AND q.completed_at<? AND q.cycle_id<>COALESCE((SELECT active_cycle FROM pipeline_control WHERE id=1),0) AND NOT EXISTS(SELECT 1 FROM pipeline_cycles c WHERE c.id=q.cycle_id AND (c.state<>'done' OR c.completed_at IS NULL OR c.completed_at>=?)) ORDER BY q.completed_at,q.id LIMIT 1000");$q->execute([$now-7*86400,$now-7*86400]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
  if(!$ids)return 0;
  $q=$d->prepare("DELETE FROM pipeline_checkpoint_queue WHERE state='done' AND id IN (".implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);return $q->rowCount();
 }
