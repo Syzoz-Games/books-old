@@ -17,4 +17,4 @@ CREATE TABLE IF NOT EXISTS pipeline_checkpoint_queue (
  KEY ready_queue(state,lease_until,id),
  KEY cycle_queue(cycle_id,provider,state),
  KEY completed_queue(state,completed_at,id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

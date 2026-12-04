@@ -29,6 +29,7 @@ try{
 }catch(InvalidArgumentException|JsonException|DomainException $e){
  error_log('Catalog HTTPS rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=422;$reply=['error'=>'Catalog request rejected'];
 }catch(Throwable $e){
- error_log('Catalog HTTPS unavailable: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=503;header('Retry-After: 2');$reply=['error'=>'Catalog checkpoint unavailable'];
+ $databaseCode=$e instanceof PDOException?' sqlstate='.preg_replace('/[^A-Z0-9]/','',(string)$e->getCode()).' driver='.(int)($e->errorInfo[1]??0):'';
+ error_log('Catalog HTTPS unavailable: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine().$databaseCode);$status=503;header('Retry-After: 2');$reply=['error'=>'Catalog checkpoint unavailable'];
 }finally{if(is_resource($slot))checkpoint_release_slot($slot);}
 http_response_code($status);echo json_encode($reply,JSON_THROW_ON_ERROR);

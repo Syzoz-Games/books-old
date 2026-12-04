@@ -139,3 +139,29 @@ Production rollout (2026-12-04, 08:30 UTC):
 - Safe rollback: disable the intake marker to restore synchronous submissions,
   but KEEP the queue schema/modules/drainer until all accepted work has committed.
   Never drop accepted payloads or unpin queued batches during rollback.
+
+Live follow-up and encoding correction:
+- Compatible run 47299177605 at 7dfa999 started after normal backoff. All 60 jobs
+  active, zero failed. First six queued batches committed within one second,
+  68 successful and 232 explicitly deferred observations. Queue stayed empty,
+  which initially looked like slow upstream arrival; this was NOT sufficient
+  evidence of healthy intake.
+- Running-job logs are unavailable via GitHub REST (404). Chrome live job page
+  for worker 11 (job 144926287984) exposed 'Host checkpoint remains unacknowledged'
+  plus many discovery pages unresolved with play_country_unconfirmed.
+- Production HTTP error log showed repeated PDOException checkpoint-queue.php:15.
+  Root cause of THIS NEW regression: queue DDL inherited latin1 from the database;
+  ASCII-only capacity fixtures missed non-Latin payloads. Isolated reproduction
+  returned SQLSTATE 22007 / driver 1366 for Arabic/CJK/emoji. No accepted data lost.
+- Disabled queue marker briefly (compatible workers fell back to synchronous
+  saves), migrated payload/receipt columns and default charset to utf8mb4, verified
+  information_schema and re-enabled marker without cancelling current workers.
+  Schema now declares UTF-8; checkpoint-queue-utf8.sql upgrades earlier tables.
+- Added multilingual 2,000-entry queue roundtrip and 50-game actual canonical
+  write/reordered-replay test (Arabic, CJK, Cyrillic, emoji); both passed. Endpoint
+  logs SQLSTATE/driver codes safely, without raw SQL, payloads or credentials.
+- Live scan was NOT finished: scan_done=0, cursor_id=1,161,550/max=1,522,448,
+  33,368 done/98 leased batches at 1796373676. Do not assume workers were drained.
+- Still required: verify sustained real intake/draining after charset fix, then
+  investigate remaining discovery/checkpoint delays. Queue currently covers
+  Play refresh only; discovery and Steam still use the synchronous writer gate.
