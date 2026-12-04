@@ -62,7 +62,7 @@
     {
       "run": 47363574783,
       "sha": "66ff5fa9a45189b80993963fed0bd5efe0b1147c",
-      "conclusion": "in_progress",
+      "conclusion": "cancelled after worker 3 exhausted retries on checkpoint capacity waits",
       "checked_at": "2026-12-04T15:25:06.438088+00:00",
       "completed_pages_before": 21765,
       "completed_pages_observed": 24371,
@@ -71,7 +71,82 @@
       "workers_succeeded": 1,
       "workers_running": 59,
       "workers_failed": 0,
-      "finding": "All workers passed startup. Durable pages and new game IDs are advancing. Live worker 0 still logs checkpoint queue waits and capacity-busy retries. Sustained 100-way provider concurrency and final completion are not yet established."
+      "finding": "All workers passed startup. Durable pages and new game IDs are advancing. Live worker 0 still logs checkpoint queue waits and capacity-busy retries. Sustained 100-way provider concurrency and final completion are not yet established.",
+      "completed_pages_after": 32454,
+      "processed_identities_after": 1734437,
+      "failed_job": 145147518353,
+      "failed_worker": 3,
+      "terminal_unresolved_pages": 15,
+      "observed_provider_peak_worker_3": 2,
+      "fixes": [
+        "dd54bc8 distinguishes confirmed capacity waits from provider failures without dropping pending pages",
+        "c35374f caps concurrent endpoint database connections at 24 while retaining a separate single writer"
+      ],
+      "replacement_validation": "pending"
     }
-  ]
+  ],
+  "host_connection_validation": {
+    "observed_account_connection_limit": 50,
+    "startup_mysql_1226_errors": 28,
+    "last_mysql_1226_at": "2026-12-04T15:20:22Z",
+    "endpoint_connection_admission": 24,
+    "writer_slots": 1,
+    "full_pool_probe": {
+      "held_slots": 24,
+      "overload_status": 503,
+      "reply": "Checkpoint busy",
+      "released_status": 200,
+      "writes": false
+    },
+    "github_health_run": 47366980262,
+    "scope": "Read-only database-backed HTTPS health bursts; does not establish sustained production write throughput",
+    "results": [
+      {
+        "concurrency": 50,
+        "elapsed": 1.218,
+        "passed": 50,
+        "website_before": {
+          "status": 200,
+          "seconds": 0.481
+        },
+        "website_after": {
+          "status": 200,
+          "seconds": 0.447
+        },
+        "failed_attempts": 0,
+        "network_errors": 0
+      },
+      {
+        "concurrency": 100,
+        "elapsed": 1.499,
+        "passed": 100,
+        "website_before": {
+          "status": 200,
+          "seconds": 0.421
+        },
+        "website_after": {
+          "status": 200,
+          "seconds": 0.396
+        },
+        "failed_attempts": 0,
+        "network_errors": 0
+      },
+      {
+        "concurrency": 120,
+        "elapsed": 1.608,
+        "passed": 120,
+        "website_before": {
+          "status": 200,
+          "seconds": 0.401
+        },
+        "website_after": {
+          "status": 200,
+          "seconds": 0.387
+        },
+        "failed_attempts": 0,
+        "network_errors": 0
+      }
+    ],
+    "artifacts_deleted": true
+  }
 }
