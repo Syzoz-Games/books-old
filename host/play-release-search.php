@@ -42,6 +42,9 @@ function pipeline_release_status(int $cycle):array {
  $q->execute([$cycle]);$r=$q->fetch();return ['pending'=>(int)$r['pending'],'due'=>(int)$r['due']];
 }
 function pipeline_release_submit(int $cycle,int $slot,string $version,int $start,int $at,array $results):array {
+ // Standalone release checkpoints do not pass through the full catalog writer.
+ // Load both helpers explicitly, including for progress without a found date.
+ require_once __DIR__.'/mobile-metrics-update.php';require_once __DIR__.'/play-release-policy.php';
  pipeline_validate_retry_slot($slot);play_release_validate_region_version($version);$count=count(play_release_regions()['regions']);
  if($start<0||$start>=$count||$at<1||$at>time()+300||!$results||array_is_list($results)||count($results)>50)throw new InvalidArgumentException('Invalid release progress');
  foreach($results as $package=>$r){

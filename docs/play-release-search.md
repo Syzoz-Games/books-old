@@ -71,3 +71,20 @@ remains one and ordinary work retains FIFO order. 56 Python tests passed.
 The isolated database backpressure test verified typed capacity refusal,
 no false acknowledgement, recovery, exact accepted replay and bounded
 cleanup, with all writes rolled back. Live resumption remains to be checked.
+
+The same investigation also found the direct cause of zero saved receipts:
+production logged Error at play-release-search.php:63. A fresh PHP request
+loads pipeline-protocol.php but has not loaded the full Play writer. Both
+v2_update_play_metrics and v2_resolve_play_release were therefore undefined.
+The original integration test seeded through the full writer, masking this
+missing dependency. The standalone submit path now loads both dependencies.
+
+New play-release-request-test.php starts from the protocol entry point and
+seeds fixtures using SQL, with a separate PHP process per case. On the prior
+code, found-date submissions fail with undefined v2_update_play_metrics,
+and progress-only submissions fail with undefined v2_resolve_play_release.
+After the fix, found, progress, exhausted and unavailable cases all pass,
+including exact replay and preservation of unrelated metrics. All test writes
+roll back in syzondmr_capacity_test. The existing 225-region integration test
+also passes. Run 47412366371 was cancelled at 20:30:06 UTC so the normal host
+controller can resume cycle 48 from saved checkpoints on the corrected code.
