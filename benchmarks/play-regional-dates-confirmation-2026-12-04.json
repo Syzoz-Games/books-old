@@ -1,0 +1,48 @@
+{
+  "checked_at": "2026-12-04T21:01:07.131249+00:00",
+  "results": [
+    {
+      "package": "com.brave.epichaji",
+      "store_release_ts": 1755255087,
+      "release_basis": "store",
+      "next_region": 40,
+      "region": "BY",
+      "observation": {
+        "state": "found",
+        "release_ts": 1755255087
+      },
+      "matches": true
+    },
+    {
+      "package": "com.bts.landsofakrait",
+      "store_release_ts": 1559124000,
+      "release_basis": "store",
+      "next_region": 32,
+      "region": "BM",
+      "observation": {
+        "state": "found",
+        "release_ts": 1559124000
+      },
+      "matches": true
+    },
+    {
+      "package": "com.aflamegames.math.android",
+      "store_release_ts": 1559124000,
+      "release_basis": "store",
+      "next_region": 32,
+      "region": "BM",
+      "observation": {
+        "state": "found",
+        "release_ts": 1559124000
+      },
+      "matches": true
+    }
+  ],
+  "cycle": 48,
+  "run_id": 47420135589,
+  "method": "Read production release-search results, then independently re-fetch each game using the production release-only parser in the country that found its date.",
+  "limitations": [
+    "Three-game sample only; does not establish full catalog completion.",
+    "The active 60-job run remains in progress at 50 lanes per worker."
+  ]
+}

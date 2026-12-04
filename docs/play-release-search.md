@@ -97,3 +97,12 @@ slots, and two confirmed dates. There were no new endpoint errors after the
 restart and the host drainer reported zero retry errors. The cycle remains
 in progress; this verifies regional saves, not full catalog completion.
 The snapshot is benchmarks/play-release-recovery-2026-12-04.json.
+
+Independent saved-date verification at 21:01 UTC:
+Three production dates found beyond the first eight countries were fetched again
+from their actual discovery countries: Belarus (region 40), and two from Bermuda
+(region 32). All three release timestamps exactly matched the canonical database.
+Evidence: benchmarks/play-regional-dates-confirmation-2026-12-04.json. This is a
+bounded data verification; cycle 48 remains in progress. The server was saving
+488 batches per five minutes with no drainer retries, while its bounded backlog
+was full at 2,000 batches. More producer lanes would add waiting at this point.
