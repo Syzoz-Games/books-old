@@ -1,0 +1,280 @@
+{
+  "ok": true,
+  "differential_cases": 84,
+  "complete_rows_and_receipts_match": true,
+  "benchmark": [
+    {
+      "round": 0,
+      "variant": "baseline",
+      "updates": 250,
+      "seconds": 0.493011305,
+      "prepared_executions": 2000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 0,
+      "variant": "candidate",
+      "updates": 250,
+      "seconds": 0.267666035,
+      "prepared_executions": 1000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 1,
+      "variant": "candidate",
+      "updates": 250,
+      "seconds": 0.3297209,
+      "prepared_executions": 1000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 1,
+      "variant": "baseline",
+      "updates": 250,
+      "seconds": 0.418660081,
+      "prepared_executions": 2000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 2,
+      "variant": "baseline",
+      "updates": 250,
+      "seconds": 0.396363282,
+      "prepared_executions": 2000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 2,
+      "variant": "candidate",
+      "updates": 250,
+      "seconds": 0.291656786,
+      "prepared_executions": 1000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 3,
+      "variant": "candidate",
+      "updates": 250,
+      "seconds": 0.380339373,
+      "prepared_executions": 1000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    },
+    {
+      "round": 3,
+      "variant": "baseline",
+      "updates": 250,
+      "seconds": 0.833624254,
+      "prepared_executions": 2000,
+      "state_hash": "cf54419547d61ff4fb37ea1d82e9e228ce7b82ded63b45eb092068bbdecee994"
+    }
+  ],
+  "temporary_tables_only": true,
+  "baseline_sha256": "7f04cb691f8b98a9ef6d213ed228f0dd3b23b563f0f6a9f279243701d0d2ac1d",
+  "candidate_sha256": "d453ee788e2971f96fcc8c17bf81c03566a901efee088e291f77f7a1613e48f6",
+  "trigger_comparison": {
+    "ok": true,
+    "production_update_triggers_tested": [
+      "trend_metrics_update",
+      "facet_usage_platform",
+      "game_search_update",
+      "trend_games_update"
+    ],
+    "identical_rows_receipts_and_index_revisions": true,
+    "dirty_sources": [
+      "installs",
+      "newest",
+      "most_rated"
+    ],
+    "all_data_rolled_back": true,
+    "temporary_trigger_definitions_removed": true
+  },
+  "integration_tests": [
+    {
+      "test": "writer-consistency-test.php",
+      "args": [],
+      "result": {
+        "ok": true,
+        "zero_review_pair": true,
+        "late_observation_guard": true,
+        "install_provenance": true,
+        "removed_metrics_retained": true,
+        "steam_relisting": true,
+        "media_deduplicated": true,
+        "explicit_description_clear": true,
+        "artwork_clock": true,
+        "rolled_back": true
+      }
+    },
+    {
+      "test": "writer-sparse-contract-test.php",
+      "args": [],
+      "result": {
+        "ok": true,
+        "steam_status_only_preserves_date": true,
+        "new_upcoming_without_date": true,
+        "explicit_date_clear": true,
+        "stale_release_rejected": true,
+        "play_explicit_null_bucket": true,
+        "exact_zero": true,
+        "missing_bucket_preserved": true,
+        "temporary_tables_only": true
+      }
+    },
+    {
+      "test": "play-regional-release-test.php",
+      "args": [],
+      "result": {
+        "ok": true,
+        "earlier_confirmed_release_saved": true,
+        "later_regional_release_preserves_earliest": true,
+        "missing_preserves": true,
+        "stale_fenced": true,
+        "temporary_tables_only": true
+      }
+    },
+    {
+      "test": "play-release-request-test.php",
+      "args": [
+        "found"
+      ],
+      "result": {
+        "ok": true,
+        "case": "found",
+        "cold_request": true,
+        "idempotent": true,
+        "unrelated_metrics_preserved": true,
+        "all_changes_rolled_back": true
+      }
+    },
+    {
+      "test": "play-release-request-test.php",
+      "args": [
+        "progress"
+      ],
+      "result": {
+        "ok": true,
+        "case": "progress",
+        "cold_request": true,
+        "idempotent": true,
+        "unrelated_metrics_preserved": true,
+        "all_changes_rolled_back": true
+      }
+    },
+    {
+      "test": "play-release-request-test.php",
+      "args": [
+        "exhausted"
+      ],
+      "result": {
+        "ok": true,
+        "case": "exhausted",
+        "cold_request": true,
+        "idempotent": true,
+        "unrelated_metrics_preserved": true,
+        "all_changes_rolled_back": true
+      }
+    },
+    {
+      "test": "play-release-request-test.php",
+      "args": [
+        "unavailable"
+      ],
+      "result": {
+        "ok": true,
+        "case": "unavailable",
+        "cold_request": true,
+        "idempotent": true,
+        "unrelated_metrics_preserved": true,
+        "all_changes_rolled_back": true
+      }
+    }
+  ],
+  "deployment": {
+    "at": 1796419434,
+    "backup": "/home/syzondmr/catalog-pipeline-release/metrics-batching-1796419434",
+    "target": "/home/syzondmr/catalog-migration/mobile-metrics-update.php",
+    "old": "7f04cb691f8b98a9ef6d213ed228f0dd3b23b563f0f6a9f279243701d0d2ac1d",
+    "new": "d453ee788e2971f96fcc8c17bf81c03566a901efee088e291f77f7a1613e48f6"
+  },
+  "scope": "Metrics writer only; no claim that the whole pipeline is 32 percent faster.",
+  "full_cycle": "Still in progress.",
+  "median_seconds": {
+    "baseline": 0.45583569300000004,
+    "candidate": 0.310688843
+  },
+  "metrics_step_median_reduction_percent": 31.841922918484588,
+  "saver_reload": {
+    "request": {
+      "at": 1796419446,
+      "terminated_saver_pid": 905854,
+      "previous_status": {
+        "pid": 905854,
+        "state": "running",
+        "started_at": 1796418352,
+        "checked_at": 1796419434,
+        "last_progress_at": 1796419433,
+        "committed": 1925,
+        "retry_errors": 0
+      },
+      "workflow_untouched": true
+    },
+    "observations": [
+      {
+        "pid": 905854,
+        "state": "running",
+        "started_at": 1796418352,
+        "checked_at": 1796419434,
+        "last_progress_at": 1796419433,
+        "committed": 1925,
+        "retry_errors": 0,
+        "process_alive": false,
+        "observed_at": 1796419465
+      },
+      {
+        "pid": 905854,
+        "state": "running",
+        "started_at": 1796418352,
+        "checked_at": 1796419434,
+        "last_progress_at": 1796419433,
+        "committed": 1925,
+        "retry_errors": 0,
+        "process_alive": false,
+        "observed_at": 1796419495
+      },
+      {
+        "pid": 905854,
+        "state": "running",
+        "started_at": 1796418352,
+        "checked_at": 1796419434,
+        "last_progress_at": 1796419433,
+        "committed": 1925,
+        "retry_errors": 0,
+        "process_alive": false,
+        "observed_at": 1796419526
+      },
+      {
+        "pid": 1002709,
+        "state": "running",
+        "started_at": 1796419555,
+        "checked_at": 1796419555,
+        "last_progress_at": null,
+        "committed": 0,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796419557
+      },
+      {
+        "pid": 1002709,
+        "state": "running",
+        "started_at": 1796419555,
+        "checked_at": 1796419585,
+        "last_progress_at": 1796419584,
+        "committed": 41,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796419588
+      }
+    ],
+    "watchdog_schedule": "Every five minutes, confirmed from current crontab; cron startup may be delayed."
+  }
+}

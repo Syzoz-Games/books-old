@@ -219,3 +219,27 @@ Verified outcome at 1796374730 (2026-12-04 08:58:50 UTC):
   restart was used. All 60 GitHub workers remained active on the nearby poll.
 - Evidence: checkpoint-capacity-2026-12-04.json cycle48_hourly_rollover.
   Full provider cycle completion remains unverified.
+
+2026-12-04 metrics writer batching:
+- The measured full metrics path issued six UPDATEs across the same games and
+  game_metrics rows. It now evaluates the same independent observation clocks
+  first, then writes each row once. Missing/null/stale observations, exact zero,
+  rating reset pairs, earliest confirmed release and removal behavior stay intact.
+- 84 baseline/candidate cases produced identical complete rows and receipts.
+  Four alternating 250-update trials reduced prepared executions 2,000 -> 1,000;
+  median elapsed time fell about 32 percent for this metrics-only step. This is
+  not an end-to-end catalog speed claim.
+- Tested all four production UPDATE trigger bodies in the isolated database;
+  dirty source identities and revisions matched. Temporary trigger definitions
+  were removed and all fixture data rolled back. Existing consistency, sparse,
+  regional release and four cold-request release cases passed. New regression:
+  host/play-metrics-write-test.php requires the isolated database and shadows
+  both tables; it checks values plus the two-UPDATE limit.
+- The sole production code change is mobile-metrics-update.php, hash-guarded
+  atomic install with backup under catalog-pipeline-release/metrics-batching-1796419434.
+  The resident saver was reloaded to use the new function; GitHub was untouched.
+  Evidence: benchmarks/play-metrics-batching-2026-12-04.json.
+- Live verification: replacement saver PID 1002709 committed 41 batches with
+  zero retry errors. Current crontab is every FIVE minutes (the earlier minute
+  schedule above is historical). It picked up the new code without changing
+  the active GitHub run. Full cycle completion remains pending.

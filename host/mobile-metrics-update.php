@@ -14,21 +14,22 @@ function v2_update_play_metrics(int $gameId,array $patch):array {
  $d=catalog_v2_db();return v2_atomic($d,function()use($d,$gameId,$patch,$at){
   $q=$d->prepare('SELECT * FROM games WHERE id=? FOR UPDATE');$q->execute([$gameId]);$game=$q->fetch();if(!$game||$game['platform']!=='mobile')throw new InvalidArgumentException('Unknown mobile game');
   $q=$d->prepare('SELECT * FROM game_metrics WHERE game_id=?');$q->execute([$gameId]);$metrics=$q->fetch();if(!$metrics)throw new RuntimeException('Missing metrics row');
-  $applied=[];$skipped=[];$zeroRating=($patch['rating_count']??null)===0;
+  $applied=[];$skipped=[];$metricValues=[];$gameValues=[];$zeroRating=($patch['rating_count']??null)===0;
   foreach(['install_count'=>['installs','installs_checked_at'],'rating_count'=>['rating_count','rating_count_checked_at']] as $input=>[$column,$clock]){
    if($input==='rating_count'&&$zeroRating)continue;
    if(!array_key_exists($input,$patch))continue;if($patch[$input]===null){$skipped[]=$input;continue;}
    if($at<=(int)($metrics[$clock]??0)){$skipped[]=$input;continue;}
-   $source=$input==='install_count'?",installs_source='google_play',installs_estimated=0,installs_max=NULL":'';
-   $d->prepare("UPDATE game_metrics SET $column=?,$clock=?$source WHERE game_id=?")->execute([$patch[$input],$at,$gameId]);$applied[]=$input;
+   $metricValues[$column]=$patch[$input];$metricValues[$clock]=$at;
+   if($input==='install_count')$metricValues+=['installs_source'=>'google_play','installs_estimated'=>0,'installs_max'=>null];
+   $applied[]=$input;
   }
   if($zeroRating){
    if($at<=max((int)($metrics['rating_checked_at']??0),(int)($metrics['rating_count_checked_at']??0)))$skipped[]='rating_count';
-   else{$d->prepare("UPDATE game_metrics SET rating=NULL,rating_count=0,rating_source='google_play',rating_scope='US',rating_markets=NULL,rating_checked_at=?,rating_count_checked_at=? WHERE game_id=?")->execute([$at,$at,$gameId]);array_push($applied,'rating','rating_count');}
+   else{$metricValues+=['rating'=>null,'rating_count'=>0,'rating_source'=>'google_play','rating_scope'=>'US','rating_markets'=>null,'rating_checked_at'=>$at,'rating_count_checked_at'=>$at];array_push($applied,'rating','rating_count');}
   }
   elseif(array_key_exists('rating',$patch)&&$patch['rating']!==null){
    if($at<=(int)($metrics['rating_checked_at']??0))$skipped[]='rating';
-   else{$d->prepare("UPDATE game_metrics SET rating=?,rating_source='google_play',rating_scope='US',rating_markets=NULL,rating_checked_at=? WHERE game_id=?")->execute([$patch['rating'],$at,$gameId]);$applied[]='rating';}
+   else{$metricValues+=['rating'=>$patch['rating'],'rating_source'=>'google_play','rating_scope'=>'US','rating_markets'=>null,'rating_checked_at'=>$at];$applied[]='rating';}
   }
   if(array_key_exists('release_ts',$patch)&&$patch['release_ts']!==null){
    if($at<=(int)($game['store_release_checked_at']??0))$skipped[]='release_ts';
@@ -37,15 +38,22 @@ function v2_update_play_metrics(int $gameId,array $patch):array {
     // earliest confirmed Play date across worker and website observations.
     $release=$patch['release_ts'];$saved=$game['store_release_ts']??($game['release_basis']==='store'?$game['release_ts']:null);
     if($saved!==null&&(int)$saved>0)$release=min($release,(int)$saved);
-    $d->prepare("UPDATE games SET store_release_ts=?,store_release_checked_at=?,release_ts=?,release_basis='store' WHERE id=?")->execute([$release,$at,$release,$gameId]);$applied[]='release_ts';
+    $gameValues+=['store_release_ts'=>$release,'store_release_checked_at'=>$at,'release_ts'=>$release,'release_basis'=>'store'];$applied[]='release_ts';
    }
   }
   if(isset($patch['availability'])){
    if($at<=(int)($game['availability_checked_at']??0))$skipped[]='availability';
-   else{$d->prepare("UPDATE games SET availability=?,availability_checked_at=?,availability_source='google_play' WHERE id=?")->execute([$patch['availability'],$at,$gameId]);$applied[]='availability';}
+   else{$gameValues+=['availability'=>$patch['availability'],'availability_checked_at'=>$at,'availability_source'=>'google_play'];$applied[]='availability';}
+  }
+  // Resolve every independent observation clock before writing, then update
+  // each row once. Missing/stale fields never enter these assignment maps.
+  if($gameValues){
+   $set=implode(',',array_map(static fn($column)=>$column.'=?',array_keys($gameValues)));
+   $d->prepare('UPDATE games SET '.$set.' WHERE id=?')->execute([...array_values($gameValues),$gameId]);
   }
   if($applied){
-   $d->prepare('UPDATE game_metrics SET metrics_checked_at=GREATEST(COALESCE(metrics_checked_at,0),?) WHERE game_id=?')->execute([$at,$gameId]);
+   $set=implode('',array_map(static fn($column)=>$column.'=?,',array_keys($metricValues)));
+   $d->prepare('UPDATE game_metrics SET '.$set.'metrics_checked_at=GREATEST(COALESCE(metrics_checked_at,0),?) WHERE game_id=?')->execute([...array_values($metricValues),$at,$gameId]);
   }
   return ['applied'=>$applied,'skipped'=>$skipped];
  });
