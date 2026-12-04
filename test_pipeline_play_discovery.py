@@ -1,9 +1,10 @@
 import io
+import json
 import unittest
 from urllib.error import HTTPError
 from unittest.mock import patch
 from catalog_pipeline.discovery import PlayDiscovery
-from catalog_pipeline.worker import PendingWork
+from catalog_pipeline.worker import PendingWork, fetch_play
 from play_discovery import get, sitemap_url
 
 class PlayDiscoveryURLs(unittest.TestCase):
@@ -30,6 +31,26 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
         self.fail('Unexpected operation '+action)
     def worker(self):
         return PlayDiscovery(1,self.rpc,clock=lambda:self.clock,sleep=lambda n:setattr(self,'clock',self.clock+n))
+    def not_found_body(self):
+        return json.dumps([['wrb.fr','Ws7gDc',None,None,None,[5],self.package]]).encode()
+    def test_explicit_not_found_is_skipped_through_real_fetch_and_parser(self):
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(self.not_found_body())) as network:
+            self.assertEqual(self.worker().run_page(self.plan,0,200)['processed'],1)
+        self.assertEqual(network.call_count,1)
+        submitted=next(p for p in self.calls if p['action']=='discovery-submit')
+        self.assertEqual(submitted['records'],{})
+        self.assertEqual(submitted['excluded'][self.package]['availability'],'excluded')
+        self.assertEqual(submitted['excluded'][self.package]['evidence'],'play_rpc_not_found')
+    def test_saved_game_not_found_still_preserves_availability(self):
+        with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(self.not_found_body())):
+            records,errors=fetch_play([self.package])
+        self.assertEqual(records,{})
+        self.assertEqual(errors,{self.package:{'code':'play_country_unconfirmed'}})
+    def test_missing_response_is_not_treated_as_explicit_not_found(self):
+        with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(b'[]')):
+            records,errors=fetch_play([self.package],discovery=True)
+        self.assertEqual(records,{})
+        self.assertIn(self.package,errors)
     def test_completed_page_does_not_redownload_or_refetch(self):
         worker=PlayDiscovery(1,lambda *a:{'pages':[{'page':0,'processed':39,'total':39}]})
         with patch('catalog_pipeline.discovery.sitemap') as sitemap:

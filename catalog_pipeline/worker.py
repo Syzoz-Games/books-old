@@ -36,11 +36,15 @@ def fetch_play(packages, timeout=30, discovery=False):
     if len(body) > 8_000_000:
         raise ValueError('Play response exceeds limit')
     records,errors=parse_response(body, packages, observed, discovery=discovery)
-    # One storefront's not-found response is not worldwide removal.
+    # Discovery skips explicit not-found sitemap IDs. Saved-game refresh still
+    # preserves availability: one storefront cannot prove worldwide removal.
     for package, row in list(records.items()):
         if row.get('availability') == 'removed':
-            del records[package]
-            errors[package] = {'code': 'play_country_unconfirmed'}
+            if discovery:
+                row['availability'] = 'excluded'
+            else:
+                del records[package]
+                errors[package] = {'code': 'play_country_unconfirmed'}
     missing=[p for p,row in records.items() if isinstance(row.get('play'),dict) and 'release_ts' not in row['play']]
     remaining=deadline-time.monotonic()
     if not missing or remaining<2:
