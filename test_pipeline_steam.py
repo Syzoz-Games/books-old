@@ -19,6 +19,12 @@ def fixture():
 
 
 class SteamTests(unittest.TestCase):
+    def test_unconfirmed_platform_requires_verified_game_and_absent_flag(self):
+        item=fixture();item['platforms']={}
+        self.assertEqual(neutral_listing_issue(10,item),{'code':'steam_platform_unavailable','source_result':1,'windows':None})
+        for change in ({'platforms':None},{'platforms':{'windows':'false'}},{'platforms':{'windows':None}},{'appid':11},{'item_type':False}):
+            self.assertIsNone(neutral_listing_issue(10,{**item,**change}))
+
     def test_empty_bulk_title_uses_verified_detail_title(self):
         item=fixture();item['name']=''
         with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'store_items':[item]}}).encode())), patch('catalog_pipeline.steam.confirm_listing_identity_fields',return_value={'name':'Summer Feast','windows':True}):

@@ -72,6 +72,7 @@ function pipeline_valid_steam_exclusion(string $package,mixed $r):bool {
  if(!is_array($r)||!preg_match('/^steam:[1-9][0-9]{0,9}$/D',$package)||($r['appid']??null)!==(int)substr($package,6))return false;
  if(($r['evidence']??null)==='steam_listing_unavailable')return is_int($r['success']??null)&&$r['success']>=0&&$r['success']<=10000&&$r['success']!==1;
  if(($r['evidence']??null)==='steam_title_unavailable')return ($r['success']??null)===1&&($r['title']??null)==='';
+ if(($r['evidence']??null)==='steam_platform_unavailable')return ($r['success']??null)===1&&array_key_exists('windows',$r)&&$r['windows']===null;
  return ($r['evidence']??null)==='steam_store_ineligible'&&($r['success']??null)===1&&((is_int($r['type']??null)&&$r['type']!==0)||($r['windows']??null)===false);
 }
 function pipeline_validate_steam_outcomes(array $packages,array $records,array $details,array $excluded,int $at):void {

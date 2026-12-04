@@ -31,7 +31,7 @@ def neutral_listing_issue(appid, item):
     if observed_appid != appid:
         return None
     kind = item.get('type')
-    platforms = item.get('platforms')
+    platforms = item.get('platforms', {})
     windows = platforms.get('windows') if isinstance(platforms, dict) else None
     if (type(kind) is int and kind != 0) or windows is False:
         issue = {'code': 'steam_ineligible_listing', 'source_result': 1}
@@ -40,6 +40,9 @@ def neutral_listing_issue(appid, item):
         if type(windows) is bool:
             issue['windows'] = windows
         return issue
+    if (type(kind) is int and kind == 0 and type(item.get('item_type')) is int
+            and item['item_type'] == 0 and isinstance(platforms, dict) and 'windows' not in platforms):
+        return {'code': 'steam_platform_unavailable', 'source_result': 1, 'windows': None}
     if (type(kind) is int and kind == 0 and type(item.get('item_type')) is int
             and item['item_type'] == 0 and windows is True
             and isinstance(item.get('name'), str) and not item['name'].strip()):

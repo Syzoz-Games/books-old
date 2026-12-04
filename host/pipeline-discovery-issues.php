@@ -29,7 +29,7 @@ function pipeline_discovery_retry_current(int $cycle,int $slot,string $provider=
 function pipeline_apply_steam_discovery_outcomes(int $cycle,array $packages,array $records,array $details,array $excluded,int $at):array {
  $d=catalog_v2_db();return v2_atomic($d,function()use($d,$cycle,$packages,$records,$details,$excluded,$at){
   $result=$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'steam','checked_at'=>$at,'records'=>$records,'details'=>$details]):[];
-  $deferred=[];foreach($excluded as $p=>$e)if(($e['evidence']??null)==='steam_title_unavailable')$deferred[$p]=['code'=>'steam_title_unavailable','checked_at'=>$at];
+  $deferred=[];foreach($excluded as $p=>$e)if(in_array($e['evidence']??null,['steam_title_unavailable','steam_platform_unavailable'],true))$deferred[$p]=['code'=>$e['evidence'],'checked_at'=>$at];
   pipeline_save_discovery_outcomes($d,$cycle,array_values(array_diff($packages,array_keys($deferred))),$deferred,'steam');
   return $result+['excluded_rows'=>count($excluded)-count($deferred),'deferred_discovery_observations'=>count($deferred)];
  });

@@ -68,7 +68,9 @@ class SteamDiscovery(PlayDiscovery):
                 appid = int(package[6:]);item = by_id.get(appid)
                 issue = neutral_listing_issue(appid, item)
                 if issue is not None:
-                    if issue['code'] == 'steam_title_unavailable':
+                    if issue['code'] == 'steam_platform_unavailable':
+                        unavailable[package] = {'evidence':'steam_platform_unavailable','success':1,'appid':appid,'windows':None}
+                    elif issue['code'] == 'steam_title_unavailable':
                         unavailable[package] = {'evidence':'steam_title_unavailable','success':1,'appid':appid,'title':''}
                     elif issue['code'] == 'steam_listing_unavailable':
                         unavailable[package] = {'evidence':'steam_listing_unavailable','success':issue['source_result'],'appid':appid}

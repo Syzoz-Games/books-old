@@ -7,6 +7,20 @@ from test_pipeline_steam import fixture
 
 
 class SteamDiscoveryTests(unittest.TestCase):
+    def test_unconfirmed_windows_is_durable_unknown_not_ineligible(self):
+        item=fixture();item['platforms']={'mac':True}
+        with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:
+            rows,details,excluded,_=self.resolver().resolve(['steam:10'],[],time.monotonic()+90)
+        self.assertEqual(fetch.call_count,3)
+        self.assertEqual((rows,details),({},{}))
+        self.assertEqual(excluded,{'steam:10':{'evidence':'steam_platform_unavailable','success':1,'appid':10,'windows':None}})
+
+    def test_platform_recovered_on_retry_is_imported(self):
+        item=fixture();item['platforms']={}
+        with patch('catalog_pipeline.steam_discovery.fetch_items',side_effect=[{10:item},{10:fixture()}]):
+            rows,_,excluded,_=self.resolver().resolve(['steam:10'],[],time.monotonic()+90)
+        self.assertIn('steam:10',rows);self.assertEqual(excluded,{})
+
     def test_empty_title_retries_then_returns_explicit_incomplete_evidence(self):
         item=fixture();item['name']=''
         with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:

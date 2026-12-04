@@ -17,6 +17,7 @@ function pipeline_validate_outcomes(string $provider,array $packages,array $succ
   elseif($code==='play_non_game_category'){if($provider!=='google_play'||!is_string($r['category']??null)||!preg_match('/^[A-Z][A-Z_]{1,79}$/D',$r['category'])||str_starts_with($r['category'],'GAME_'))throw new InvalidArgumentException('Invalid non-game evidence');}
   elseif($code==='steam_listing_unavailable'){if($provider!=='steam'||!is_int($r['source_result']??null)||$r['source_result']<0||$r['source_result']===1||$r['source_result']>10000)throw new InvalidArgumentException('Invalid unavailable evidence');}
   elseif($code==='steam_title_unavailable'){if($provider!=='steam'||($r['source_result']??null)!==1||($r['title']??null)!=='')throw new InvalidArgumentException('Invalid missing title evidence');}
+  elseif($code==='steam_platform_unavailable'){if($provider!=='steam'||($r['source_result']??null)!==1||!array_key_exists('windows',$r)||$r['windows']!==null)throw new InvalidArgumentException('Invalid missing platform evidence');}
   elseif($code==='steam_ineligible_listing'){if($provider!=='steam'||($r['source_result']??null)!==1||!((is_int($r['type']??null)&&$r['type']!==0)||($r['windows']??null)===false))throw new InvalidArgumentException('Invalid eligibility evidence');}
   else throw new InvalidArgumentException('Unknown deferred outcome');
  }
