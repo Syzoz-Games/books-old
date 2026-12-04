@@ -1,0 +1,4 @@
+<?php
+declare(strict_types=1);
+function mcp_country_schema():array {return ['type'=>'array','items'=>['type'=>'string','minLength'=>2,'maxLength'=>4],'maxItems'=>100,'uniqueItems'=>true,'description'=>'Saved numeric rating countries, matching any selected code. Omit or [] for All; [none] means no saved country score. Use filter_options kind=countries. Not store availability.'];}
+function mcp_country_param(mixed $value):string {if(!is_array($value)||!array_is_list($value)||count($value)>100)throw new InvalidArgumentException('Invalid countries');foreach($value as $code)if(!is_string($code)||!preg_match('/^(?:[A-Z]{2}|none|all)$/D',$code))throw new InvalidArgumentException('Invalid country code');if(in_array('all',$value,true)&&count($value)!==1)throw new InvalidArgumentException('All cannot be combined with country codes');return implode(',',$value);}

@@ -1,0 +1,24 @@
+.country-toggle{display:flex;align-items:center;gap:8px;width:154px;max-width:100%;height:42px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--text);font-size:13px;text-align:left;cursor:pointer}
+.country-toggle>svg{width:17px;height:17px;flex:none;color:var(--muted)}
+.country-toggle #country-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.country-toggle .country-chevron{width:14px;height:14px;transition:transform .15s}
+.country-toggle[aria-expanded=true]{border-color:var(--blue);box-shadow:0 0 0 3px #8cb9ff12}
+.country-toggle[aria-expanded=true] .country-chevron{transform:rotate(180deg)}
+.country-menu{position:fixed;z-index:101;box-sizing:border-box;padding:8px;border:1px solid #8ba5c96b;border-radius:12px;overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--text);box-shadow:0 12px 35px #0006;animation:country-enter .12s ease-out}
+.country-menu[hidden]{display:none}
+.country-menu-heading{margin:4px 8px 9px;color:var(--muted);font-size:10px;font-weight:650;letter-spacing:.04em}
+.country-choice{display:flex;align-items:center;gap:10px;min-height:38px;padding:7px 9px;border-radius:7px;cursor:pointer;font-size:12px}
+.country-choice:hover,.country-choice:focus-within{background:#8cb9ff1c}
+.country-choice:has(input:checked){background:#8cb9ff10;color:var(--blue)}
+.country-flag{width:23px;flex:none;font-size:18px;text-align:center;line-height:1}
+.country-choice-copy{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.country-choice-copy small{font-size:10px;color:var(--muted)}
+.country-choice input{appearance:auto;width:15px;height:15px;padding:0;margin:0;flex:none;accent-color:var(--blue);cursor:pointer}
+.country-options{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.country-done{width:100%;margin-top:7px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--text);font-size:12px;cursor:pointer}
+.country-done:hover{border-color:var(--blue)}
+:root[data-theme=light] .country-menu{border-color:#98a8bd99;box-shadow:0 10px 30px #23364b24}
+@keyframes country-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:650px){.country-toggle{width:100%;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.country-menu{animation:none}.country-toggle .country-chevron{transition:none}}
+.country-field[hidden]{display:none!important}

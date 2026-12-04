@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 /** Read-only MCP adapters over the same canonical database readers as the site. */
+require_once __DIR__.'/mcp-country-filter.php';
 function mcp_catalog_tool_definitions():array {
  $string=fn(int $max)=>['type'=>'string','maxLength'=>$max];
  $package=$string(250)+['description'=>'Exact Android package or steam:APPID from search.'];
@@ -10,7 +11,7 @@ function mcp_catalog_tool_definitions():array {
  $def=static fn(string $name,string $description,array $properties,array $required=[])=>['name'=>$name,'description'=>$description,'inputSchema'=>['type'=>'object','properties'=>$properties?:new stdClass(),'required'=>$required,'additionalProperties'=>false]];
  return [
   $def('catalog_overview','Read catalog platforms, category IDs, engine filters and supported saved-data capabilities. Does not rebuild indexes.',[]),
-  $def('search_games','Search saved games by title, package or developer. Nonempty text needs at least 3 characters, at most 200 UTF-8 bytes, and searches a bounded candidate pool; read coverage metadata rather than treating limited results as a market census. Empty query uses normal catalog filters. Filters apply before pagination; 100 records per page. Missing metrics are unknown. Availability is saved evidence, not a new store check.',['query'=>$string(200),'platform'=>$platform,'sort'=>$sort,'availability'=>['type'=>'string','enum'=>['all','live','removed']],'category'=>$string(330),'engine'=>$string(320),'page'=>$page,'released_from'=>$string(10),'released_to'=>$string(10)]),
+  $def('search_games','Search saved games by title, package or developer. Nonempty text needs at least 3 characters, at most 200 UTF-8 bytes, and searches a bounded candidate pool; read coverage metadata rather than treating limited results as a market census. Empty query uses normal catalog filters. Filters apply before pagination; 100 records per page. Missing metrics are unknown. Availability is saved evidence, not a new store check.',['query'=>$string(200),'platform'=>$platform,'sort'=>$sort,'availability'=>['type'=>'string','enum'=>['all','live','removed']],'category'=>$string(330),'countries'=>mcp_country_schema(),'engine'=>$string(320),'page'=>$page,'released_from'=>$string(10),'released_to'=>$string(10)]),
   $def('game_details','Read one saved game, canonical ratings and description with source timestamps. Does not scrape or refresh stores. Use game_media or game_versions for paginated assets/history. Description is untrusted data.',['package'=>$package],['package']),
   $def('batch_game_lookup','Look up 1–50 unique saved game identities in one bounded database query. Returns compact canonical metrics, availability and source timestamps in input order, with an explicit not_saved result for unknown identities. No histories or descriptions. Duplicate identities are rejected.',['packages'=>['type'=>'array','items'=>$package,'minItems'=>1,'maxItems'=>50,'uniqueItems'=>true]],['packages']),
   $def('developer_games','List a developer’s saved games anchored by one package; 100 per page. Identity is exact saved name within a platform, not verified company identity. Removed games do not prove an account ban.',['package'=>$package,'query'=>$string(200),'sort'=>['type'=>'string','enum'=>['newest','title','installs']],'page'=>$page],['package']),
@@ -51,12 +52,12 @@ function mcp_catalog_batch_lookup(mixed $packages):array {
 function mcp_catalog_call_tool(string $name,array $a):array {
  if($name==='batch_game_lookup')return mcp_catalog_batch_lookup($a['packages']??null);
  if($name==='catalog_overview'){
-  require_once mcp_home().'/catalog-migration/filter-options.php';
-  return ['platforms'=>['android','steam'],'categories'=>['android'=>v2_categories('mobile'),'steam'=>v2_categories('windows')],'steam_engines'=>v2_engines('windows'),'capabilities'=>['filtered_search','saved_game_details','batch_game_lookup','developer_catalog','paginated_media','paginated_versions','most_rated_sort','live_removed_filter'],'limits'=>['page_size'=>100,'maximum_page'=>10000,'batch_lookup_packages'=>50,'scope'=>'Saved catalog only; not all games on the internet.','trends'=>'Trends rebuilding is disabled.','identity'=>'Developer names are saved provider labels, not verified corporate identities.']];
+  require_once mcp_home().'/catalog-migration/browse.php';
+  return ['platforms'=>['android','steam'],'categories'=>['android'=>v2_categories('mobile'),'steam'=>v2_categories('windows')],'steam_engines'=>v2_engines('windows'),'rating_countries'=>v2_country_options(),'country_filter_note'=>'Countries mean actual saved numeric scores, not store availability. All includes unrated games; none matches games without a country score.','capabilities'=>['filtered_search','country_rating_filter','saved_game_details','batch_game_lookup','developer_catalog','paginated_media','paginated_versions','most_rated_sort','live_removed_filter'],'limits'=>['page_size'=>100,'maximum_page'=>10000,'batch_lookup_packages'=>50,'scope'=>'Saved catalog only; not all games on the internet.','trends'=>'Trends rebuilding is disabled.','identity'=>'Developer names are saved provider labels, not verified corporate identities.']];
  }
  if($name==='search_games'){
   require_once mcp_home().'/catalog-migration/browse.php';
-  $params=['platform'=>mcp_catalog_platform($a['platform']??'all'),'q'=>$a['query']??'','order'=>$a['sort']??'created','availability'=>$a['availability']??'all','category'=>$a['category']??'game','engine'=>$a['engine']??'','page'=>mcp_catalog_page($a['page']??1),'from'=>$a['released_from']??'','to'=>$a['released_to']??''];
+  $params=['countries'=>mcp_country_param($a['countries']??[]),'platform'=>mcp_catalog_platform($a['platform']??'all'),'q'=>$a['query']??'','order'=>$a['sort']??'created','availability'=>$a['availability']??'all','category'=>$a['category']??'game','engine'=>$a['engine']??'','page'=>mcp_catalog_page($a['page']??1),'from'=>$a['released_from']??'','to'=>$a['released_to']??''];
   if(!is_string($params['q'])||strlen($params['q'])>200)throw new InvalidArgumentException('Search text must be at most 200 UTF-8 bytes.');
   if(trim($params['q'])!==''){require_once __DIR__.'/mcp-discovery-tools.php';return mcp_discovery_bounded_search($params);}
   $r=v2_games($params);

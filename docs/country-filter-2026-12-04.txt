@@ -1,0 +1,50 @@
+Country filter — deployed December 4, 2026
+
+Country appears immediately after Platform, only for Mobile. All is the default
+and includes every matching game. None means no actual saved numeric country
+score. Multiple countries match any selected country without duplicate games.
+Switching away from Mobile clears the hidden country selection. Clear resets it.
+Top new free is the initial sort in both HTML and the server bootstrap envelope.
+
+Options come from countries represented by existing saved ratings. Country is
+not store availability. Country availability collection remains unfinished.
+Only numeric scores 1–5 with a valid observation timestamp match. Not-rated and
+unavailable rows do not. The authoritative Google Play US score in game_metrics
+is included alongside game_market_ratings. The newer valid US observation wins;
+a regional observation wins a timestamp tie, matching the existing rating UI.
+
+An initial deployment counted not-rated observations and omitted canonical US
+scores. This produced almost identical country totals around 1,844. The corrected
+release includes both sources and excludes empty scores. Read-only validation:
+Brazil 344; US or Brazil 94,850 (counts are a moving catalog snapshot).
+Existing regional market_code index is reused. Added covering country_rating_lookup
+on game_metrics(rating_source,rating_scope,rating,rating_checked_at,game_id), using
+INPLACE / LOCK=NONE with a bounded metadata-lock wait. No saved ratings changed.
+Title bucket pagination now applies country predicates for broad None filters;
+selective country queries sort only matching candidates. Last measured full-page
+queries under active collection: Brazil 24 ms; US/Brazil 2.19 s; None 3.13 s.
+These are server query measurements, not guaranteed browser response times.
+
+MCP uses the same reader via countries arrays in search_games, trend_candidates,
+and competitor_candidates. filter_options kind=countries lists All, None and
+saved numeric rating countries. catalog_overview exposes rating_countries.
+Omitted countries or [] means All; ["none"] means no country scores. Public schemas
+load no database; existing OAuth, read-only behavior and request limits remain.
+
+Validation:
+- SQLite fixtures: canonical-only US, newest explicit no-rating, regional ties,
+  APK exclusion, unknown observations, multiple-country union and None.
+- Read-only MariaDB integration: filter totals/membership, duplicate exclusion,
+  default-All parity, alternate sorts/page 2, Windows exclusion, query plan using
+  existing market_code index. All passed.
+- MCP: 11 isolated HTTP contract tests, discovery tests and country schema tests.
+  On-host adapter checks passed for options, Brazil search, US/None Minecraft
+  text search and Brazil growth candidates. Live HTTP tools/list exposes changes.
+- Live browser: Brazil shows 344, two selections work, Steam hides Country,
+  returning to Mobile resets All. Fresh load shows Top new free; Brazil combined
+  with Top new free returned 79 games. Test tabs closed; user's tab preserved.
+
+Backups:
+/home/syzondmr/catalog-pipeline-release/country-filter-1796414625
+/home/syzondmr/catalog-pipeline-release/country-filter-1796415285
+/home/syzondmr/catalog-pipeline-release/country-mcp-default-1796415462
