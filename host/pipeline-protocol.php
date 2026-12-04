@@ -7,7 +7,8 @@ function pipeline_request(array $request):array {
  $cycle=$request['cycle'];$action=$request['action']??null;
  if(is_string($action)&&str_starts_with($action,'discovery-')){
   pipeline_require_active($cycle,$provider);
-  if($provider==='google_play'&&$action==='discovery-retry-current'&&is_int($request['slot']??null))return pipeline_discovery_retry_current($cycle,$request['slot']);
+  if($action==='discovery-retry-current'&&is_int($request['slot']??null))return pipeline_discovery_retry_current($cycle,$request['slot'],$provider);
+  if($provider==='steam'&&$action==='discovery-retry-submit'&&is_int($request['slot']??null)&&is_array($request['packages']??null)&&is_array($request['records']??null)&&is_array($request['details']??null)&&is_array($request['excluded']??null)&&is_int($request['checked_at']??null))return pipeline_steam_discovery_retry_submit($cycle,$request['slot'],$request['packages'],$request['records'],$request['details'],$request['excluded'],$request['checked_at']);
   if($provider==='google_play'&&$action==='discovery-retry-submit'&&is_int($request['slot']??null)&&is_array($request['packages']??null)&&is_array($request['records']??null)&&is_array($request['excluded']??null)&&is_array($request['deferred']??null))return pipeline_discovery_retry_submit($cycle,$request['slot'],$request['packages'],$request['records'],$request['excluded'],$request['deferred']);
   if($action==='discovery-current'){$q=catalog_v2_db()->prepare('SELECT manifest FROM pipeline_discovery_plans WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$m=$q->fetchColumn();return ['manifest'=>$m===false?null:json_decode($m,true,512,JSON_THROW_ON_ERROR)];}
   if($action==='discovery-pages-current'&&is_array($request['pages']??null))return pipeline_discovery_pages_current($cycle,$provider,$request['pages']);

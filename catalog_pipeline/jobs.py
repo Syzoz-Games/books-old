@@ -60,8 +60,7 @@ def prepare(cycle, provider):
     discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc)
     plan = {'cycle': cycle, 'provider': provider, 'github': provenance(), 'workers': WORKERS,
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
-    if provider == 'google_play':
-        plan['retry_discovery'] = True
+    plan['retry_discovery'] = True
     if provider == 'steam':
         plan['tags'] = tags()
         steam_rankings.plan(RANKS,deadline=deadline)
@@ -107,7 +106,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
     page_attempts, exhausted_pages = {}, []
     errors = {}
     refresh_done = False
-    retry_done = provider != 'google_play' or lane != 0 or not plan.get('retry_discovery', False)
+    retry_done = lane != 0 or not plan.get('retry_discovery', False)
     rankings_done = provider != 'steam'
     owners_done = provider != 'steam' or slot != 0
     ranking_attempts = 0

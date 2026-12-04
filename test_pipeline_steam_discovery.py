@@ -7,6 +7,31 @@ from test_pipeline_steam import fixture
 
 
 class SteamDiscoveryTests(unittest.TestCase):
+    def test_empty_title_retries_then_returns_explicit_incomplete_evidence(self):
+        item=fixture();item['name']=''
+        with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:
+            rows,details,excluded,_=self.resolver().resolve(['steam:10'],[],time.monotonic()+90)
+        self.assertEqual(fetch.call_count,3)
+        self.assertEqual((rows,details),({},{}))
+        self.assertEqual(excluded,{'steam:10':{'evidence':'steam_title_unavailable','success':1,'appid':10,'title':''}})
+
+    def test_recovered_title_clears_transient_incomplete_result(self):
+        item=fixture();item['name']=''
+        with patch('catalog_pipeline.steam_discovery.fetch_items',side_effect=[{10:item},{10:fixture()}]):
+            rows,_,excluded,_=self.resolver().resolve(['steam:10'],[],time.monotonic()+90)
+        self.assertIn('steam:10',rows);self.assertEqual(excluded,{})
+
+    def test_durable_retry_uses_current_source_and_checks_receipt(self):
+        resolver=self.resolver();submitted=[]
+        def call(action,deadline,**fields):
+            if action=='discovery-retry-current':return {'packages':[] if submitted else ['steam:10']}
+            submitted.append(fields);return {'state':'committed','processed':1}
+        resolver.call=call
+        with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:fixture()}):
+            result=resolver.retry_pending(0,time.monotonic()+120)
+        self.assertEqual(result['retried_discovery_identities'],1)
+        self.assertEqual(submitted[0]['records'][0]['appid'],10)
+
     def resolver(self, source=None):
         return SteamDiscovery(1, lambda *a: None, free_status=source, sleep=lambda _:None)
 

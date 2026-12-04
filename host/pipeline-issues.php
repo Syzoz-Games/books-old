@@ -5,7 +5,7 @@ function pipeline_validate_outcomes(string $provider,array $packages,array $succ
  if($deferred&&array_is_list($deferred))throw new InvalidArgumentException('Deferred outcomes must be keyed by package');
  $all=array_merge($success,array_keys($deferred));sort($all,SORT_STRING);$expected=$packages;sort($expected,SORT_STRING);if($all!==$expected)throw new InvalidArgumentException('Observation coverage must match the exact claim');
  foreach($deferred as $p=>$r){
-  if(!is_array($r)||array_diff(array_keys($r),['code','checked_at','category','source_result','type','windows'])||!is_int($r['checked_at']??null)||$r['checked_at']<1||$r['checked_at']>time()+300)throw new InvalidArgumentException('Invalid deferred observation');
+  if(!is_array($r)||array_diff(array_keys($r),['code','checked_at','category','source_result','type','windows','title'])||!is_int($r['checked_at']??null)||$r['checked_at']<1||$r['checked_at']>time()+300)throw new InvalidArgumentException('Invalid deferred observation');
   $code=$r['code']??null;
   if($code==='invalid_saved_identity'){
    $valid=is_string($p)&&strlen($p)<=250&&preg_match($provider==='google_play'?'/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D':'/^steam:[1-9][0-9]{0,9}$/D',$p)&&($provider==='google_play'||(int)substr($p,6)<=4294967295);
@@ -16,6 +16,7 @@ function pipeline_validate_outcomes(string $provider,array $packages,array $succ
   elseif($code==='play_category_unavailable'){if($provider!=='google_play')throw new InvalidArgumentException('Invalid category provider');}
   elseif($code==='play_non_game_category'){if($provider!=='google_play'||!is_string($r['category']??null)||!preg_match('/^[A-Z][A-Z_]{1,79}$/D',$r['category'])||str_starts_with($r['category'],'GAME_'))throw new InvalidArgumentException('Invalid non-game evidence');}
   elseif($code==='steam_listing_unavailable'){if($provider!=='steam'||!is_int($r['source_result']??null)||$r['source_result']<0||$r['source_result']===1||$r['source_result']>10000)throw new InvalidArgumentException('Invalid unavailable evidence');}
+  elseif($code==='steam_title_unavailable'){if($provider!=='steam'||($r['source_result']??null)!==1||($r['title']??null)!=='')throw new InvalidArgumentException('Invalid missing title evidence');}
   elseif($code==='steam_ineligible_listing'){if($provider!=='steam'||($r['source_result']??null)!==1||!((is_int($r['type']??null)&&$r['type']!==0)||($r['windows']??null)===false))throw new InvalidArgumentException('Invalid eligibility evidence');}
   else throw new InvalidArgumentException('Unknown deferred outcome');
  }

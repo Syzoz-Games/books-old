@@ -5,7 +5,7 @@ function pipeline_ranking_known(mixed $packages):array {
 }
 function pipeline_resolve_ranked_games(int $cycle,array $packages,array $records,array $details,array $excluded,int $at):array {
  pipeline_require_active($cycle,'steam');pipeline_validate_steam_outcomes($packages,$records,$details,$excluded,$at);
- $result=$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'steam','checked_at'=>$at,'records'=>$records,'details'=>$details]):[];
+ $result=pipeline_apply_steam_discovery_outcomes($cycle,$packages,$records,$details,$excluded,$at);
  return ['state'=>'resolved','packages'=>$packages,'excluded'=>$excluded,'result'=>$result];
 }
 function pipeline_validate_ranking_audit(array $snapshot):void {

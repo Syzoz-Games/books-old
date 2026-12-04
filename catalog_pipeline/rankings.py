@@ -29,7 +29,8 @@ def database_snapshots(result, excluded=None):
                 evidence = excluded[package]
                 unavailable = evidence.get('evidence')=='steam_listing_unavailable' and type(evidence.get('success')) is int and 0<=evidence['success']<=10000 and evidence['success']!=1
                 ineligible = evidence.get('evidence')=='steam_store_ineligible' and evidence.get('success')==1 and ((type(evidence.get('type')) is int and evidence['type']!=0) or evidence.get('windows') is False)
-                if evidence.get('appid') != appid or not (unavailable or ineligible):
+                unnamed = evidence.get('evidence')=='steam_title_unavailable' and type(evidence.get('success')) is int and evidence['success']==1 and evidence.get('title')==''
+                if evidence.get('appid') != appid or not (unavailable or ineligible or unnamed):
                     raise ValueError('Invalid ranking exclusion')
                 omitted.append({'package': package, 'position': position, **evidence})
             else:

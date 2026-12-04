@@ -9,20 +9,48 @@ function pipeline_validate_discovery_deferred(array $deferred):void {
    throw new InvalidArgumentException('Invalid deferred discovery observation');
  }
 }
-function pipeline_save_discovery_outcomes(PDO $d,int $cycle,array $resolved,array $deferred):void {
- if($resolved){$marks=implode(',',array_fill(0,count($resolved),'?'));$d->prepare("DELETE FROM pipeline_discovery_issues WHERE provider='google_play' AND package IN ($marks)")->execute(array_values($resolved));}
+function pipeline_save_discovery_outcomes(PDO $d,int $cycle,array $resolved,array $deferred,string $provider='google_play'):void {
+ pipeline_provider($provider);
+ if($resolved){$marks=implode(',',array_fill(0,count($resolved),'?'));$d->prepare("DELETE FROM pipeline_discovery_issues WHERE provider=? AND package IN ($marks)")->execute(array_merge([$provider],array_values($resolved)));}
  foreach($deferred as $p=>$r){
-  $d->prepare("INSERT INTO pipeline_discovery_issues(provider,package,retry_slot,last_cycle,code,first_seen,last_seen,evidence) VALUES('google_play',?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE last_cycle=VALUES(last_cycle),code=VALUES(code),last_seen=VALUES(last_seen),attempts=attempts+1,evidence=VALUES(evidence)")
-    ->execute([$p,crc32($p)%60,$cycle,$r['code'],$r['checked_at'],$r['checked_at'],json_encode($r,JSON_THROW_ON_ERROR)]);
+  $d->prepare("INSERT INTO pipeline_discovery_issues(provider,package,retry_slot,last_cycle,code,first_seen,last_seen,evidence) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE last_cycle=VALUES(last_cycle),code=VALUES(code),last_seen=VALUES(last_seen),attempts=attempts+1,evidence=VALUES(evidence)")
+    ->execute([$provider,$p,crc32($p)%60,$cycle,$r['code'],$r['checked_at'],$r['checked_at'],json_encode($r,JSON_THROW_ON_ERROR)]);
  }
 }
 function pipeline_validate_retry_slot(int $slot):void {
  if($slot<0||$slot>=60)throw new InvalidArgumentException('Invalid retry worker slot');
 }
-function pipeline_discovery_retry_current(int $cycle,int $slot):array {
- pipeline_validate_retry_slot($slot);pipeline_require_active($cycle,'google_play');
- $q=catalog_v2_db()->prepare("SELECT package FROM pipeline_discovery_issues WHERE provider='google_play' AND retry_slot=? AND last_cycle<? ORDER BY package LIMIT 50");
- $q->execute([$slot,$cycle]);return ['packages'=>$q->fetchAll(PDO::FETCH_COLUMN)];
+function pipeline_discovery_retry_current(int $cycle,int $slot,string $provider='google_play'):array {
+ pipeline_validate_retry_slot($slot);pipeline_require_active($cycle,$provider);
+ $q=catalog_v2_db()->prepare("SELECT package FROM pipeline_discovery_issues WHERE provider=? AND retry_slot=? AND last_cycle<? ORDER BY package LIMIT 50");
+ $q->execute([$provider,$slot,$cycle]);return ['packages'=>$q->fetchAll(PDO::FETCH_COLUMN)];
+}
+
+function pipeline_apply_steam_discovery_outcomes(int $cycle,array $packages,array $records,array $details,array $excluded,int $at):array {
+ $d=catalog_v2_db();return v2_atomic($d,function()use($d,$cycle,$packages,$records,$details,$excluded,$at){
+  $result=$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'steam','checked_at'=>$at,'records'=>$records,'details'=>$details]):[];
+  $deferred=[];foreach($excluded as $p=>$e)if(($e['evidence']??null)==='steam_title_unavailable')$deferred[$p]=['code'=>'steam_title_unavailable','checked_at'=>$at];
+  pipeline_save_discovery_outcomes($d,$cycle,array_values(array_diff($packages,array_keys($deferred))),$deferred,'steam');
+  return $result+['excluded_rows'=>count($excluded)-count($deferred),'deferred_discovery_observations'=>count($deferred)];
+ });
+}
+function pipeline_steam_discovery_retry_submit(int $cycle,int $slot,array $packages,array $records,array $details,array $excluded,int $at):array {
+ pipeline_validate_retry_slot($slot);pipeline_validate_steam_outcomes($packages,$records,$details,$excluded,$at);
+ // Unlike normal discovery, a retry must provide fresh outcomes even for known identities.
+ $all=array_merge(array_map(fn($r)=>'steam:'.$r['appid'],$records),array_keys($excluded));sort($all,SORT_STRING);
+ if($all!==$packages)throw new InvalidArgumentException('Incomplete Steam retry outcomes');
+ $hash=hash('sha256',json_encode([$slot,$packages,$records,$details,$excluded,$at],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));$d=catalog_v2_db();
+ return v2_atomic($d,function()use($d,$cycle,$slot,$packages,$records,$details,$excluded,$at,$hash){
+  pipeline_require_active($cycle,'steam');
+  $q=$d->prepare("SELECT receipt FROM pipeline_discovery_retry_receipts WHERE cycle_id=? AND provider='steam' AND payload_hash=?");$q->execute([$cycle,$hash]);$saved=$q->fetchColumn();
+  if($saved!==false)return json_decode($saved,true,512,JSON_THROW_ON_ERROR);
+  $marks=implode(',',array_fill(0,count($packages),'?'));
+  $q=$d->prepare("SELECT package FROM pipeline_discovery_issues WHERE provider='steam' AND retry_slot=? AND last_cycle<? AND package IN ($marks) ORDER BY package FOR UPDATE");$q->execute(array_merge([$slot,$cycle],$packages));
+  if($q->fetchAll(PDO::FETCH_COLUMN)!==$packages)throw new InvalidArgumentException('Stale or unowned Steam discovery retry');
+  $result=pipeline_apply_steam_discovery_outcomes($cycle,$packages,$records,$details,$excluded,$at);
+  $reply=['state'=>'committed','processed'=>count($packages),'deferred_observations'=>$result['deferred_discovery_observations'],'result'=>$result];
+  $d->prepare("INSERT INTO pipeline_discovery_retry_receipts(cycle_id,provider,payload_hash,receipt) VALUES(?,'steam',?,?)")->execute([$cycle,$hash,json_encode($reply,JSON_THROW_ON_ERROR)]);return $reply;
+ });
 }
 function pipeline_discovery_retry_submit(int $cycle,int $slot,array $packages,array $records,array $excluded,array $deferred):array {
  pipeline_validate_retry_slot($slot);pipeline_validate_discovery_deferred($deferred);

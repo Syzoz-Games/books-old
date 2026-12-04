@@ -3,7 +3,7 @@ import io
 import json
 from unittest.mock import patch
 import unittest
-from catalog_pipeline.steam import listing_record, fetch_items, query_page, neutral_listing_issue, confirm_windows_support
+from catalog_pipeline.steam import listing_record, fetch_items, query_page, neutral_listing_issue, confirm_listing_identity_fields
 
 
 def fixture():
@@ -19,11 +19,23 @@ def fixture():
 
 
 class SteamTests(unittest.TestCase):
+    def test_empty_bulk_title_uses_verified_detail_title(self):
+        item=fixture();item['name']=''
+        with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'store_items':[item]}}).encode())), patch('catalog_pipeline.steam.confirm_listing_identity_fields',return_value={'name':'Summer Feast','windows':True}):
+            observed=fetch_items([10])[10]
+        self.assertEqual(listing_record(10,observed,1800000000,{})[0]['name'],'Summer Feast')
+
+    def test_empty_title_is_neutral_but_absent_or_mismatched_title_remains_unresolved(self):
+        item=fixture();item['name']=''
+        self.assertEqual(neutral_listing_issue(10,item),{'code':'steam_title_unavailable','source_result':1,'title':''})
+        for change in ({'name':None},{'appid':11},{'item_type':False}):
+            self.assertIsNone(neutral_listing_issue(10,{**item,**change}))
+
     def test_missing_windows_is_confirmed_without_guessing_or_extra_fetch_lanes(self):
         item=fixture();item['platforms']={'mac':True}
         for value in (False,True,None):
             wire={'response':{'store_items':[item]}}
-            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(wire).encode())), patch('catalog_pipeline.steam.confirm_windows_support',return_value=value) as confirm:
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(wire).encode())), patch('catalog_pipeline.steam.confirm_listing_identity_fields',return_value=({'windows':value} if value is not None else {})) as confirm:
                 observed=fetch_items([10],timeout=10)[10]
             self.assertEqual(confirm.call_count,1)
             self.assertLessEqual(confirm.call_args.args[1],5)
@@ -38,15 +50,15 @@ class SteamTests(unittest.TestCase):
                ({**data,'platforms':{}},None),({**data,'platforms':{'windows':0}},None)]
         for observed,expected in cases:
             with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'10':{'success':True,'data':observed}}).encode())):
-                self.assertIs(confirm_windows_support(10,2),expected)
+                self.assertEqual(confirm_listing_identity_fields(10,2),{'windows':expected} if expected is not None else {})
         with patch('catalog_pipeline.steam.urlopen',side_effect=OSError('unavailable')):
-            self.assertIsNone(confirm_windows_support(10,2))
+            self.assertEqual(confirm_listing_identity_fields(10,2),{})
 
     def test_verified_windows_and_expired_budget_do_not_make_supplemental_calls(self):
         for missing in (False,True):
             item=fixture()
             if missing:item['platforms']={}
-            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'store_items':[item]}}).encode())), patch('catalog_pipeline.steam.time.monotonic',side_effect=[100,130] if missing else [100]), patch('catalog_pipeline.steam.confirm_windows_support') as confirm:
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'store_items':[item]}}).encode())), patch('catalog_pipeline.steam.time.monotonic',side_effect=[100,130] if missing else [100]), patch('catalog_pipeline.steam.confirm_listing_identity_fields') as confirm:
                 fetch_items([10],timeout=10)
             confirm.assert_not_called()
 

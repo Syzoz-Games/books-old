@@ -40,6 +40,10 @@ def neutral_listing_issue(appid, item):
         if type(windows) is bool:
             issue['windows'] = windows
         return issue
+    if (type(kind) is int and kind == 0 and type(item.get('item_type')) is int
+            and item['item_type'] == 0 and windows is True
+            and isinstance(item.get('name'), str) and not item['name'].strip()):
+        return {'code': 'steam_title_unavailable', 'source_result': 1, 'title': ''}
     return None
 
 
@@ -180,24 +184,28 @@ def listing_record(appid, item, checked_at, tag_names):
     return row, detail
 
 
-def confirm_windows_support(appid, timeout):
-    """Use an explicit, identity-matched appdetails flag; absence proves nothing."""
+def confirm_listing_identity_fields(appid, timeout):
+    """Supplement only explicit fields from an identity-matched appdetails game."""
     url = 'https://store.steampowered.com/api/appdetails?' + urlencode({'appids': appid, 'cc': 'us', 'l': 'english'})
     try:
         with urlopen(Request(url, headers={'User-Agent': 'SyzozCatalog/2.0'}), timeout=timeout) as response:
             raw = response.read(1_000_001)
         if len(raw) > 1_000_000:
-            return None
+            return {}
         document = json.loads(raw)
         entry = document.get(str(appid)) if isinstance(document, dict) else None
         data = entry.get('data') if isinstance(entry, dict) and entry.get('success') is True else None
         if not isinstance(data, dict) or type(data.get('steam_appid')) is not int or data['steam_appid'] != appid or data.get('type') != 'game':
-            return None
+            return {}
         platforms = data.get('platforms')
         value = platforms.get('windows') if isinstance(platforms, dict) else None
-        return value if type(value) is bool else None
+        fields = {'windows': value} if type(value) is bool else {}
+        name = data.get('name')
+        if isinstance(name, str) and 0 < len(name.strip()) <= 1024:
+            fields['name'] = name.strip()
+        return fields
     except (OSError, ValueError, HTTPException):
-        return None
+        return {}
 
 
 def fetch_items(appids, timeout=30):
@@ -227,14 +235,21 @@ def fetch_items(appids, timeout=30):
                 or type(item.get('appid')) is not int or item['appid'] != appid
                 or type(item.get('type')) is not int or item['type'] != 0
                 or type(item.get('item_type')) is not int or item['item_type'] != 0
-                or not isinstance(platforms, dict) or 'windows' in platforms):
+                or not isinstance(platforms, dict)):
+            continue
+        missing_windows = 'windows' not in platforms
+        missing_name = isinstance(item.get('name'), str) and not item['name'].strip()
+        if not missing_windows and not missing_name:
             continue
         remaining = deadline - time.monotonic()
         if remaining <= 1:
             break
-        windows = confirm_windows_support(appid, min(5, remaining))
-        if windows is not None:
-            by_id[appid] = {**item, 'platforms': {**platforms, 'windows': windows}}
+        fields = confirm_listing_identity_fields(appid, min(5, remaining))
+        if missing_windows and 'windows' in fields:
+            item = {**item, 'platforms': {**platforms, 'windows': fields['windows']}}
+        if missing_name and 'name' in fields:
+            item = {**item, 'name': fields['name']}
+        by_id[appid] = item
     return by_id
 
 

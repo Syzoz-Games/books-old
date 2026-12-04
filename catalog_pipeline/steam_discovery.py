@@ -68,7 +68,9 @@ class SteamDiscovery(PlayDiscovery):
                 appid = int(package[6:]);item = by_id.get(appid)
                 issue = neutral_listing_issue(appid, item)
                 if issue is not None:
-                    if issue['code'] == 'steam_listing_unavailable':
+                    if issue['code'] == 'steam_title_unavailable':
+                        unavailable[package] = {'evidence':'steam_title_unavailable','success':1,'appid':appid,'title':''}
+                    elif issue['code'] == 'steam_listing_unavailable':
                         unavailable[package] = {'evidence':'steam_listing_unavailable','success':issue['source_result'],'appid':appid}
                     else:
                         excluded[package] = {'evidence':'steam_store_ineligible','success':1,'appid':appid,
@@ -99,3 +101,20 @@ class SteamDiscovery(PlayDiscovery):
                     if appid in flags:
                         apply_listing_status(row, details[package], flags[appid])
         return rows, details, excluded, at
+
+    def retry_pending(self, slot, deadline):
+        total = 0
+        while self.worker.clock() < deadline-65:
+            packages = self.call('discovery-retry-current', deadline, slot=slot).get('packages')
+            if (not isinstance(packages, list) or len(packages)>50 or
+                    any(not isinstance(p, str) for p in packages) or len(set(packages))!=len(packages)):
+                raise ValueError('Invalid Steam discovery retry identities')
+            if not packages:
+                return {'state':'drained','retried_discovery_identities':total}
+            rows, details, excluded, at = self.resolve(packages, [], deadline)
+            result = self.call('discovery-retry-submit', deadline, slot=slot, packages=packages,
+                               records=list(rows.values()), details=list(details.values()), excluded=excluded, checked_at=at)
+            if result.get('state')!='committed' or result.get('processed')!=len(packages):
+                raise ValueError('Invalid Steam discovery retry receipt')
+            total += len(packages)
+        raise BudgetExhausted('Steam discovery retries retain unfinished work')

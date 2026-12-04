@@ -71,6 +71,7 @@ function pipeline_commit_discovery_page(int $cycle,string $provider,int $page,in
 function pipeline_valid_steam_exclusion(string $package,mixed $r):bool {
  if(!is_array($r)||!preg_match('/^steam:[1-9][0-9]{0,9}$/D',$package)||($r['appid']??null)!==(int)substr($package,6))return false;
  if(($r['evidence']??null)==='steam_listing_unavailable')return is_int($r['success']??null)&&$r['success']>=0&&$r['success']<=10000&&$r['success']!==1;
+ if(($r['evidence']??null)==='steam_title_unavailable')return ($r['success']??null)===1&&($r['title']??null)==='';
  return ($r['evidence']??null)==='steam_store_ineligible'&&($r['success']??null)===1&&((is_int($r['type']??null)&&$r['type']!==0)||($r['windows']??null)===false);
 }
 function pipeline_validate_steam_outcomes(array $packages,array $records,array $details,array $excluded,int $at):void {
@@ -84,7 +85,7 @@ function pipeline_validate_steam_outcomes(array $packages,array $records,array $
 function pipeline_steam_discovery_submit(int $cycle,int $page,int $offset,array $packages,array $records,array $details,array $excluded,int $at):array {
  if($offset<0)throw new InvalidArgumentException("Invalid offset");
  pipeline_validate_steam_outcomes($packages,$records,$details,$excluded,$at);
- return pipeline_commit_discovery_page($cycle,'steam',$page,$offset,$packages,[$records,$details,$excluded,$at],fn()=>($records?v2_apply_update_envelope(['schema'=>1,'kind'=>'steam','checked_at'=>$at,'records'=>$records,'details'=>$details]):[])+['excluded_rows'=>count($excluded)]);
+ return pipeline_commit_discovery_page($cycle,'steam',$page,$offset,$packages,[$records,$details,$excluded,$at],fn()=>pipeline_apply_steam_discovery_outcomes($cycle,$packages,$records,$details,$excluded,$at));
 }
 
 function pipeline_finish_discovery(int $cycle,string $provider):array {
