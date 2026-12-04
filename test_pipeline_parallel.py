@@ -9,15 +9,17 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
-    def test_fifty_requests_are_actually_concurrent(self):
-        barrier=threading.Barrier(50)
-        def fetch(*args,**kwargs):
-            barrier.wait(timeout=10)
-            return {},{}
-        tracker=FetchActivity(fetch)
-        with ThreadPoolExecutor(max_workers=50) as pool:
-            list(pool.map(lambda n:tracker([str(n)]),range(50)))
-        self.assertEqual(tracker.snapshot(),{'active_fetches':0,'peak_fetches':50,'fetch_calls':50,'fetch_exceptions':0})
+    def test_fifty_and_hundred_requests_are_actually_concurrent(self):
+        for count in (50,100):
+            with self.subTest(count=count):
+                barrier=threading.Barrier(count)
+                def fetch(*args,**kwargs):
+                    barrier.wait(timeout=10)
+                    return {},{}
+                tracker=FetchActivity(fetch)
+                with ThreadPoolExecutor(max_workers=count) as pool:
+                    list(pool.map(lambda n:tracker([str(n)]),range(count)))
+                self.assertEqual(tracker.snapshot(),{'active_fetches':0,'peak_fetches':count,'fetch_calls':count,'fetch_exceptions':0})
 
     def test_host_requests_serialize_without_changing_payloads(self):
         active=peak=0;lock=threading.Lock();seen=[]

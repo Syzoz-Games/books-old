@@ -78,8 +78,8 @@ def read_plan(cycle, provider):
 
 def work(cycle, provider, slot, seconds):
     parallelism = int(os.environ.get('PLAY_REQUEST_PARALLELISM', '1')) if provider == 'google_play' else 1
-    if not 1 <= parallelism <= 50:
-        raise ValueError('Play request parallelism must be 1–50')
+    if not 1 <= parallelism <= 100:
+        raise ValueError('Play request parallelism must be 1–100')
     if parallelism == 1:
         return work_lane(cycle, provider, slot, seconds)
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:

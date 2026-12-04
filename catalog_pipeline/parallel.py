@@ -11,7 +11,7 @@ from .worker import fetch_play, PendingWork
 
 
 class SerializedRPC:
-    """FIFO host access. Busy responses cool down the entire job, not 50 lanes."""
+    """FIFO host access. Busy responses cool down the entire job, not every lane."""
     def __init__(self, rpc):
         self.rpc = rpc
         self.condition = threading.Condition()
@@ -76,8 +76,8 @@ class FetchActivity:
 
 
 def run_lanes(count, rpc, run_lane, seconds):
-    if type(count) is not int or not 1 <= count <= 50:
-        raise ValueError('Expected 1–50 independent lanes')
+    if type(count) is not int or not 1 <= count <= 100:
+        raise ValueError('Expected 1–100 independent lanes')
     deadline = time.monotonic()+seconds
     host_rpc, fetch = SerializedRPC(rpc), FetchActivity()
     results, failures = [], {}

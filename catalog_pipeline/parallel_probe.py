@@ -1,4 +1,4 @@
-"""Read-only GitHub exercise of the production 50-lane provider fetch path."""
+"""Read-only GitHub exercise of the production concurrent provider fetch path."""
 import json
 import os
 from pathlib import Path
@@ -9,14 +9,17 @@ from play_discovery import manifest, sitemap, sitemap_url
 
 
 def prepare():
+    count=int(os.environ.get('PROBE_PARALLELISM','50'))
+    if count not in (50,100):raise ValueError('Expected 50 or 100 probe lanes')
     tag,pages=manifest()
-    Path('parallel-probe-plan.json').write_text(json.dumps({'snapshot':tag,'pages':pages,'start_at':time.time()+180}))
+    Path('parallel-probe-plan.json').write_text(json.dumps({'snapshot':tag,'pages':pages,'parallelism':count,'start_at':time.time()+180}))
 
 
 def probe():
     plan=json.loads(Path('parallel-probe-plan.json').read_text())
     slot=int(os.environ['WORKER_SLOT'])
-    barrier=threading.Barrier(50)
+    count=plan['parallelism']
+    barrier=threading.Barrier(count)
     lock=threading.Lock();observations=[];started=time.time()
     def lane(number,host_rpc,fetch,deadline):
         page=slot+60*number
@@ -39,9 +42,9 @@ def probe():
             if errors:raise RuntimeError('Unresolved provider observations: '+json.dumps(errors)[:1000])
         with lock:observations.append({'page':page,'ids':len(packages),'calls':calls,'games':games,'excluded':excluded,'started_at':first,'finished_at':time.time()})
         return {'discovery_pages':0,'phases':[]}
-    report={'slot':slot,'configured_lanes':50,'started_at':started}
+    report={'slot':slot,'configured_lanes':count,'started_at':started}
     try:
-        report.update(run_lanes(50,lambda *args: (_ for _ in ()).throw(AssertionError('Read-only probe must not contact host')),lane,540))
+        report.update(run_lanes(count,lambda *args: (_ for _ in ()).throw(AssertionError('Read-only probe must not contact host')),lane,540))
     except Exception as error:
         report.update(state='failed',error=type(error).__name__+': '+str(error)[:4000])
     finally:
@@ -55,6 +58,7 @@ def summarize():
     reports=[json.loads(p.read_text()) for p in Path('probe-results').glob('parallel-probe-*.json')]
     result={'jobs':len(reports),'failed_slots':[r['slot'] for r in reports if r['state']!='complete'],
             'peaks':{r['slot']:r.get('peak_fetches') for r in reports},
+            'fetch_spans_seconds':{r['slot']:round(max(p['finished_at'] for p in r['pages'])-min(p['started_at'] for p in r['pages']),3) for r in reports if r['pages']},
             'ids':sum(p['ids'] for r in reports for p in r['pages']),
             'fetch_calls':sum(p['calls'] for r in reports for p in r['pages']),
             'valid_games':sum(p['games'] for r in reports for p in r['pages']),

@@ -1,6 +1,12 @@
-name: Google Play 50-request test
+name: Google Play parallel-request test
 on:
   workflow_dispatch:
+    inputs:
+      parallelism:
+        description: Concurrent provider requests per job
+        type: choice
+        options: ['50', '100']
+        default: '50'
 permissions:
   contents: read
 concurrency:
@@ -16,6 +22,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m catalog_pipeline.parallel_probe prepare
+        env:
+          PROBE_PARALLELISM: ${{ inputs.parallelism }}
       - uses: actions/upload-artifact@v4
         with:
           name: parallel-probe-plan
@@ -38,7 +46,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: parallel-probe-plan
-      - name: Exercise fifty simultaneous production fetches
+      - name: Exercise concurrent production fetches
         env:
           WORKER_SLOT: ${{ matrix.worker }}
         run: python -m catalog_pipeline.parallel_probe probe
