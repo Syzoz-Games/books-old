@@ -18,6 +18,10 @@ class NonGameListing(ValueError):
         self.category = category
 
 
+class CategoryUnavailable(ValueError):
+    """An identified listing explicitly omits both requested category fields."""
+
+
 def nested(value, *path):
     try:
         for key in path:
@@ -198,6 +202,10 @@ def listing_record(data, package, checked_at):
         category = field(80, 0, 0, 2)
         if isinstance(category, str) and re.fullmatch(r'[A-Z][A-Z_]+', category) and not category.startswith('GAME_'):
             raise NonGameListing(category)
+        projection = nested(data, 1, 3, '40', 0)
+        if (field(80) is None and field(119) is None and isinstance(projection, list)
+                and 80 in projection and 119 in projection):
+            raise CategoryUnavailable('Requested Play categories unavailable')
         raise ValueError('Listing is not a verified game')
     metadata = {'package_name': package, 'title': title}
     for name, value in [('developer', field(69, 0)), ('version_name', field(141, 0, 0, 0))]:
@@ -329,6 +337,8 @@ def parse_response(body, packages, checked_at, discovery=False):
                     records[package] = {'availability': 'excluded', 'evidence': 'play_non_game_category', 'category': error.category}
                 else:
                     errors[package] = {'code':'play_non_game_category','category':error.category}
+            except CategoryUnavailable:
+                errors[package] = {'code': 'play_category_unavailable', 'checked_at': checked_at}
             except (ValueError, TypeError, IndexError, KeyError, OverflowError, OSError) as error:
                 errors[package] = str(error)
     for package in packages:

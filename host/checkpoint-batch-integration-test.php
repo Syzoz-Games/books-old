@@ -3,7 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/pipeline-protocol.php';require __DIR__.'/checkpoint-batch.php';
 $d=catalog_v2_db();
 // Every mutable table used below is connection-local. No production writes.
-foreach(['pipeline_control','pipeline_cycles','pipeline_runs','pipeline_discovery_plans','pipeline_discovery_pages'] as $table){$ddl=$d->query('SHOW CREATE TABLE '.$table)->fetch(PDO::FETCH_NUM)[1];$d->exec(preg_replace('/^CREATE TABLE /','CREATE TEMPORARY TABLE ',$ddl,1));}
+foreach(['pipeline_control','pipeline_cycles','pipeline_runs','pipeline_discovery_plans','pipeline_discovery_pages','pipeline_discovery_issues','pipeline_discovery_retry_receipts'] as $table){$ddl=$d->query('SHOW CREATE TABLE '.$table)->fetch(PDO::FETCH_NUM)[1];$d->exec(preg_replace('/^CREATE TABLE /','CREATE TEMPORARY TABLE ',$ddl,1));}
 $d->exec('CREATE TEMPORARY TABLE games(id BIGINT,platform VARCHAR(16),package VARCHAR(250),KEY(package))');
 $d->exec("INSERT INTO pipeline_cycles(id,state,created_at) VALUES(1,'play',1)");$d->exec('INSERT INTO pipeline_control VALUES(1,1,0)');
 $sha=str_repeat('a',40);$ticket=pipeline_register_dispatch(1,'google_play',$sha,str_repeat('b',64));

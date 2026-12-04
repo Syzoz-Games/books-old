@@ -171,7 +171,7 @@ class Worker:
             deferred = dict(invalid)
             for package in remaining:
                 reason = failures.get(package)
-                if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','steam_listing_unavailable','steam_ineligible_listing'):
+                if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','play_category_unavailable','steam_listing_unavailable','steam_ineligible_listing'):
                     detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows')}
                 else:
                     detail = {'code':'provider_read_failed'}

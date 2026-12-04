@@ -5,7 +5,7 @@ declare(strict_types=1);
 function checkpoint_is_read_only(array $request):bool {
  return ($request['schema']??null)===2&&($request['provider']??null)==='google_play'
   &&in_array($request['action']??null,['discovery-current','discovery-pages-current',
-      'discovery-page-current','discovery-known','status'],true);
+      'discovery-page-current','discovery-known','discovery-retry-current','status'],true);
 }
 /** Binding locks one provenance row with FOR UPDATE and never touches catalog
  * records. Let that database lock serialize it; bulk saves must not starve startup. */

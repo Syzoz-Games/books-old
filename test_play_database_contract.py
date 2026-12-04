@@ -239,6 +239,29 @@ class PlayDatabaseContractTests(unittest.TestCase):
         records, errors = parse_response(b'network challenge', [PACKAGE], NOW)
         self.assertFalse(records); self.assertIn(PACKAGE, errors)
 
+    def test_missing_requested_categories_are_unresolved_not_excluded(self):
+        data = fixture();data[1][2][79] = None
+        data[1][3]['40'] = [list(FIELDS)]
+        for sparse in (False, True):
+            if sparse:
+                data[1][2] = [{str(i+1): v for i,v in enumerate(data[1][2]) if v is not None}]
+            for discovery in (False, True):
+                records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=discovery)
+                self.assertEqual(records, {})
+                self.assertEqual(errors, {PACKAGE: {'code': 'play_category_unavailable', 'checked_at': NOW}})
+
+    def test_unknown_category_shape_or_unconfirmed_projection_stays_failure(self):
+        for category in (None, [], {'unexpected': 'value'}):
+            data = fixture();data[1][2][79] = category
+            for projection in (None, [[80]], [[119]], [[80,119]]):
+                data[1][3]['40'] = projection
+                records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=True)
+                if category is None and projection == [[80,119]]:
+                    self.assertEqual(errors[PACKAGE]['code'], 'play_category_unavailable')
+                else:
+                    self.assertIsInstance(errors[PACKAGE], str)
+                self.assertFalse(records)
+
     def test_duplicate_and_unsolicited_identity(self):
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
             parse_response(response(fixture()) + b'\n' + response(fixture()), [PACKAGE], NOW)

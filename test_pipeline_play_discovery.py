@@ -69,6 +69,38 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
             with self.assertRaises(PendingWork):self.worker().run_page(self.plan,0,200)
         self.assertEqual(fetch.call_count,3)
         self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+
+    def test_missing_category_is_retried_then_saved_as_deferred(self):
+        outcome=({}, {self.package:{'code':'play_category_unavailable','checked_at':123}})
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',return_value=outcome) as fetch:
+            self.assertEqual(self.worker().run_page(self.plan,0,200)['processed'],1)
+        self.assertEqual(fetch.call_count,3)
+        submitted=next(p for p in self.calls if p['action']=='discovery-submit')
+        self.assertEqual(submitted['records'],{})
+        self.assertEqual(submitted['excluded'],{})
+        self.assertEqual(submitted['deferred'],outcome[1])
+
+    def test_missing_category_followed_by_outage_does_not_advance(self):
+        missing=({}, {self.package:{'code':'play_category_unavailable','checked_at':123}})
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',side_effect=[missing,OSError('offline'),OSError('offline')]):
+            with self.assertRaises(PendingWork):self.worker().run_page(self.plan,0,200)
+        self.assertNotIn('discovery-submit',[p['action'] for p in self.calls])
+
+    def test_retry_queue_revisits_identity_without_sitemap_membership(self):
+        calls=[]
+        def rpc(payload,timeout):
+            calls.append(payload)
+            if payload['action']=='discovery-retry-current':
+                return {'packages':[] if len(calls)>1 else [self.package]}
+            if payload['action']=='discovery-retry-submit':return {'state':'committed','processed':1}
+            self.fail(payload['action'])
+        worker=PlayDiscovery(2,rpc,clock=lambda:0,sleep=lambda _:None,
+                             fetch=lambda *a,**k:({self.package:{'availability':'excluded','evidence':'play_rpc_not_found'}},{}))
+        with patch('catalog_pipeline.discovery.sitemap') as sitemap:
+            self.assertEqual(worker.retry_pending(3,200),{'state':'drained','retried_discovery_identities':1})
+            sitemap.assert_not_called()
+        self.assertEqual(calls[1]['packages'],[self.package])
+        self.assertEqual(calls[1]['deferred'],{})
     def test_retry_stops_at_deadline(self):
         def fetch(*a,**k):self.clock=80;return {},{self.package:'bad'}
         with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.discovery.fetch_play',side_effect=fetch) as mocked:

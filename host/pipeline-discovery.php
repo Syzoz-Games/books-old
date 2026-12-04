@@ -1,5 +1,5 @@
 <?php
-declare(strict_types=1);require_once __DIR__.'/pipeline-submit.php';
+declare(strict_types=1);require_once __DIR__.'/pipeline-submit.php';require_once __DIR__.'/pipeline-discovery-issues.php';
 function pipeline_require_active(int $cycle,string $provider):void {
  pipeline_provider($provider);$q=catalog_v2_db()->prepare('SELECT c.state,x.paused FROM pipeline_control x JOIN pipeline_cycles c ON c.id=x.active_cycle WHERE x.id=1 AND c.id=?');$q->execute([$cycle]);$r=$q->fetch();
  if(!$r||(int)$r['paused']||$r['state']!==($provider==='google_play'?'play':'steam'))throw new RuntimeException('Provider stage is not active');
@@ -45,11 +45,18 @@ function pipeline_discovery_known(array $packages,string $provider='google_play'
  foreach($packages as $p)if(!is_string($p)||strlen($p)>250||!preg_match($provider==='google_play'?'/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D':'/^steam:[1-9][0-9]{0,9}$/D',$p))throw new InvalidArgumentException('Invalid package');
  $marks=implode(',',array_fill(0,count($packages),'?'));$q=catalog_v2_db()->prepare("SELECT package FROM games WHERE platform=? AND package IN ($marks)");$q->execute(array_merge([$platform],$packages));return $q->fetchAll(PDO::FETCH_COLUMN);
 }
-function pipeline_discovery_submit(int $cycle,int $page,int $offset,array $packages,array $records,array $excluded):array {
+function pipeline_discovery_submit(int $cycle,int $page,int $offset,array $packages,array $records,array $excluded,array $deferred=[]):array {
+ pipeline_validate_discovery_deferred($deferred);
  $known=pipeline_discovery_known($packages);$ordered=$packages;sort($ordered,SORT_STRING);if($ordered!==$packages||$offset<0)throw new InvalidArgumentException('Discovery chunks must be sorted');
- $all=array_merge(array_keys($records),array_keys($excluded),$known);$all=array_values(array_unique($all));sort($all,SORT_STRING);if($all!==$packages||array_intersect(array_keys($records),array_keys($excluded)))throw new InvalidArgumentException('Incomplete discovery outcomes');
+ if(array_intersect(array_keys($deferred),array_merge(array_keys($records),array_keys($excluded))))throw new InvalidArgumentException('Overlapping discovery outcomes');
+ $all=array_merge(array_keys($records),array_keys($excluded),array_keys($deferred),$known);$all=array_values(array_unique($all));sort($all,SORT_STRING);if($all!==$packages||array_intersect(array_keys($records),array_keys($excluded)))throw new InvalidArgumentException('Incomplete discovery outcomes');
  foreach($excluded as $p=>$e)if(!is_array($e)||!in_array($e['evidence']??null,['play_rpc_not_found','play_non_game_category'],true))throw new InvalidArgumentException('Unverified discovery exclusion');
- return pipeline_commit_discovery_page($cycle,'google_play',$page,$offset,$packages,[$records,$excluded],fn()=>$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>$records]):[]);
+ $payload=[$records,$excluded];if($deferred)$payload[]=$deferred;
+ return pipeline_commit_discovery_page($cycle,'google_play',$page,$offset,$packages,$payload,function()use($cycle,$records,$excluded,$deferred,$known){
+  $result=$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>$records]):[];
+  pipeline_save_discovery_outcomes(catalog_v2_db(),$cycle,array_values(array_diff(array_unique(array_merge($known,array_keys($records),array_keys($excluded))),array_keys($deferred))),$deferred);
+  return $deferred?$result+['deferred_discovery_observations'=>count($deferred)]:$result;
+ });
 }
 function pipeline_commit_discovery_page(int $cycle,string $provider,int $page,int $offset,array $packages,array $payload,Closure $apply):array {
  $hash=hash('sha256',json_encode([$packages,$payload],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));$d=catalog_v2_db();

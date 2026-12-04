@@ -76,39 +76,65 @@ class PlayDiscovery:
             if not isinstance(known, list) or set(known)-set(chunk):
                 raise ValueError('Invalid known identity reply')
             needed = [p for p in chunk if p not in known]
-            records, excluded = {}, {}
-            for attempt in range(3):
-                if not needed:
-                    break
-                if self.worker.clock() >= deadline-35:
-                    raise PendingWork('Discovery listing reads reached deadline')
-                try:
-                    found, errors = self.fetch(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
-                except (OSError, ValueError, HTTPException) as error:
-                    print(json.dumps({'phase':'provider_retry','lane':'discovery','page':number,'attempt':attempt+1,
-                                      'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
-                                      'packages':len(needed)}),flush=True)
-                    found, errors = {}, {p: 'Provider response unavailable' for p in needed}
-                if set(found)-set(needed) or set(errors)-set(needed) or set(found)&set(errors):
-                    raise ValueError('Invalid discovery response coverage')
-                for p, row in found.items():
-                    if row.get('availability') in ('removed', 'excluded'):
-                        excluded[p] = row
-                    else:
-                        records[p] = row
-                needed = [p for p in needed if p not in found]
-                if needed and attempt < 2:
-                    delay=2**(attempt+1)
-                    if self.worker.clock()+delay >= deadline-35:
-                        raise PendingWork('Discovery retry reached deadline')
-                    self.worker.sleep(delay)
-            if needed:
-                summary = {p: errors.get(p, 'Missing provider observation') for p in needed[:8]}
-                raise PendingWork(f'Page {number}: {len(needed)} discovery identities unresolved: '+json.dumps(summary, ensure_ascii=True))
+            records, excluded, deferred = self.resolve(needed, deadline, number)
             receipt = self.call('discovery-submit', deadline, page=number, offset=offset,
-                                packages=chunk, records=records, excluded=excluded)
+                                packages=chunk, records=records, excluded=excluded, deferred=deferred)
             if receipt.get('processed') != offset+len(chunk):
                 raise ValueError('Invalid discovery receipt')
             offset = receipt['processed']
         self.page_states[number] = {'processed':offset, 'total':len(packages)}
         return {'page': number, 'processed': offset}
+
+    def resolve(self, needed, deadline, number="retry"):
+        records, excluded = {}, {}
+        for attempt in range(3):
+            if not needed:
+                break
+            if self.worker.clock() >= deadline-35:
+                raise PendingWork('Discovery listing reads reached deadline')
+            try:
+                found, errors = self.fetch(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
+            except (OSError, ValueError, HTTPException) as error:
+                print(json.dumps({'phase':'provider_retry','lane':'discovery','page':number,'attempt':attempt+1,
+                                  'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
+                                  'packages':len(needed)}),flush=True)
+                found, errors = {}, {p: 'Provider response unavailable' for p in needed}
+            if set(found)-set(needed) or set(errors)-set(needed) or set(found)&set(errors):
+                raise ValueError('Invalid discovery response coverage')
+            for p, row in found.items():
+                if row.get('availability') in ('removed', 'excluded'):
+                    excluded[p] = row
+                else:
+                    records[p] = row
+            needed = [p for p in needed if p not in found]
+            if needed and attempt < 2:
+                delay=2**(attempt+1)
+                if self.worker.clock()+delay >= deadline-35:
+                    raise PendingWork('Discovery retry reached deadline')
+                self.worker.sleep(delay)
+        deferred = {p: errors[p] for p in needed if isinstance(errors.get(p), dict) and errors[p].get('code') == 'play_category_unavailable'}
+        needed = [p for p in needed if p not in deferred]
+        if needed:
+            summary = {p: errors.get(p, 'Missing provider observation') for p in needed[:8]}
+            raise PendingWork(f'Page {number}: {len(needed)} discovery identities unresolved: '+json.dumps(summary, ensure_ascii=True))
+        return records, excluded, deferred
+
+    def retry_pending(self, slot, deadline):
+        """Revisit durable unknown-category identities once per later cycle."""
+        total = 0
+        while self.worker.clock() < deadline-65:
+            reply = self.call('discovery-retry-current', deadline, slot=slot)
+            packages = reply.get('packages')
+            if (not isinstance(packages, list) or len(packages) > 50 or
+                    any(not isinstance(p, str) for p in packages) or
+                    len(set(packages)) != len(packages)):
+                raise ValueError('Invalid discovery retry identities')
+            if not packages:
+                return {'state': 'drained', 'retried_discovery_identities': total}
+            records, excluded, deferred = self.resolve(packages, deadline)
+            result = self.call('discovery-retry-submit', deadline, slot=slot,
+                               packages=packages, records=records, excluded=excluded, deferred=deferred)
+            if result.get('state') != 'committed' or result.get('processed') != len(packages):
+                raise ValueError('Invalid discovery retry receipt')
+            total += len(packages)
+        raise BudgetExhausted('Discovery retries retain unfinished work')

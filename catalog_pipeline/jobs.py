@@ -60,6 +60,8 @@ def prepare(cycle, provider):
     discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc)
     plan = {'cycle': cycle, 'provider': provider, 'github': provenance(), 'workers': WORKERS,
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
+    if provider == 'google_play':
+        plan['retry_discovery'] = True
     if provider == 'steam':
         plan['tags'] = tags()
         steam_rankings.plan(RANKS,deadline=deadline)
@@ -105,6 +107,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
     page_attempts, exhausted_pages = {}, []
     errors = {}
     refresh_done = False
+    retry_done = provider != 'google_play' or lane != 0 or not plan.get('retry_discovery', False)
     rankings_done = provider != 'steam'
     owners_done = provider != 'steam' or slot != 0
     ranking_attempts = 0
@@ -164,6 +167,18 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                         # A slice deadline is not completion. Only the explicit
                         # host-drained response can clear this pending lane.
                         print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)
+            if not retry_done and time.monotonic() < deadline-70:
+                try:
+                    result = discovery.retry_pending(slot, min(deadline-5, time.monotonic()+180))
+                    if not isinstance(result, dict) or result.get('state') != 'drained':
+                        raise RuntimeError('Unexpected discovery retry result')
+                    retry_done = True
+                    errors.pop('discovery_retries', None)
+                    print(json.dumps(result), flush=True)
+                except (PendingWork, OSError) as error:
+                    if not isinstance(error, (BudgetExhausted, CheckpointWait)):
+                        errors['discovery_retries'] = str(error)[:250]
+                    print(json.dumps({'phase': 'discovery_retry_pending', 'error': str(error)[:250]}), flush=True)
             # Rankings still precede ownership. Increase a slow partition's
             # allowance on later rounds; give it the rest when other lanes finish.
             if not rankings_done and time.monotonic() < deadline-70:
@@ -194,7 +209,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                 except (PendingWork, OSError, ValueError) as error:
                     if not isinstance(error, BudgetExhausted):errors['owners'] = str(error)[:250]
                     print(json.dumps({'phase':'owners_pending','error':str(error)[:250]}), flush=True)
-            if refresh_done and rankings_done and owners_done and not pages:
+            if refresh_done and retry_done and rankings_done and owners_done and not pages:
                 if exhausted_pages and not final_discovery_attempted and time.monotonic() < deadline-70:
                     # A legitimate slow page must not be trapped forever by the
                     # fairness quantum. Once all other work has drained, allow
@@ -209,7 +224,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
             elapsed = time.monotonic()-round_started
             if elapsed < 5 and time.monotonic() < deadline-70:
                 time.sleep(min(5-elapsed,max(0,deadline-time.monotonic()-70)))
-        pending_phases = [name for name,done in [('refresh',refresh_done),('rankings',rankings_done),('owners',owners_done)] if not done]
+        pending_phases = [name for name,done in [('refresh',refresh_done),('rankings',rankings_done),('owners',owners_done),('discovery_retries',retry_done)] if not done]
         if errors:
             raise PendingWork('Worker has unresolved failures: '+json.dumps(errors))
         return {'state':'checkpointed' if pages or exhausted_pages or pending_phases else 'complete',
@@ -292,7 +307,7 @@ def read_reports(cycle, provider):
             saved.get('run_id') != current['run_id'] or saved.get('sha') != current['sha'] or
             type(saved.get('attempt')) is not int or not 1 <= saved['attempt'] <= current['attempt']):
             raise ValueError('Invalid worker checkpoint provenance')
-        if type(report.get('discovery_pages')) is not int or report['discovery_pages']<0 or not isinstance(report.get('phases'),list) or any(x not in ('refresh','rankings','owners') for x in report['phases']):
+        if type(report.get('discovery_pages')) is not int or report['discovery_pages']<0 or not isinstance(report.get('phases'),list) or any(x not in ('refresh','rankings','owners','discovery_retries') for x in report['phases']):
             raise ValueError('Invalid worker checkpoint state')
         pending = bool(report['discovery_pages'] or report['phases'])
         if pending != (report['state']=='checkpointed'):

@@ -20,8 +20,10 @@ function pipeline_stage_status(int $cycle,string $provider):array {
  $q=$d->prepare("SELECT state,COUNT(*) n FROM pipeline_batches WHERE cycle_id=? AND provider=? GROUP BY state");$q->execute([$cycle,$provider]);$counts=['done'=>0,'leased'=>0];foreach($q as $r)$counts[$r['state']]=(int)$r['n'];
  $ownersDone=true;if($provider==='steam'){$q=$d->prepare('SELECT state FROM pipeline_owner_runs WHERE cycle_id=?');$q->execute([$cycle]);$ownersDone=$q->fetchColumn()==='done';}
  $q=$d->prepare('SELECT COUNT(*) FROM pipeline_observation_issues WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$deferred=(int)$q->fetchColumn();
- $pending=array_sum($counts)-$counts['done'];$ready=(bool)$stage['scan_done']&&(bool)$stage['discovery_done']&&($provider!=='steam'||(bool)$stage['rankings_done'])&&$pending===0&&$ownersDone;
- return ['ready'=>$ready,'owners_done'=>$ownersDone,'deferred_observations'=>$deferred,'batches'=>$counts,'pending'=>$pending,'scan_done'=>(bool)$stage['scan_done'],'discovery_done'=>(bool)$stage['discovery_done'],'rankings_done'=>(bool)$stage['rankings_done'],'cursor_id'=>(int)$stage['cursor_id'],'max_game_id'=>(int)$stage['max_game_id']];
+ $discoveryDeferred=0;$discoveryDue=0;
+ if($provider==='google_play'){$q=$d->prepare("SELECT COUNT(*) total,COALESCE(SUM(last_cycle<?),0) due FROM pipeline_discovery_issues WHERE provider='google_play'");$q->execute([$cycle]);$r=$q->fetch();$discoveryDeferred=(int)$r['total'];$discoveryDue=(int)$r['due'];}
+ $pending=array_sum($counts)-$counts['done'];$ready=(bool)$stage['scan_done']&&(bool)$stage['discovery_done']&&($provider!=='steam'||(bool)$stage['rankings_done'])&&$pending===0&&$ownersDone&&$discoveryDue===0;
+ return ['ready'=>$ready,'owners_done'=>$ownersDone,'deferred_observations'=>$deferred,'deferred_discovery_observations'=>$discoveryDeferred,'discovery_retries_due'=>$discoveryDue,'batches'=>$counts,'pending'=>$pending,'scan_done'=>(bool)$stage['scan_done'],'discovery_done'=>(bool)$stage['discovery_done'],'rankings_done'=>(bool)$stage['rankings_done'],'cursor_id'=>(int)$stage['cursor_id'],'max_game_id'=>(int)$stage['max_game_id']];
 }
 /** Caller must have verified the exact current GitHub run completed successfully. */
 function pipeline_advance_provider(int $cycle,string $provider):array {
