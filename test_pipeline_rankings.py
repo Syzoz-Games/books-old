@@ -9,6 +9,30 @@ from steam_rankings import SOURCES
 
 
 class RankingsTests(unittest.TestCase):
+    def test_rate_limit_survives_work_slice_boundary(self):
+        import io
+        from urllib.error import HTTPError
+        import steam_rankings as rankings
+        clock=[100.0];attempts=[]
+        def fetch(*args,**kwargs):
+            attempts.append(clock[0])
+            if len(attempts)==1:
+                raise HTTPError('https://store.steampowered.com/search/results/',429,'throttled',{'Retry-After':'120'},None)
+            return io.BytesIO(b'{"success":1}')
+        def sleep(seconds):clock[0]+=seconds
+        with patch.dict(rankings._SOURCE_RETRY_AT,{},clear=True),patch.object(rankings,'urlopen',side_effect=fetch),patch.object(rankings.time,'monotonic',side_effect=lambda:clock[0]),patch.object(rankings.time,'sleep',side_effect=sleep),patch.object(rankings.random,'random',return_value=0),patch('builtins.print'):
+            with self.assertRaises(rankings.RankingValidationTimeout):rankings.request('https://store.steampowered.com/search/results/',deadline=110)
+            clock[0]=105
+            with self.assertRaises(rankings.RankingValidationTimeout):rankings.request('https://store.steampowered.com/search/results/',deadline=200)
+            self.assertEqual(attempts,[100])
+            self.assertEqual(rankings.request('https://store.steampowered.com/search/results/',deadline=300),{'success':1})
+            self.assertEqual(attempts,[100,220])
+    def test_source_cooldown_does_not_delay_host_publication(self):
+        import io
+        import steam_rankings as rankings
+        with patch.dict(rankings._SOURCE_RETRY_AT,{'store.steampowered.com':1000},clear=True),patch.object(rankings.time,'monotonic',return_value=100),patch.object(rankings.time,'sleep') as sleep,patch.object(rankings,'urlopen',return_value=io.BytesIO(b'{"status":"published"}')):
+            self.assertEqual(rankings.request('https://syzoz.com/chart/steam-rankings-sync.php',deadline=200),{'status':'published'})
+            sleep.assert_not_called()
     def fixture(self):
         return {'files': {name: {'10': 1, '20': 3} for name in SOURCES},
                 'totals': {name: 3 for name in SOURCES}, 'finished': 1800000000, 'skipped': {}}

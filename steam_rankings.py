@@ -25,6 +25,8 @@ WORKERS = 60
 ENDPOINT = 'https://store.steampowered.com/search/results/'
 UPLOAD = 'https://syzoz.com/chart/steam-rankings-sync.php'
 RETRYABLE_HTTP_STATUS = (408, 429, 500, 502, 503, 504)
+# Preserve source throttling when a bounded work slice returns to its caller.
+_SOURCE_RETRY_AT = {}
 
 
 class RankingValidationTimeout(TimeoutError):
@@ -54,7 +56,13 @@ class RankingBudgetExhausted(RankingValidationTimeout):
 
 
 def request(url, data=None, headers=None, deadline=None):
+    host = urlparse(url).hostname
     for attempt in range(6):
+        wait = max(0, _SOURCE_RETRY_AT.get(host, 0) - time.monotonic())
+        if wait:
+            if deadline is not None and time.monotonic() + wait >= deadline:
+                raise RankingValidationTimeout('Steam rate-limit cooldown exceeds this work slice')
+            time.sleep(wait)
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             raise RankingValidationTimeout('Ranking validation budget exhausted; live files unchanged')
@@ -66,11 +74,16 @@ def request(url, data=None, headers=None, deadline=None):
                 raise ValueError('Response exceeds safety limit')
             return json.loads(raw)
         except HTTPError as error:
-            if error.code not in RETRYABLE_HTTP_STATUS or attempt == 5:
+            if error.code not in RETRYABLE_HTTP_STATUS:
                 raise
             retry_after = error.headers.get('Retry-After', '')
             delay = max(min(120, (30 if error.code == 429 else 1) * 2 ** attempt), int(retry_after) if retry_after.isdigit() else 0)
-            print(f'HTTP {error.code} from {urlparse(url).hostname}; retry {attempt + 1}/5 in {delay}s', flush=True)
+            if error.code == 429:
+                _SOURCE_RETRY_AT[host] = max(_SOURCE_RETRY_AT.get(host, 0), time.monotonic() + delay)
+            if attempt == 5:
+                raise
+            error.close()
+            print(f'HTTP {error.code} from {host}; retry {attempt + 1}/5 in {delay}s', flush=True)
         except (URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
             if attempt == 5:
                 raise
