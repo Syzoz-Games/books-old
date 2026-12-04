@@ -40,6 +40,38 @@
       "pending_refresh_batches_saved": 4,
       "finding": "Extra job-wide backoff caused FIFO checkpoint wait timeouts; per-lane retry already provided backoff. Removed duplicate delay and coalesced brief drained-claim reads.",
       "replacement_validation": "pending"
+    },
+    {
+      "run": 47360461212,
+      "sha": "252239464e04136c51b5e74c314cb9946625af2a",
+      "conclusion": "cancelled to apply upstream HTML rejection retry",
+      "completed_pages_before": 15408,
+      "completed_pages_after": 21765,
+      "finding": "One worker failed bind-run with HTTP 403; no matching origin 403 entry was found. Other workers saved new games. Many lanes timed out waiting for the serialized host queue. Read-only checkpoint routing now bypasses the writer slot; real production concurrency remains unverified.",
+      "logged_provider_peak_by_sampled_worker": {
+        "0": 2,
+        "1": 2,
+        "2": 4,
+        "3": 2,
+        "6": 0,
+        "7": 3
+      },
+      "replacement_run": 47363574783,
+      "replacement_validation": "pending"
+    },
+    {
+      "run": 47363574783,
+      "sha": "66ff5fa9a45189b80993963fed0bd5efe0b1147c",
+      "conclusion": "in_progress",
+      "checked_at": "2026-12-04T15:25:06.438088+00:00",
+      "completed_pages_before": 21765,
+      "completed_pages_observed": 24371,
+      "processed_identities_observed": 1283996,
+      "workers_started": 60,
+      "workers_succeeded": 1,
+      "workers_running": 59,
+      "workers_failed": 0,
+      "finding": "All workers passed startup. Durable pages and new game IDs are advancing. Live worker 0 still logs checkpoint queue waits and capacity-busy retries. Sustained 100-way provider concurrency and final completion are not yet established."
     }
   ]
 }
