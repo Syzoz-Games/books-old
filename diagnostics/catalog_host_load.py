@@ -38,7 +38,7 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args):return None
 
 def http_call(slot):
-    started=time.monotonic();busy=0;attempts=0;db_seconds=0
+    started=time.monotonic();busy=0;attempts=0;db_seconds=0;busy_codes={};network_errors=0
     payload={'token':TOKEN,'request':{'action':'transport-health'} if MODE=='health' else {'action':'transport-load-probe','nonce':NONCE,'slot':slot}}
     wire=json.dumps(payload).encode()
     while time.monotonic()-started<90:
@@ -47,14 +47,21 @@ def http_call(slot):
             req=Request('https://syzoz.com/chart/catalog-checkpoint.php',data=wire,headers={'Content-Type':'application/json','User-Agent':'SyzozCatalogWorker/2'})
             with build_opener(NoRedirect()).open(req,timeout=15) as response:reply=json.loads(response.read(6004097))
             ok=reply.get('protocol')=='catalog-database-v2' if MODE=='health' else reply.get('rolled_back') is True and reply.get('records')==50
-            return {'slot':slot,'ok':ok,'seconds':round(time.monotonic()-started,3),'attempts':attempts,'busy':busy,'db_seconds':reply.get('seconds'),'error':reply.get('probe_error'),'db_code':reply.get('db_code')}
+            return {'slot':slot,'ok':ok,'seconds':round(time.monotonic()-started,3),'attempts':attempts,'busy':busy,'busy_codes':busy_codes,'network_errors':network_errors,'db_seconds':reply.get('seconds'),'error':reply.get('probe_error'),'db_code':reply.get('db_code')}
         except HTTPError as e:
-            code=e.code;e.close()
+            code=e.code
+            try:
+                reason=json.loads(e.read(2048)).get('error','unknown')
+            except (ValueError,OSError):reason='non_json'
+            e.close()
+            reason=reason if reason in ('Checkpoint busy','Catalog checkpoint unavailable','non_json') else 'unknown'
+            busy_codes[reason]=busy_codes.get(reason,0)+1
             if code not in (429,503):return {'slot':slot,'ok':False,'error':'HTTP '+str(code),'attempts':attempts}
             busy+=1
-        except (OSError,ValueError):busy+=1
-        time.sleep(min(2**min(busy,4)+random.uniform(.5,2.5),max(0,90-(time.monotonic()-started))))
-    return {'slot':slot,'ok':False,'error':'retry_budget','attempts':attempts,'busy':busy}
+        except (OSError,ValueError):busy+=1;network_errors+=1
+        # Capacity contention should poll steadily, not leave long idle windows.
+        time.sleep(min(random.uniform(2,4),max(0,90-(time.monotonic()-started))))
+    return {'slot':slot,'ok':False,'error':'retry_budget','attempts':attempts,'busy':busy,'busy_codes':busy_codes,'network_errors':network_errors}
 
 def call(slot):return http_call(slot) if TRANSPORT=='https' else ssh_call(slot)
 
@@ -65,7 +72,9 @@ def website():
     except Exception as e:return {'error':type(e).__name__,'seconds':round(time.monotonic()-start,3)}
 
 reports=[]
-for concurrency in (8,16,32,60):
+levels=[int(x) for x in os.environ.get('PROBE_LEVELS','8,16,32,60').split(',')]
+if not levels or any(x<1 or x>120 for x in levels):raise ValueError('Invalid probe levels')
+for concurrency in levels:
     before=website();start=time.monotonic()
     with cf.ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures=[pool.submit(call,i) for i in range(concurrency)]

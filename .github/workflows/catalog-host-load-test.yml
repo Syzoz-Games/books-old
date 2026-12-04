@@ -2,6 +2,9 @@ name: Catalog host capacity test
 on:
   workflow_dispatch:
     inputs:
+      levels:
+        type: string
+        default: '8,16,32,60'
       transport:
         type: choice
         options: [ssh, https]
@@ -38,6 +41,7 @@ jobs:
           PROBE_NONCE: ${{ inputs.probe_nonce }}
           PROBE_MODE: ${{ inputs.mode }}
           PROBE_TRANSPORT: ${{ inputs.transport }}
+          PROBE_LEVELS: ${{ inputs.levels }}
         run: python diagnostics/catalog_host_load.py
       - uses: actions/upload-artifact@v4
         if: always()
