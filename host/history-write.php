@@ -22,13 +22,21 @@ function v2_history_receive(array $request,?int $now=null):array {
   $packages=array_column($batch['games'],'package');$marks=implode(',',array_fill(0,count($packages),'?'));
   $q=$d->prepare('SELECT id,package FROM games WHERE package IN ('.$marks.') ORDER BY id FOR UPDATE');$q->execute($packages);$map=$q->fetchAll(PDO::FETCH_KEY_PAIR);$ids=array_flip($map);if(count($ids)!==count($packages))throw new InvalidArgumentException('Discover every game before uploading its history');
   $beforeGrowth=v2_trends_growth_fingerprint(array_keys($map));
-  $find=$d->prepare('SELECT revision,HEX(payload_hash) payload_hash FROM install_history_state WHERE game_id=?');$state=$d->prepare('INSERT INTO install_history_state(game_id,revision,payload_hash,uploaded_at) VALUES(?,?,UNHEX(?),?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),payload_hash=VALUES(payload_hash),uploaded_at=VALUES(uploaded_at)');
+  // Games are locked above: fetch history clocks and earliest samples once for
+  // the batch, instead of three round trips for each individual game.
+  $oldStates=[];
+  foreach(array_chunk(array_keys($map),500) as $chunk){
+   $q=$d->prepare('SELECT g.id,h.revision,HEX(h.payload_hash) payload_hash,h.first_observed_at,(SELECT s.observed_at FROM install_samples s WHERE s.game_id=g.id ORDER BY s.observed_at LIMIT 1) first_sample FROM games g LEFT JOIN install_history_state h ON h.game_id=g.id WHERE g.id IN ('.implode(',',array_fill(0,count($chunk),'?')).')');$q->execute($chunk);
+   foreach($q->fetchAll() as $row)$oldStates[(int)$row['id']]=$row;
+  }
+  $state=$d->prepare('INSERT INTO install_history_state(game_id,revision,payload_hash,uploaded_at) VALUES(?,?,UNHEX(?),?) ON DUPLICATE KEY UPDATE revision=VALUES(revision),payload_hash=VALUES(payload_hash),uploaded_at=VALUES(uploaded_at)');
   $clear=$d->prepare('DELETE FROM install_samples WHERE game_id=?');$clearDays=$d->prepare('DELETE FROM install_samples WHERE game_id=? AND observed_at>=? AND observed_at<?');$saved=0;$skipped=0;$samples=0;
-  foreach($batch['games'] as $game){$id=(int)$ids[$game['package']];$find->execute([$id]);$old=$find->fetch();
-   if($old&&$game['revision']<(int)$old['revision']){$skipped++;continue;}
-   if($old&&$game['revision']===(int)$old['revision']){if(!hash_equals(strtolower($old['payload_hash']),$game['hash']))throw new DomainException('Revision already used for different history.');$skipped++;continue;}
+  foreach($batch['games'] as $game){$id=(int)$ids[$game['package']];$old=$oldStates[$id];
+   if($old['revision']!==null&&$game['revision']<(int)$old['revision']){$skipped++;continue;}
+   if($old['revision']!==null&&$game['revision']===(int)$old['revision']){if(!hash_equals(strtolower($old['payload_hash']),$game['hash']))throw new DomainException('Revision already used for different history.');$skipped++;continue;}
    $explicitClear=$batch['mode']==='replace'&&!$game['points'];
-   $earliest=$explicitClear?null:v2_chart_first_observed($d,$id,$game['points']?min(array_column($game['points'],'observed_at')):null);
+   $times=array_filter([$old['first_observed_at'],$old['first_sample'],$game['points']?min(array_column($game['points'],'observed_at')):null],static fn($v)=>$v!==null&&(int)$v>0);
+   $earliest=$explicitClear||!$times?null:min(array_map('intval',$times));
    if($batch['mode']==='replace')$clear->execute([$id]);else{
     // Merge only supplied UTC days. Consolidate consecutive days to bounded range deletes.
     $start=null;$end=null;foreach($game['points'] as $point){$day=intdiv($point['observed_at'],86400)*86400;if($start===null){$start=$day;$end=$day+86400;}elseif($day===$end)$end+=86400;else{$clearDays->execute([$id,$start,$end]);$start=$day;$end=$day+86400;}}if($start!==null)$clearDays->execute([$id,$start,$end]);

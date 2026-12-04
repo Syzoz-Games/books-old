@@ -33,6 +33,21 @@ class JobsTests(unittest.TestCase):
         with patch.object(jobs, 'bind_run'), patch.object(jobs, 'read_plan'), patch.object(jobs, 'Worker', return_value=worker):
             with self.assertRaises(PendingWork):jobs.finalize(1, 'google_play')
         self.assertEqual(worker.request.call_count, 1)
+    def test_finalizer_waits_for_durable_queue_to_commit(self):
+        clock=FakeClock();worker=Mock()
+        pending={'ready':False,'batches':{'queued':40},'scan_done':True,'discovery_done':True}
+        worker.request.side_effect=[{'state':'done'},pending,pending,{'ready':True}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.finalize(1,'google_play')
+        self.assertEqual(clock.now,110)
+        self.assertEqual([c.args[0]['action'] for c in worker.request.call_args_list],['discovery-finish','status','status','status'])
+    def test_finalizer_checkpoints_if_queue_cannot_drain_within_budget(self):
+        clock=FakeClock();worker=Mock()
+        pending={'ready':False,'batches':{'queued':40},'scan_done':True,'discovery_done':True}
+        worker.request.side_effect=lambda r,d: {'state':'done'} if r['action']=='discovery-finish' else pending
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep):
+            with self.assertRaises(PendingWork):jobs.finalize(1,'google_play')
+        self.assertLess(clock.now,1600)
     def test_completed_steam_receipts_skip_recollection_after_lost_ack(self):
         worker=Mock();worker.request.side_effect=[{'state':'done'},{'ready':True}]
         with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'tags':{}}),patch.object(jobs,'Worker',return_value=worker),patch.object(jobs.steam_rankings,'assemble') as assemble,patch('builtins.print'):

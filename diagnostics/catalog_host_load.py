@@ -10,6 +10,10 @@ NONCE=os.environ['PROBE_NONCE']
 ROOT=Path(os.environ['RUNNER_TEMP'])
 MODE=os.environ.get('PROBE_MODE','writes')
 TRANSPORT=os.environ.get('PROBE_TRANSPORT','ssh')
+if MODE == 'queued':
+    from catalog_queue_load import main
+    main()
+    raise SystemExit(0)
 
 def command(slot):
     return ['ssh','-T','-p','21098','-i',os.environ['STEAM_SSH_KEY_FILE'],

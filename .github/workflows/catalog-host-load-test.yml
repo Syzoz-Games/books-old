@@ -11,7 +11,7 @@ on:
         default: ssh
       mode:
         type: choice
-        options: [health, writes]
+        options: [health, writes, queued]
         default: health
       probe_nonce:
         type: string
