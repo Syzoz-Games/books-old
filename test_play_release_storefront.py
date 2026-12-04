@@ -17,6 +17,10 @@ def wire(data, package=PACKAGE):
 
 
 class ReleaseStorefrontTests(unittest.TestCase):
+    def setUp(self):
+        markets=patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',('GB',))
+        markets.start();self.addCleanup(markets.stop)
+
     def test_actual_us_missing_but_gb_publishes_confirmed_release(self):
         self.assertEqual(parse_release_response((FIXTURES/'hey-duggee-us.json').read_bytes(),[PACKAGE]),{})
         release=parse_release_response((FIXTURES/'hey-duggee-gb.json').read_bytes(),[PACKAGE])[PACKAGE]
@@ -66,7 +70,7 @@ class ReleaseStorefrontTests(unittest.TestCase):
         changed['play'].pop('release_fallback_ts')
         self.assertEqual(records,{PACKAGE:changed});self.assertEqual(errors,{})
         self.assertIn('gl=GB',fetch.call_args.args[0].full_url)
-        self.assertEqual(fetch.call_args.kwargs['timeout'],8)
+        self.assertEqual(fetch.call_args.kwargs['timeout'],5)
         calls=json.loads(parse_qs(fetch.call_args.args[0].data.decode())['f.req'][0])
         self.assertEqual(json.loads(calls[0][0][1])[2],[[11]])
 
@@ -78,20 +82,46 @@ class ReleaseStorefrontTests(unittest.TestCase):
             with patch('catalog_pipeline.worker.time.time',return_value=NOW),patch('catalog_pipeline.worker.time.monotonic',side_effect=[0,3]),patch('catalog_pipeline.worker.urlopen',side_effect=[io.BytesIO(us),alternate]):
                 self.assertEqual(fetch_play([PACKAGE],timeout=12),expected)
 
-    def test_confirmed_release_and_budget_exhaustion_skip_alternate_request(self):
-        for confirmed,clock in ((True,[0,1]),(False,[0,29])):
+    def test_budget_exhaustion_skips_alternate_request(self):
+        for confirmed,clock in ((True,[0,29]),(False,[0,29])):
             with patch('catalog_pipeline.worker.time.monotonic',side_effect=clock),patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(self.us_listing(release=confirmed))) as fetch:
                 records,_=fetch_play([PACKAGE],timeout=30)
             self.assertEqual(fetch.call_count,1)
             self.assertEqual('release_ts' in records[PACKAGE]['play'],confirmed)
 
-    def test_alternate_is_one_batch_only_for_missing_verified_listings(self):
+    def test_alternate_checks_all_verified_listings_even_with_us_release(self):
         us=self.us_listing()+b'\n'+self.us_listing(SYNTHETIC_PACKAGE,release=True)
         with patch('catalog_pipeline.worker.time.monotonic',side_effect=[0,1]),patch('catalog_pipeline.worker.urlopen',side_effect=[io.BytesIO(us),io.BytesIO((FIXTURES/'hey-duggee-us.json').read_bytes())]) as fetch:
             records,_=fetch_play([PACKAGE,SYNTHETIC_PACKAGE])
         calls=json.loads(parse_qs(fetch.call_args.args[0].data.decode())['f.req'][0])[0]
-        self.assertEqual([call[3] for call in calls],[PACKAGE]);self.assertEqual(fetch.call_count,2)
+        self.assertEqual([call[3] for call in calls],[PACKAGE,SYNTHETIC_PACKAGE]);self.assertEqual(fetch.call_count,2)
         self.assertIn('release_ts',records[SYNTHETIC_PACKAGE]['play'])
         self.assertIn('release_fallback_ts',records[PACKAGE]['play'])
+
+    def test_actual_grau_regions_publish_different_release_dates(self):
+        package='com.hsag.grau.brasil.carros.motos.rebaixados'
+        self.assertEqual(parse_release_response((FIXTURES/'grau-us.json').read_bytes(),[package])[package]['release_date'],'Dec 3, 2026')
+        self.assertEqual(parse_release_response((FIXTURES/'grau-br.json').read_bytes(),[package])[package]['release_date'],'Oct 25, 2026')
+        self.assertEqual(parse_release_response((FIXTURES/'grau-gb.json').read_bytes(),[package]),{})
+
+    def test_earlier_brazil_release_beats_confirmed_us_without_merging_metrics(self):
+        package='com.hsag.grau.brasil.carros.motos.rebaixados'
+        us=fixture();us[1][3]['12'][0][0]=package
+        us[1][2][10]=['Dec 3, 2026',[1796307918,811000000]]
+        br=[None,[None,None,[{'11':['Oct 25, 2026',[1792967973,74000000]]}],{'12':[[package]]}]]
+        raw=response(us,package)
+        with patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',('GB','BR')),patch('catalog_pipeline.worker.time.monotonic',return_value=0),patch('catalog_pipeline.worker.urlopen',side_effect=[io.BytesIO(raw),io.BytesIO(wire(None,package)),io.BytesIO(wire(br,package))]):
+            records,errors=fetch_play([package])
+        self.assertFalse(errors)
+        self.assertEqual(records[package]['play']['release_ts'],1792967973)
+        self.assertEqual(records[package]['play']['release_date'],'Oct 25, 2026')
+        self.assertEqual(records[package]['play']['install_count'],123)
+
+    def test_later_regional_release_and_failed_market_preserve_earliest(self):
+        us=self.us_listing(release=True)
+        late=[None,[None,None,[{'11':['Dec 3, 2026',[1796307918]]}],{'12':[[PACKAGE]]}]]
+        with patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',('GB','BR')),patch('catalog_pipeline.worker.time.monotonic',return_value=0),patch('catalog_pipeline.worker.urlopen',side_effect=[io.BytesIO(us),io.BytesIO(wire(late)),OSError('offline')]):
+            records,errors=fetch_play([PACKAGE])
+        self.assertFalse(errors);self.assertEqual(records[PACKAGE]['play']['release_ts'],1577836800)
 
 if __name__=='__main__':unittest.main()

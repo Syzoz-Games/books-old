@@ -32,7 +32,13 @@ function v2_update_play_metrics(int $gameId,array $patch):array {
   }
   if(array_key_exists('release_ts',$patch)&&$patch['release_ts']!==null){
    if($at<=(int)($game['store_release_checked_at']??0))$skipped[]='release_ts';
-   else{$d->prepare("UPDATE games SET store_release_ts=?,store_release_checked_at=?,release_ts=?,release_basis='store' WHERE id=?")->execute([$patch['release_ts'],$at,$patch['release_ts'],$gameId]);$applied[]='release_ts';}
+   else{
+    // A newly opened storefront can have a later regional release. Keep the
+    // earliest confirmed Play date across worker and website observations.
+    $release=$patch['release_ts'];$saved=$game['store_release_ts']??($game['release_basis']==='store'?$game['release_ts']:null);
+    if($saved!==null&&(int)$saved>0)$release=min($release,(int)$saved);
+    $d->prepare("UPDATE games SET store_release_ts=?,store_release_checked_at=?,release_ts=?,release_basis='store' WHERE id=?")->execute([$release,$at,$release,$gameId]);$applied[]='release_ts';
+   }
   }
   if(isset($patch['availability'])){
    if($at<=(int)($game['availability_checked_at']??0))$skipped[]='availability';

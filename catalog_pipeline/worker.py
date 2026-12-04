@@ -12,9 +12,9 @@ from .play import request_body, parse_response, parse_release_response
 from .checkpoint_transport import CheckpointCapacityBusy
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
-# The default US storefront sometimes omits a release date that Play publishes
-# in GB. Request only that field; all other canonical observations remain US.
-PLAY_RELEASE_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=GB&rt=c'
+# Release dates can differ by storefront, including when US has a value.
+# Compare release-only projections; canonical metrics and availability remain US.
+PLAY_RELEASE_MARKETS = ('GB', 'BR', 'IN', 'ID', 'JP', 'KR', 'DE')
 
 
 class PendingWork(RuntimeError):
@@ -49,28 +49,41 @@ def fetch_play(packages, timeout=30, discovery=False):
             else:
                 del records[package]
                 errors[package] = {'code': 'play_country_unconfirmed'}
-    missing=[p for p,row in records.items() if isinstance(row.get('play'),dict) and 'release_ts' not in row['play']]
-    remaining=deadline-time.monotonic()
-    if not missing or remaining<2:
+    candidates=[p for p,row in records.items() if isinstance(row.get('play'),dict)]
+    if not candidates:
         return records,errors
-    release_request=Request(PLAY_RELEASE_URL,data=request_body(missing,fields=(11,)),headers={
-        'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
-    try:
-        with urlopen(release_request,timeout=min(8,remaining)) as response:
-            release_body=response.read(1_000_001)
-        if len(release_body)>1_000_000:
-            raise ValueError('Release projection exceeds limit')
-        releases=parse_release_response(release_body,missing)
-    except (OSError,ValueError,TypeError,UnicodeError,HTTPException):
-        # Optional source failure must neither discard valid US observations
-        # nor pretend that an existing confirmed release has been cleared.
-        releases={}
-    for package,release in releases.items():
-        records[package]['play'].update(release)
-        records[package]['play'].pop('release_fallback_ts',None)
-    print(json.dumps({'phase':'release_dates','market':'GB','requested':len(missing),
-                      'confirmed':len(releases),'missing_values':'preserved'}),flush=True)
+    observations=[]
+    for market in PLAY_RELEASE_MARKETS:
+        remaining=deadline-time.monotonic()
+        if remaining<2:
+            break
+        release_request=Request(PLAY_URL.replace('gl=US','gl='+market),
+                                data=request_body(candidates,fields=(11,)),headers={
+            'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
+        try:
+            with urlopen(release_request,timeout=min(5,remaining)) as response:
+                release_body=response.read(1_000_001)
+            if len(release_body)>1_000_000:
+                raise ValueError('Release projection exceeds limit')
+            releases=parse_release_response(release_body,candidates)
+        except (OSError,ValueError,TypeError,UnicodeError,HTTPException):
+            # Optional failures preserve all earlier verified dates and metrics.
+            observations.append({'market':market,'state':'unavailable'})
+            continue
+        selected=0
+        for package,release in releases.items():
+            old=records[package]['play'].get('release_ts')
+            if old is None or release['release_ts']<old:
+                records[package]['play'].update(release)
+                records[package]['play'].pop('release_fallback_ts',None)
+                selected+=1
+        observations.append({'market':market,'confirmed':len(releases),'earlier_selected':selected})
+    if observations:
+        print(json.dumps({'phase':'release_dates','requested':len(candidates),
+                          'markets':observations,'selection':'earliest_confirmed_checked_storefront',
+                          'missing_values':'preserved'}),flush=True)
     return records,errors
+
 
 
 class Worker:
