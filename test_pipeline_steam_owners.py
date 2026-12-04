@@ -1,7 +1,34 @@
 import unittest
+import io
+from unittest.mock import patch
 from catalog_pipeline.steam_owners import parse_page,SteamOwners
 from catalog_pipeline.worker import PendingWork
 class OwnersTests(unittest.TestCase):
+ def test_cached_database_error_changes_only_next_reserved_request(self):
+  from catalog_pipeline.steam_owners import OwnerPageFetcher,CachedOwnerResponse
+  class Response(io.BytesIO):
+   def __init__(self,body,cached):super().__init__(body);self.headers={'CF-Cache-Status':cached}
+  fetch=OwnerPageFetcher()
+  with patch('catalog_pipeline.steam_owners.urlopen',side_effect=[Response(b'Connection failed: Too many connections','STALE'),Response(b'{}','HIT')]) as open_url:
+   with self.assertRaises(CachedOwnerResponse):fetch(3)
+   self.assertEqual(open_url.call_count,1)
+   self.assertEqual(fetch(3),{})
+  self.assertEqual([c.args[0].full_url for c in open_url.call_args_list],['https://steamspy.com/api.php?request=all&page=3','https://steamspy.com/api.php?page=3&request=all'])
+ def test_uncached_or_unrecognized_error_does_not_change_cache_key(self):
+  from catalog_pipeline.steam_owners import OwnerPageFetcher
+  for body,cache in [(b'Connection failed: Too many connections','MISS'),(b'Unexpected upstream reply','STALE')]:
+   response=io.BytesIO(body);response.headers={'CF-Cache-Status':cache}
+   fetch=OwnerPageFetcher()
+   with patch('catalog_pipeline.steam_owners.urlopen',return_value=response):
+    with self.assertRaises(ValueError):fetch(3)
+   self.assertFalse(fetch.alternate)
+ def test_http_rate_limit_does_not_change_cache_key(self):
+  from urllib.error import HTTPError
+  from catalog_pipeline.steam_owners import OwnerPageFetcher
+  fetch=OwnerPageFetcher()
+  with patch('catalog_pipeline.steam_owners.urlopen',side_effect=HTTPError('https://steamspy.com',429,'rate limit',{},None)):
+   with self.assertRaises(HTTPError):fetch(3)
+  self.assertFalse(fetch.alternate)
  def test_estimates_only_never_overwrite_primary_ratings(self):
   result=parse_page({'10':{'appid':10,'owners':'0 .. 20,000','positive':100,'negative':10}},100)
   row=result['records'][0]

@@ -8,6 +8,10 @@ from .worker import Worker, PendingWork, BudgetExhausted
 FIELDS = ('appid','installs','installs_max','installs_estimated','installs_source','installs_checked_at')
 
 
+class CachedOwnerResponse(OSError):
+    """SteamSpy's CDN cached a successful HTTP response containing an error."""
+
+
 def parse_page(raw, checked_at):
     if raw == []:
         raw = {}
@@ -29,16 +33,33 @@ def parse_page(raw, checked_at):
     return {'records':rows,'invalid_appids':invalid,'source_rows':len(raw),'checked_at':checked_at}
 
 
-def fetch_page(page, timeout=30):
-    request=Request('https://steamspy.com/api.php?request=all&page='+str(page),headers={'User-Agent':'SyzozCatalog/2.0'})
-    with urlopen(request, timeout=timeout) as response:raw=response.read(4_000_001)
+def fetch_page(page, timeout=30, *, alternate=False):
+    query=('page='+str(page)+'&request=all') if alternate else ('request=all&page='+str(page))
+    request=Request('https://steamspy.com/api.php?'+query,headers={'User-Agent':'SyzozCatalog/2.0'})
+    with urlopen(request, timeout=timeout) as response:
+        raw=response.read(4_000_001)
+        cached=response.headers.get('CF-Cache-Status','').upper() in ('HIT','STALE','UPDATING','REVALIDATED')
     if len(raw)>4_000_000:raise ValueError('Ownership page exceeds size bound')
+    if cached and raw.strip()==b'Connection failed: Too many connections':
+        raise CachedOwnerResponse('SteamSpy cached a database connection error')
     return json.loads(raw)
+
+
+class OwnerPageFetcher:
+    def __init__(self):self.alternate=False
+    def __call__(self,page,timeout=30):
+        try:return fetch_page(page,timeout,alternate=self.alternate)
+        except CachedOwnerResponse:
+            # Only two equivalent canonical query forms, no random cache keys
+            # and no immediate extra request. The next attempt still obtains
+            # the host's global one-per-minute reservation before fetching.
+            self.alternate=not self.alternate
+            raise
 
 
 class SteamOwners:
     def __init__(self,cycle,rpc,fetch=fetch_page,clock=time.monotonic,sleep=time.sleep):
-        self.cycle=cycle;self.worker=Worker(cycle,rpc,clock=clock,sleep=sleep);self.fetch=fetch
+        self.cycle=cycle;self.worker=Worker(cycle,rpc,clock=clock,sleep=sleep);self.fetch=OwnerPageFetcher() if fetch is fetch_page else fetch
     def call(self,action,deadline,**fields):
         return self.worker.request({'schema':2,'cycle':self.cycle,'provider':'steam','action':action,**fields},min(deadline,self.worker.clock()+90))
     def run(self,deadline):

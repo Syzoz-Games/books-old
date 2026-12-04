@@ -27,7 +27,13 @@
         "invalid_second_chunk_rolls_back_first": true,
         "exact_receipt_replay": true
       },
-      "live_recovery": "pending next worker 0 run"
+      "live_recovery": {
+        "run": 47390335961,
+        "first_page_source_rows": 1000,
+        "first_page_known_rows_saved": 991,
+        "saved_rows_total": 2387,
+        "source_cursor": 3
+      }
     }
   ],
   "pipeline_completion": "Steam and host indexing remain unverified.",
@@ -64,8 +70,85 @@
     "deferred_discovery_durable": true,
     "retry_each_later_cycle_without_source_page": true,
     "replay_safe": true,
-    "live_end_to_end_recovery": "pending workflow at new SHA"
+    "live_end_to_end_recovery": {
+      "run": 47390335961,
+      "previously_stuck_chunks_resolved": 49,
+      "previously_stuck_total": 51,
+      "durable_discovery_issues": 15
+    }
   },
   "replacement_run": 47388670961,
-  "replacement_sha": "6e78786b8364758689ce4dac5a853d29399e71ff"
+  "replacement_sha": "6e78786b8364758689ce4dac5a853d29399e71ff",
+  "replacement_run_status": "cancelled after all 60 workers started without failures, to include durable title recovery",
+  "checkpoint_after_replacement": {
+    "refresh_batches_done": 1185,
+    "refresh_batches_in_flight": 4,
+    "discovery_pages_registered": 1418,
+    "discovery_pages_completed": 1224,
+    "discovery_identities_processed": 127150
+  },
+  "current_validation": {
+    "run": 47390335961,
+    "sha": "18b6a677cabadde980306de2cec338d25fc0b4ac",
+    "status": "in_progress",
+    "dispatched_by": "host controller after normal cooldown",
+    "all_fixes_included": true,
+    "observed_at": "2026-12-04T18:23:45.315087+00:00",
+    "jobs": {
+      "success": 1,
+      "in_progress": 59,
+      "failure": 1
+    },
+    "stage": {
+      "ready": false,
+      "owners_done": false,
+      "deferred_observations": 28,
+      "deferred_discovery_observations": 15,
+      "discovery_retries_due": 0,
+      "release_search_pending": 0,
+      "release_search_due": 0,
+      "batches": {
+        "done": 3766,
+        "leased": 74
+      },
+      "pending": 74,
+      "scan_done": false,
+      "discovery_done": false,
+      "rankings_done": false,
+      "cursor_id": 1505703,
+      "max_game_id": 1516782
+    },
+    "startup_failure": {
+      "worker": 41,
+      "job": 145241790009,
+      "cause": "bind-run waited behind catalog writer admission until its 90-second startup deadline",
+      "fix": "6ded322",
+      "host_fix_deployed": true,
+      "retry_not_yet_observed": true
+    }
+  },
+  "ownership_source_failure": {
+    "page": 3,
+    "observed_at": "2026-12-04T18:23:41Z",
+    "http_status": 200,
+    "response": "Connection failed: Too many connections",
+    "content_type": "text/html; charset=UTF-8",
+    "cache_control": "max-age=86400",
+    "cf_cache_status": "STALE",
+    "no_cache_request_header_same_response": true,
+    "source": "https://steamspy.com/api.php?request=all&page=3",
+    "not_marked_complete": true,
+    "equivalent_query_recovery": {
+      "url": "https://steamspy.com/api.php?page=3&request=all",
+      "observed_at": "2026-12-04T18:25:12Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "source_rows": 88,
+      "valid_owner_rows": 88,
+      "invalid_rows": 0,
+      "worker_tests_passed": 47,
+      "additional_requests_within_one_reservation": 0,
+      "http_429_handling_unchanged": true
+    }
+  }
 }
