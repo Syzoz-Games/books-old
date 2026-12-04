@@ -22,7 +22,7 @@ try{
  $readOnly=$batchItems!==null?!array_filter($batchItems,fn($item)=>!checkpoint_is_read_only($item)):checkpoint_is_read_only($request);
  // Serial checkpoint mutations avoid cross-batch gap-lock deadlocks.
  // Busy requests return immediately; all waiting occurs on GitHub.
- if(!$queueSubmission&&!$readOnly&&($request['action']??null)!=='transport-health'){
+ if(!$queueSubmission&&!$readOnly&&!checkpoint_is_run_binding($request)&&($request['action']??null)!=='transport-health'){
   $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
   if($slot===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
  }
