@@ -29,6 +29,16 @@ def response(data, package=PACKAGE):
 
 
 class PlayDatabaseContractTests(unittest.TestCase):
+    def test_provider_padded_version_regression(self):
+        data = fixture()
+        data[1][2][140] = [[['1.9' + ' ' * 205]]]
+        self.assertEqual(listing_record(data, PACKAGE, NOW)['metadata']['version_name'], '1.9')
+
+    def test_version_normalization_keeps_meaningful_text(self):
+        data = fixture()
+        data[1][2][140] = [[['  Release 1.9 beta  ']]]
+        self.assertEqual(listing_record(data, PACKAGE, NOW)['metadata']['version_name'], 'Release 1.9 beta')
+
     def test_contact_email_terminal_label_matches_php_contract(self):
         from catalog_pipeline.play import contact_record
         for email in ('a@example.123', 'a@example.1ab'):

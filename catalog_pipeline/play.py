@@ -204,7 +204,8 @@ def listing_record(data, package, checked_at):
         if value is not None:
             if not isinstance(value, str):
                 raise ValueError('Invalid ' + name)
-            metadata[name] = value
+            # Normalize provider padding before the shared metadata length check.
+            metadata[name] = value.strip() if name == 'version_name' else value
     icon = field(96, 0, 3, 2)
     if icon is not None:
         if not https_url(icon):

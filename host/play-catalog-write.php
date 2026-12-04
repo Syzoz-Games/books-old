@@ -12,7 +12,10 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
   if($workerPatch&&($record['availability']??null)==='removed')throw new InvalidArgumentException('Worldwide removal requires complete country verification; single-market removals disabled');
   if(($record['availability']??null)==='removed'){$at=$record['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid removal timestamp');$prepared[$package]=['removed_at'=>$at];continue;}
   $metadata=$record['metadata']??null;$play=$record['play']??null;$commerce=$record['commerce']??[];$categories=$record['categories']??null;
-  if(!is_array($metadata)||!is_array($play)||($play['package']??null)!==$package||!is_array($commerce)||!is_array($categories)||!array_is_list($categories)||!$categories||count($categories)>40)throw new InvalidArgumentException('Incomplete Play listing');github_metadata_detail($metadata,$package);
+  if(!is_array($metadata)||!is_array($play)||($play['package']??null)!==$package||!is_array($commerce)||!is_array($categories)||!array_is_list($categories)||!$categories||count($categories)>40)throw new InvalidArgumentException('Incomplete Play listing');
+  // Old workers can still submit provider-padded versions; normalize at the host too.
+  if($workerPatch&&is_string($metadata['version_name']??null))$metadata['version_name']=trim($metadata['version_name']);
+  github_metadata_detail($metadata,$package);
   $contactsDeferred=$workerPatch?v2_prepare_optional_play_contacts($play):0;
   if($workerPatch){if(array_key_exists('description_short',$metadata))throw new InvalidArgumentException('Worker descriptions are excluded');v2_validate_play_worker_patch($play,$package);}
   if(isset($play['release_fallback_ts'])&&(!$workerPatch||!is_string($metadata['update_date']??null)||strtotime($metadata['update_date'])!==$play['release_fallback_ts']))throw new InvalidArgumentException('Fallback must match the verified update date');

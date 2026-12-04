@@ -166,9 +166,11 @@ class Worker:
             if receipt.get('state') != 'committed' or receipt.get('cycle') != self.cycle or receipt.get('batch') != claim['batch']:
                 raise RuntimeError('Invalid commit receipt')
             submitted += 1
-            deferred_total += len(deferred)
-            if deferred:
-                print(f'::warning::{len(deferred)} {self.provider} observations deferred; saved values retained and issues recorded.', flush=True)
+            # The host can isolate invalid records after provider parsing succeeds.
+            deferred_count = receipt.get('deferred_observations', len(deferred))
+            deferred_total += deferred_count
+            if deferred_count:
+                print(f'::warning::{deferred_count} {self.provider} observations deferred; saved values retained and issues recorded.', flush=True)
         raise BudgetExhausted('Runtime ended before the host scan drained')
 
 

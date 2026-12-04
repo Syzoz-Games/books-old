@@ -26,6 +26,16 @@ class WorkerTests(unittest.TestCase):
         return {'state': 'committed', 'cycle': 7, 'batch': 12}
     def worker(self, rpc=None, fetch=None):
         return Worker(7, rpc or self.rpc, fetch or self.fetch, lambda: self.now, self.sleep)
+    def test_server_deferred_records_are_reported(self):
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit':
+                result['deferred_observations'] = 1
+            return result
+        result = self.worker(rpc=rpc).run()
+        self.assertEqual(result['deferred_observations'], 1)
+        self.assertEqual(self.calls[1]['deferred'], {})
+
     def test_complete_batch(self):
         self.assertEqual(self.worker().run()['batches_submitted'], 1)
         self.assertEqual(len(self.calls[1]['records']), 2)
