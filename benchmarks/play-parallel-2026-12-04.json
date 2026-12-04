@@ -69,8 +69,8 @@
       "processed_identities_observed": 1283996,
       "workers_started": 60,
       "workers_succeeded": 1,
-      "workers_running": 59,
-      "workers_failed": 0,
+      "workers_running": 0,
+      "workers_failed": 1,
       "finding": "All workers passed startup. Durable pages and new game IDs are advancing. Live worker 0 still logs checkpoint queue waits and capacity-busy retries. Sustained 100-way provider concurrency and final completion are not yet established.",
       "completed_pages_after": 32454,
       "processed_identities_after": 1734437,
@@ -82,7 +82,29 @@
         "dd54bc8 distinguishes confirmed capacity waits from provider failures without dropping pending pages",
         "c35374f caps concurrent endpoint database connections at 24 while retaining a separate single writer"
       ],
-      "replacement_validation": "pending"
+      "replacement_validation": "pending",
+      "workers_cancelled": 58,
+      "replacement_run": 47367896610
+    },
+    {
+      "run": 47367896610,
+      "sha": "d24014a45589fbc9558eb5fdb02770e9fe7b7be6",
+      "completed_pages_before": 32454,
+      "processed_identities_before": 1734437,
+      "conclusion": "in_progress",
+      "production_validation": "pending",
+      "lanes_per_worker": 100,
+      "workers": 60,
+      "endpoint_connection_slots": 24,
+      "writer_slots": 1,
+      "checked_at": "2026-12-04T15:44:55.955769+00:00",
+      "completed_pages_observed": 32638,
+      "processed_identities_observed": 1744607,
+      "workers_started": 60,
+      "workers_succeeded": 1,
+      "workers_running": 59,
+      "workers_failed": 0,
+      "new_mysql_connection_limit_errors": 0
     }
   ],
   "host_connection_validation": {
