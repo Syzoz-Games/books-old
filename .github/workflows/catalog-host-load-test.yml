@@ -2,6 +2,10 @@ name: Catalog host capacity test
 on:
   workflow_dispatch:
     inputs:
+      transport:
+        type: choice
+        options: [ssh, https]
+        default: ssh
       mode:
         type: choice
         options: [health, writes]
@@ -24,6 +28,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Configure existing restricted SSH transport
+        if: ${{ inputs.transport == 'ssh' }}
         env:
           STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
         run: python setup_steam_ssh.py
@@ -32,6 +37,7 @@ jobs:
           STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
           PROBE_NONCE: ${{ inputs.probe_nonce }}
           PROBE_MODE: ${{ inputs.mode }}
+          PROBE_TRANSPORT: ${{ inputs.transport }}
         run: python diagnostics/catalog_host_load.py
       - uses: actions/upload-artifact@v4
         if: always()
