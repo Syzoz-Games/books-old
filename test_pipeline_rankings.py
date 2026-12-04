@@ -70,6 +70,15 @@ class RankingsTests(unittest.TestCase):
     def fixture(self):
         return {'files': {name: {'10': 1, '20': 3} for name in SOURCES},
                 'totals': {name: 3 for name in SOURCES}, 'finished': 1800000000, 'skipped': {}}
+    def test_alias_and_unknown_platform_keep_audited_position_gaps(self):
+        for evidence in [{'evidence':'steam_identity_alias','success':1,'appid':10,'canonical_appid':20,'store_url_path':'app/20/Canonical'}, {'evidence':'steam_platform_unavailable','success':1,'appid':10,'windows':None}]:
+            snapshots=database_snapshots(self.fixture(),{'steam:10':evidence})
+            self.assertEqual(snapshots[0]['entries'],[{'package':'steam:20','position':3}])
+            self.assertEqual(snapshots[0]['excluded'][0]['position'],1)
+            bad={**evidence,'success':False}
+            with self.assertRaises(ValueError):database_snapshots(self.fixture(),{'steam:10':bad})
+        with self.assertRaises(ValueError):database_snapshots(self.fixture(),{'steam:10':{'evidence':'steam_identity_alias','success':1,'appid':10,'canonical_appid':20,'store_url_path':'app/10/Wrong'}})
+
     def test_preserves_source_positions(self):
         snapshots = database_snapshots(self.fixture())
         self.assertEqual(len(snapshots), 3)

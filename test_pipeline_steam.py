@@ -19,6 +19,13 @@ def fixture():
 
 
 class SteamTests(unittest.TestCase):
+    def test_identity_alias_requires_matching_requested_id_and_canonical_path(self):
+        item={**fixture(),'appid':20,'store_url_path':'app/20/Canonical_game'}
+        self.assertEqual(neutral_listing_issue(10,item),{'code':'steam_identity_alias','source_result':1,'canonical_appid':20,'store_url_path':'app/20/Canonical_game'})
+        with self.assertRaisesRegex(ValueError,'identity mismatch'):listing_record(10,item,1800000000,{})
+        for change in [{'id':30},{'appid':True},{'appid':0},{'item_type':True},{'store_url_path':'app/30/Wrong'},{'store_url_path':None},{'store_url_path':'https://example.com/app/20/'},{'store_url_path':'app/20?appid=10'}]:
+            self.assertIsNone(neutral_listing_issue(10,{**item,**change}))
+
     def test_unconfirmed_platform_requires_verified_game_and_absent_flag(self):
         item=fixture();item['platforms']={}
         self.assertEqual(neutral_listing_issue(10,item),{'code':'steam_platform_unavailable','source_result':1,'windows':None})

@@ -7,6 +7,14 @@ from test_pipeline_steam import fixture
 
 
 class SteamDiscoveryTests(unittest.TestCase):
+    def test_verified_alias_is_audited_without_importing_either_identity(self):
+        item={**fixture(),'appid':20,'store_url_path':'app/20/Canonical_game'}
+        with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:
+            rows,details,excluded,_=self.resolver().resolve(['steam:10'],[],time.monotonic()+90)
+        self.assertEqual(fetch.call_count,1)
+        self.assertEqual((rows,details),({},{}))
+        self.assertEqual(excluded,{'steam:10':{'evidence':'steam_identity_alias','success':1,'appid':10,'canonical_appid':20,'store_url_path':'app/20/Canonical_game'}})
+
     def test_unconfirmed_windows_is_durable_unknown_not_ineligible(self):
         item=fixture();item['platforms']={'mac':True}
         with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:

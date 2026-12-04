@@ -164,6 +164,21 @@ class WorkerTests(unittest.TestCase):
         submit=next(c for c in self.calls if c['action']=='submit')
         self.assertFalse(submit['records'])
         self.assertEqual(result['deferred_observations'],2)
+    def test_steam_alias_metadata_survives_refresh_submission(self):
+        from catalog_pipeline.steam_worker import SteamWorker
+        from test_pipeline_steam import fixture
+        self.claim['provider']='steam';self.claim['games']=[{'package':'steam:10'}]
+        item={**fixture(),'appid':20,'store_url_path':'app/20/Canonical'}
+        def rpc(request,timeout):
+            if request['action']=='status':return {'batches':{'leased':0}}
+            return self.rpc(request,timeout)
+        worker=SteamWorker(7,rpc,fetch_items_fn=lambda *a,**k:{10:item},clock=lambda:self.now,sleep=self.sleep)
+        worker.run()
+        submit=next(c for c in self.calls if c['action']=='submit')
+        self.assertEqual(submit['deferred']['steam:10']['canonical_appid'],20)
+        self.assertEqual(submit['deferred']['steam:10']['store_url_path'],'app/20/Canonical')
+        self.assertFalse(submit['records'])
+
     def test_invalid_receipt_is_failure(self):
         def rpc(request, timeout):
             result = self.rpc(request, timeout)

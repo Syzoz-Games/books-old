@@ -68,7 +68,10 @@ class SteamDiscovery(PlayDiscovery):
                 appid = int(package[6:]);item = by_id.get(appid)
                 issue = neutral_listing_issue(appid, item)
                 if issue is not None:
-                    if issue['code'] == 'steam_platform_unavailable':
+                    if issue['code'] == 'steam_identity_alias':
+                        excluded[package] = {'evidence':'steam_identity_alias','success':1,'appid':appid,
+                                             'canonical_appid':issue['canonical_appid'],'store_url_path':issue['store_url_path']}
+                    elif issue['code'] == 'steam_platform_unavailable':
                         unavailable[package] = {'evidence':'steam_platform_unavailable','success':1,'appid':appid,'windows':None}
                     elif issue['code'] == 'steam_title_unavailable':
                         unavailable[package] = {'evidence':'steam_title_unavailable','success':1,'appid':appid,'title':''}
@@ -91,7 +94,7 @@ class SteamDiscovery(PlayDiscovery):
                 excluded[package] = unavailable[package]
         needed = [package for package in needed if package not in excluded]
         if needed:
-            raise PendingWork(f'{len(needed)} Steam discovery identities unresolved')
+            raise PendingWork(f'{len(needed)} Steam discovery identities unresolved: '+', '.join(needed))
         if self.free_status is not None and rows and deadline-self.worker.clock()>15:
             requested = [row['appid'] for row in rows.values()]
             if requested:

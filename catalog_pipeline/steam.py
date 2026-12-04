@@ -1,5 +1,6 @@
 """Strict StoreBrowse observation adapter using the shared Steam parsers."""
 import json
+import re
 import time
 from http.client import HTTPException
 from urllib.parse import urlencode
@@ -11,6 +12,13 @@ DATA_REQUEST = {'include_release': True, 'include_basic_info': True,
                 'include_assets': True, 'include_platforms': True, 'include_reviews': True,
                 'include_tag_count': 20, 'include_screenshots': True, 'include_trailers': True,
                 'include_full_description': True, 'include_best_purchase_option': True}
+
+
+def valid_identity_alias(appid, canonical_appid, store_path):
+    return (type(appid) is int and 1 <= appid <= 2**32-1
+            and type(canonical_appid) is int and 1 <= canonical_appid <= 2**32-1
+            and canonical_appid != appid and isinstance(store_path, str) and len(store_path) <= 512
+            and re.fullmatch(r'app/' + str(canonical_appid) + r'(?:/[^?#]*)?', store_path) is not None)
 
 
 def neutral_listing_issue(appid, item):
@@ -29,6 +37,9 @@ def neutral_listing_issue(appid, item):
             return None
         return {'code': 'steam_listing_unavailable', 'source_result': result}
     if observed_appid != appid:
+        if (type(item.get('item_type')) is int and item['item_type']==0
+                and valid_identity_alias(appid, observed_appid, item.get('store_url_path'))):
+            return {'code':'steam_identity_alias','source_result':1,'canonical_appid':observed_appid,'store_url_path':item['store_url_path']}
         return None
     kind = item.get('type')
     platforms = item.get('platforms', {})

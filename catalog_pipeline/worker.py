@@ -198,8 +198,8 @@ class Worker:
             deferred = dict(invalid)
             for package in remaining:
                 reason = failures.get(package)
-                if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','play_category_unavailable','steam_listing_unavailable','steam_ineligible_listing','steam_title_unavailable','steam_platform_unavailable'):
-                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title')}
+                if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','play_category_unavailable','steam_listing_unavailable','steam_ineligible_listing','steam_title_unavailable','steam_platform_unavailable','steam_identity_alias'):
+                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title','canonical_appid','store_url_path')}
                 else:
                     detail = {'code':'provider_read_failed'}
                 deferred[package] = {**detail, 'checked_at':int(time.time())}

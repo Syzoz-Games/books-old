@@ -9,13 +9,18 @@ foreach(['pipeline_control','pipeline_cycles','pipeline_stages','pipeline_discov
 $d->beginTransaction();
 try{
  $appid=random_int(4200000000,4290000000);$p='steam:'.$appid;$slot=crc32($p)%60;$at=time();
- $platform=($argv[1]??'')==='--platform';$issueCode=$platform?'steam_platform_unavailable':'steam_title_unavailable';$missing=$platform?['windows'=>null]:['title'=>''];
+ $alias=($argv[1]??'')==='--alias';$platform=($argv[1]??'')==='--platform';$issueCode=$platform?'steam_platform_unavailable':'steam_title_unavailable';$missing=$platform?['windows'=>null]:['title'=>''];if($alias){$issueCode='steam_identity_alias';$missing=['canonical_appid'=>34330,'store_url_path'=>'app/34330/Verified_alias'];}
  $d->exec("INSERT INTO pipeline_cycles(id,state,created_at) VALUES(1,'steam',1),(2,'steam',1),(3,'steam',1),(4,'steam',1)");$d->exec('INSERT INTO pipeline_control VALUES(1,1,0)');
  $d->exec("INSERT INTO pipeline_stages(cycle_id,provider,max_game_id,scan_done,discovery_done,rankings_done) VALUES(1,'steam',0,1,0,1),(2,'steam',0,1,1,1),(3,'steam',0,1,1,1),(4,'steam',0,1,1,1)");
  $d->exec("INSERT INTO pipeline_owner_runs(cycle_id,state) VALUES(1,'done'),(2,'done'),(3,'done'),(4,'done')");
  pipeline_discovery_plan(1,'steam',['total'=>1,'page_size'=>100]);pipeline_discovery_page(1,'steam',0,hash('sha256',$p),1,[$p]);
  $e=[$p=>['evidence'=>$issueCode,'success'=>1,'appid'=>$appid]+$missing];
- title_reject(fn()=>pipeline_steam_discovery_submit(1,0,0,[$p],[],[],[$p=>['evidence'=>$issueCode,'success'=>1,'appid'=>$appid]+($platform?['windows'=>false]:['title'=>'Actual title'])],$at));
+ if($alias){
+  $audit=['source_total'=>2,'source_app_rows'=>2,'entries'=>[['package'=>'steam:34330','position'=>2]],'excluded'=>[['package'=>$p,'position'=>1]+$e[$p]]];
+  pipeline_validate_ranking_audit($audit);
+  $bad=$audit;$bad['excluded'][0]['store_url_path']='app/999/Wrong';title_reject(fn()=>pipeline_validate_ranking_audit($bad));
+ }
+ title_reject(fn()=>pipeline_steam_discovery_submit(1,0,0,[$p],[],[],[$p=>['evidence'=>$issueCode,'success'=>1,'appid'=>$appid]+($alias?['canonical_appid'=>34330,'store_url_path'=>'app/999/Wrong_identity']:($platform?['windows'=>false]:['title'=>'Actual title']))],$at));
  $receipt=pipeline_steam_discovery_submit(1,0,0,[$p],[],[],$e,$at);
  title_check($receipt['processed']===1&&$receipt['result']['deferred_discovery_observations']===1,'Empty title stalled or lost');
  title_check(pipeline_steam_discovery_submit(1,0,0,[$p],[],[],$e,$at)===$receipt,'Replay differs');

@@ -1,5 +1,6 @@
 """Adapt verified Steam list positions to canonical database snapshots."""
 from steam_rankings import SOURCES
+from .steam import valid_identity_alias
 
 
 def database_snapshots(result, excluded=None):
@@ -30,7 +31,9 @@ def database_snapshots(result, excluded=None):
                 unavailable = evidence.get('evidence')=='steam_listing_unavailable' and type(evidence.get('success')) is int and 0<=evidence['success']<=10000 and evidence['success']!=1
                 ineligible = evidence.get('evidence')=='steam_store_ineligible' and evidence.get('success')==1 and ((type(evidence.get('type')) is int and evidence['type']!=0) or evidence.get('windows') is False)
                 unnamed = evidence.get('evidence')=='steam_title_unavailable' and type(evidence.get('success')) is int and evidence['success']==1 and evidence.get('title')==''
-                if evidence.get('appid') != appid or not (unavailable or ineligible or unnamed):
+                platform_unknown = evidence.get('evidence')=='steam_platform_unavailable' and type(evidence.get('success')) is int and evidence['success']==1 and 'windows' in evidence and evidence['windows'] is None
+                alias = evidence.get('evidence')=='steam_identity_alias' and type(evidence.get('success')) is int and evidence['success']==1 and valid_identity_alias(appid,evidence.get('canonical_appid'),evidence.get('store_url_path'))
+                if evidence.get('appid') != appid or not (unavailable or ineligible or unnamed or platform_unknown or alias):
                     raise ValueError('Invalid ranking exclusion')
                 omitted.append({'package': package, 'position': position, **evidence})
             else:
