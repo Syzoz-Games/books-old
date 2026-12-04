@@ -157,7 +157,19 @@ def verified_pages(name, first, staged, deadline):
     Steam has no snapshot cursor. Comparing the head before and after collection
     detects visible movement, but cannot promise a frozen point-in-time ranking.
     """
-    fresh = fetch(name, 0, deadline=deadline)
+    next_read = 0.0
+    def read(start):
+        nonlocal next_read
+        wait = max(0, next_read - time.monotonic())
+        if time.monotonic() + wait >= deadline:
+            raise RankingValidationTimeout('Ranking recheck cannot fit another paced request')
+        if wait:
+            time.sleep(wait)
+        try:
+            return fetch(name, start, deadline=deadline)
+        finally:
+            next_read = time.monotonic() + 1.0
+    fresh = read(0)
     candidate = dict(staged) if fresh['rows'] == first['rows'] else {}
     for attempt in range(3):
         if not candidate:
@@ -169,7 +181,7 @@ def verified_pages(name, first, staged, deadline):
         while True:
             if time.monotonic() >= deadline:
                 raise RankingValidationTimeout('Ranking validation budget exhausted; live files unchanged')
-            end_page = fetch(name, tail, deadline=deadline)
+            end_page = read(tail)
             candidate[tail] = end_page
             if not end_page['rows'] and tail > end_page['total']:
                 tail = ((end_page['total'] - 1) // PAGE_SIZE) * PAGE_SIZE
@@ -182,11 +194,11 @@ def verified_pages(name, first, staged, deadline):
             expected = min(PAGE_SIZE, total - offset)
             page = candidate.get(offset)
             if page is None or len(page['rows']) != expected:
-                page = fetch(name, offset, deadline=deadline)
+                page = read(offset)
                 candidate[offset] = page
             if len(page['rows']) != expected:
                 raise ValueError(f'{name}: incomplete page {offset}; live files unchanged')
-        after = fetch(name, 0, deadline=deadline)
+        after = read(0)
         if after['rows'] == fresh['rows']:
             return total, candidate
         # Discard every page of this list before another collection attempt.
@@ -194,7 +206,7 @@ def verified_pages(name, first, staged, deadline):
     raise ValueError(f'{name}: list kept changing after 3 attempts; live files unchanged')
 
 
-def assemble(folder, verify_live=True):
+def assemble(folder, verify_live=True, deadline=None):
     manifest = load(folder / 'plan.json')
     digest = hashlib.sha256((folder / 'plan.json').read_bytes()).hexdigest()
     pages = {}
@@ -208,16 +220,19 @@ def assemble(folder, verify_live=True):
             raise ValueError(f'Worker {slot} has incomplete or duplicate pages')
         pages.update({(page['name'], page['start']): page for page in output['pages']})
     files, totals, skipped = {}, {}, {}
-    for name, planned_total in manifest['totals'].items():
+    for list_index, (name, planned_total) in enumerate(manifest['totals'].items()):
         try:
             total = planned_total
             if verify_live:
-                # Each list gets its own budget; a slow list cannot consume the
-                # time available for the following lists.
+                # Share the remaining caller budget fairly. Unused time from
+                # quick lists remains available for a changed list's full recheck.
+                now = time.monotonic()
+                remaining_lists = len(manifest['totals']) - list_index
+                list_deadline = now + 180 if deadline is None else now + max(0, deadline-now)/remaining_lists
                 total, verified = verified_pages(
                     name, manifest['first'][name],
                     {offset: page for (source, offset), page in pages.items() if source == name},
-                    time.monotonic() + 180)
+                    list_deadline)
                 pages.update({(name, offset): page for offset, page in verified.items()})
             ranks, identities, duplicates = {}, set(), 0
             for offset in range(0, total, PAGE_SIZE):

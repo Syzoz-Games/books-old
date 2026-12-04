@@ -253,7 +253,7 @@ def finalize(cycle, provider, reports=None):
         if status.get('ready'):
             print(json.dumps({'provider':provider,'cycle':cycle,'ready':True,'status':status}))
             return
-        result = steam_rankings.assemble(RANKS)
+        result = steam_rankings.assemble(RANKS, deadline=deadline-300)
         # Validate all lists before resolving newly ranked apps in bounded chunks.
         snapshots = database_snapshots(result)
         packages = sorted({entry['package'] for snapshot in snapshots for entry in snapshot['entries']})
