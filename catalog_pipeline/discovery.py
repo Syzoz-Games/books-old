@@ -2,9 +2,11 @@
 from http.client import HTTPException
 import hashlib
 import json
+import os
 import time
 from play_discovery import manifest, sitemap, sitemap_url
 from .worker import Worker, fetch_play, PendingWork, BudgetExhausted
+from .play import PACKAGE
 
 
 class PlayDiscovery:
@@ -16,6 +18,8 @@ class PlayDiscovery:
         self.page_states = {}
         self.fetch = fetch or fetch_play
         self.worker = Worker(cycle, rpc, clock=clock, sleep=sleep)
+        self.trace_packages = {p.strip() for p in os.environ.get('PLAY_TRACE_PACKAGES', '').split(',')[:20]
+                               if len(p.strip()) <= 250 and PACKAGE.fullmatch(p.strip())}
 
     def call(self, action, deadline, **fields):
         return self.worker.request({'schema': 2, 'cycle': self.cycle, 'provider': 'google_play',
@@ -57,6 +61,9 @@ class PlayDiscovery:
         packages, _ = sitemap(url, deadline=deadline-35)
         if packages is None:
             raise ValueError('Expected full discovery page')
+        for package in self.trace_packages.intersection(packages):
+            print(json.dumps({'phase':'sitemap_membership','cycle':self.cycle,'snapshot':plan['snapshot'],
+                              'sitemap':number,'package':package,'state':'present'}),flush=True)
         digest = hashlib.sha256('\n'.join(packages).encode()).hexdigest()
         registration = {'page':number, 'content_hash':digest, 'total':len(packages)}
         if len(packages) <= 1000:
@@ -81,6 +88,12 @@ class PlayDiscovery:
                                 packages=chunk, records=records, excluded=excluded, deferred=deferred)
             if receipt.get('processed') != offset+len(chunk):
                 raise ValueError('Invalid discovery receipt')
+            for package in self.trace_packages.intersection(chunk):
+                outcome = 'already_saved' if package in known else 'saved' if package in records else 'deferred' if package in deferred else 'excluded'
+                evidence = (deferred.get(package) or excluded.get(package) or {})
+                print(json.dumps({'phase':'sitemap_outcome','cycle':self.cycle,'snapshot':plan['snapshot'],
+                                  'sitemap':number,'package':package,'state':outcome,
+                                  'evidence':evidence.get('code',evidence.get('evidence'))}),flush=True)
             offset = receipt['processed']
         self.page_states[number] = {'processed':offset, 'total':len(packages)}
         return {'page': number, 'processed': offset}

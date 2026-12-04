@@ -28,6 +28,7 @@ env:
   PIPELINE_CYCLE: ${{ inputs.cycle }}
   PLAY_REQUEST_PARALLELISM: '50'
   PLAY_CHECKPOINT_BATCHING: '1'
+  PLAY_TRACE_PACKAGES: ${{ vars.PLAY_TRACE_PACKAGES }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
 jobs:
   single_game_test:
