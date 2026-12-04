@@ -94,16 +94,18 @@ class Worker:
     def request(self, payload, deadline):
         """Keep this exact object through all retries after an ambiguous response."""
         attempt = 0
+        last_error = None
         while self.clock() < deadline - 1:
             try:
                 return self.rpc(payload, min(45, deadline - self.clock()))
             except OSError as error:
+                last_error = type(error).__name__+': '+str(error)[:160]
                 attempt += 1
                 delay = min(2 ** min(attempt, 4), max(0, deadline - self.clock()))
                 if getattr(error, 'retry_jitter', False):
                     delay = min(random.uniform(2, 4), max(0, deadline - self.clock()))
                 self.sleep(delay)
-        raise PendingWork('Host checkpoint remains unacknowledged')
+        raise PendingWork('Host checkpoint remains unacknowledged'+(' ('+last_error+')' if last_error else ''))
 
     def run(self, seconds=900):
         if not 60 <= seconds <= 21000:
@@ -145,7 +147,10 @@ class Worker:
                     raise PendingWork('Runtime ended with a pending provider batch')
                 try:
                     found, errors = self.fetch(remaining, timeout=min(30, deadline - self.clock() - 5))
-                except (OSError, ValueError, HTTPException):
+                except (OSError, ValueError, HTTPException) as error:
+                    print(json.dumps({'phase':'provider_retry','lane':'refresh','attempt':attempt+1,
+                                      'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
+                                      'packages':len(remaining)}),flush=True)
                     found, errors = {}, {p: 'Provider response unavailable' for p in remaining}
                 if set(found) - set(remaining) or set(errors) - set(remaining) or set(found) & set(errors):
                     raise RuntimeError('Invalid provider response coverage')

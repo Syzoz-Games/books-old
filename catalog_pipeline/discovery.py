@@ -84,7 +84,10 @@ class PlayDiscovery:
                     raise PendingWork('Discovery listing reads reached deadline')
                 try:
                     found, errors = self.fetch(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
-                except (OSError, ValueError, HTTPException):
+                except (OSError, ValueError, HTTPException) as error:
+                    print(json.dumps({'phase':'provider_retry','lane':'discovery','page':number,'attempt':attempt+1,
+                                      'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
+                                      'packages':len(needed)}),flush=True)
                     found, errors = {}, {p: 'Provider response unavailable' for p in needed}
                 if set(found)-set(needed) or set(errors)-set(needed) or set(found)&set(errors):
                     raise ValueError('Invalid discovery response coverage')

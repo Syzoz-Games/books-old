@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-04",
+  "scope": "Read-only Google Play provider burst; host writes require separate live verification",
+  "tests": [
+    {
+      "run": 47356909929,
+      "workers": 60,
+      "lanes_per_worker": 50,
+      "observed_peak_per_worker_min": 50,
+      "observed_peak_per_worker_max": 50,
+      "failed_jobs": 0,
+      "ids": 145670,
+      "fetch_calls": 4142,
+      "median_fetch_span_seconds": 1.688,
+      "slowest_fetch_span_seconds": 4.886,
+      "artifacts_deleted": true
+    },
+    {
+      "run": 47357713531,
+      "workers": 60,
+      "lanes_per_worker": 100,
+      "observed_peak_per_worker_min": 100,
+      "observed_peak_per_worker_max": 100,
+      "failed_jobs": 0,
+      "ids": 291903,
+      "fetch_calls": 8348,
+      "median_fetch_span_seconds": 2.224,
+      "slowest_fetch_span_seconds": 3.931,
+      "artifacts_deleted": "verification pending"
+    }
+  ],
+  "production_validation": "pending"
+}
