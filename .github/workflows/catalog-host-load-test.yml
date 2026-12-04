@@ -2,6 +2,10 @@ name: Catalog host capacity test
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        type: choice
+        options: [health, writes]
+        default: health
       probe_nonce:
         type: string
         required: true
@@ -27,6 +31,7 @@ jobs:
         env:
           STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
           PROBE_NONCE: ${{ inputs.probe_nonce }}
+          PROBE_MODE: ${{ inputs.mode }}
         run: python diagnostics/catalog_host_load.py
       - uses: actions/upload-artifact@v4
         if: always()
