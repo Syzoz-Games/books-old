@@ -1,0 +1,93 @@
+{
+  "observed_at": "2026-12-04T20:41:10.464109+00:00",
+  "cycle": 48,
+  "run_id": 47420135589,
+  "run_status": "in_progress",
+  "run_conclusion": null,
+  "sha": "a014b94eabd81c686ae670457d6c162d8f43e5b4",
+  "jobs": {
+    "success": 1,
+    "skipped": 1,
+    "in_progress": 60
+  },
+  "baseline": {
+    "run_id": 47412366371,
+    "at": "2026-12-04T20:23:04Z",
+    "due": 1827,
+    "regional_receipts": 0,
+    "games_progressed": 0
+  },
+  "root_causes": [
+    "Standalone release-submit did not include the metrics writer or release resolver. Each request rolled back with undefined-function Error.",
+    "The regional lane also exhausted request budgets waiting behind ordinary FIFO bulk lanes."
+  ],
+  "validation": [
+    "56 Python tests passed, including 49-bulk/3-release contention with peak one host request.",
+    "Contention regression failed on the previous implementation.",
+    "Fresh PHP request reproduced both undefined-function errors.",
+    "Four independent fresh-process release cases and existing 225-region integration passed with all writes rolled back in isolated database.",
+    "Queue backpressure test passed with exact replay and rollback."
+  ],
+  "host": {
+    "stage": {
+      "ready": false,
+      "deferred_observations": 194953,
+      "deferred_discovery_observations": 2,
+      "discovery_retries_due": 0,
+      "release_search_pending": 4649,
+      "release_search_due": 4649,
+      "batches": {
+        "done": 5659,
+        "leased": 2874,
+        "queued": 2000
+      },
+      "pending": 4874,
+      "scan_done": false,
+      "discovery_done": false,
+      "rankings_done": false,
+      "cursor_id": 526650,
+      "max_game_id": 1576866
+    },
+    "receipts": {
+      "receipts": 38,
+      "found": 2,
+      "progressed": 1653,
+      "exhausted": 0,
+      "deferred": 0
+    },
+    "queue": {
+      "games": 4651,
+      "games_progressed": "1485",
+      "completed": "2",
+      "progressed_worker_slots": 25,
+      "furthest_region": 16
+    },
+    "confirmed": [
+      {
+        "package": "com.badambiz.balootcompetition",
+        "store_release_ts": 1764753209,
+        "release_basis": "store",
+        "next_region": 10
+      },
+      {
+        "package": "com.berxtr.wsbzaquiz",
+        "store_release_ts": 1787571044,
+        "release_basis": "store",
+        "next_region": 16
+      }
+    ],
+    "drainer": {
+      "pid": 614984,
+      "state": "running",
+      "started_at": 1796414749,
+      "checked_at": 1796416866,
+      "last_progress_at": 1796416865,
+      "committed": 4617,
+      "retry_errors": 0
+    }
+  },
+  "limitations": [
+    "The resumed full catalog cycle is still in progress.",
+    "No increase to production request parallelism; 50 lanes per worker."
+  ]
+}

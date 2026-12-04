@@ -88,3 +88,12 @@ including exact replay and preservation of unrelated metrics. All test writes
 roll back in syzondmr_capacity_test. The existing 225-region integration test
 also passes. Run 47412366371 was cancelled at 20:30:06 UTC so the normal host
 controller can resume cycle 48 from saved checkpoints on the corrected code.
+
+Live verification: the normal controller resumed cycle 48 as run 47420135589
+on a014b94, after the previous run became terminal. All 60 worker jobs were
+active with no failed jobs. At 20:41 UTC, production had 38 committed regional
+receipts, 1,485 distinct games with saved regional progress across 25 worker
+slots, and two confirmed dates. There were no new endpoint errors after the
+restart and the host drainer reported zero retry errors. The cycle remains
+in progress; this verifies regional saves, not full catalog completion.
+The snapshot is benchmarks/play-release-recovery-2026-12-04.json.
