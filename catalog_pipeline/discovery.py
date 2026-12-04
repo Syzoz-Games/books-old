@@ -8,12 +8,13 @@ from .worker import Worker, fetch_play, PendingWork, BudgetExhausted
 
 
 class PlayDiscovery:
-    def __init__(self, cycle, rpc, clock=time.monotonic, sleep=time.sleep, page_stride=1):
+    def __init__(self, cycle, rpc, clock=time.monotonic, sleep=time.sleep, page_stride=1, fetch=None):
         if type(page_stride) is not int or not 1 <= page_stride <= 100000:
             raise ValueError("Invalid discovery page stride")
         self.cycle = cycle
         self.page_stride = page_stride
         self.page_states = {}
+        self.fetch = fetch or fetch_play
         self.worker = Worker(cycle, rpc, clock=clock, sleep=sleep)
 
     def call(self, action, deadline, **fields):
@@ -82,7 +83,7 @@ class PlayDiscovery:
                 if self.worker.clock() >= deadline-35:
                     raise PendingWork('Discovery listing reads reached deadline')
                 try:
-                    found, errors = fetch_play(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
+                    found, errors = self.fetch(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
                 except (OSError, ValueError, HTTPException):
                     found, errors = {}, {p: 'Provider response unavailable' for p in needed}
                 if set(found)-set(needed) or set(errors)-set(needed) or set(found)&set(errors):

@@ -1,0 +1,82 @@
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch, Mock
+from catalog_pipeline.parallel import FetchActivity, SerializedRPC, run_lanes
+from catalog_pipeline import jobs
+from catalog_pipeline.worker import PendingWork
+
+
+class ParallelTests(unittest.TestCase):
+    def test_fifty_requests_are_actually_concurrent(self):
+        barrier=threading.Barrier(50)
+        def fetch(*args,**kwargs):
+            barrier.wait(timeout=10)
+            return {},{}
+        tracker=FetchActivity(fetch)
+        with ThreadPoolExecutor(max_workers=50) as pool:
+            list(pool.map(lambda n:tracker([str(n)]),range(50)))
+        self.assertEqual(tracker.snapshot(),{'active_fetches':0,'peak_fetches':50,'fetch_calls':50,'fetch_exceptions':0})
+
+    def test_host_requests_serialize_without_changing_payloads(self):
+        active=peak=0;lock=threading.Lock();seen=[]
+        def rpc(payload,timeout):
+            nonlocal active,peak
+            with lock:active+=1;peak=max(peak,active)
+            time.sleep(.002)
+            with lock:seen.append(payload);active-=1
+            return payload
+        serial=SerializedRPC(rpc)
+        payloads=[{'batch':n,'lease_token':str(n)} for n in range(50)]
+        with ThreadPoolExecutor(max_workers=50) as pool:
+            result=list(pool.map(lambda p:serial(p,10),payloads))
+        self.assertEqual(result,payloads);self.assertEqual(peak,1)
+        self.assertEqual(sorted(p['batch'] for p in seen),list(range(50)))
+
+    def test_timed_out_waiter_does_not_block_later_requests(self):
+        entered=threading.Event();release=threading.Event()
+        def rpc(p,timeout):
+            if p==1:entered.set();release.wait(5)
+            return p
+        serial=SerializedRPC(rpc)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first=pool.submit(serial,1,5);self.assertTrue(entered.wait(5))
+            with self.assertRaises(OSError):serial(2,.01)
+            release.set();self.assertEqual(first.result(),1)
+        self.assertEqual(serial(3,1),3)
+
+    def test_failure_does_not_cancel_successful_neighbors(self):
+        done=[]
+        def lane(n,*args):
+            done.append(n)
+            if n==0:raise OSError('provider failed')
+            return {'discovery_pages':0,'phases':[]}
+        with patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'provider failed'):run_lanes(50,None,lane,120)
+        self.assertEqual(sorted(done),list(range(50)))
+
+    def test_every_page_assigned_once_across_sixty_jobs_and_fifty_lanes(self):
+        pages=88105
+        seen=[p for slot in range(60) for lane in range(50)
+              for p in range(slot+60*lane,pages,60*50)]
+        self.assertEqual(sorted(seen),list(range(pages)))
+
+    def test_real_job_path_uses_independent_lanes_and_binds_once(self):
+        seen=[];lock=threading.Lock();instances=[]
+        def discovery(*args,**kwargs):
+            d=Mock()
+            def page(plan,n,deadline):
+                with lock:seen.append(n)
+                return {'page':n}
+            d.run_page.side_effect=page;instances.append(d);return d
+        def worker(*args,**kwargs):
+            w=Mock();w.run.return_value={'state':'drained'};return w
+        with patch.dict('os.environ',{'PLAY_REQUEST_PARALLELISM':'50'}),patch.object(jobs,'bind_run') as bind,patch.object(jobs,'read_plan',return_value={'discovery':{'pages':3100}}),patch.object(jobs,'PlayDiscovery',side_effect=discovery),patch.object(jobs,'Worker',side_effect=worker),patch('builtins.print'):
+            result=jobs.work(1,'google_play',3,120)
+        bind.assert_called_once();self.assertEqual(len(instances),50)
+        self.assertEqual(sorted(seen),list(range(3,3100,60)))
+        self.assertEqual(result['state'],'complete')
+
+
+if __name__=='__main__':unittest.main()

@@ -77,12 +77,31 @@ def read_plan(cycle, provider):
 
 
 def work(cycle, provider, slot, seconds):
+    parallelism = int(os.environ.get('PLAY_REQUEST_PARALLELISM', '1')) if provider == 'google_play' else 1
+    if not 1 <= parallelism <= 50:
+        raise ValueError('Play request parallelism must be 1–50')
+    if parallelism == 1:
+        return work_lane(cycle, provider, slot, seconds)
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
+    from .parallel import run_lanes
     plan = read_plan(cycle, provider)
     bind_run(cycle, provider)
-    deadline = time.monotonic()+seconds
-    pages = deque(range(slot, plan['discovery']['pages'], WORKERS))
+    return run_lanes(parallelism, rpc, lambda lane, host_rpc, fetch, deadline:
+        work_lane(cycle, provider, slot, seconds, lane=lane, lanes=parallelism,
+                  plan=plan, host_rpc=host_rpc, fetch=fetch, deadline=deadline), seconds)
+
+
+def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
+              host_rpc=None, fetch=None, deadline=None):
+    if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
+        raise ValueError('Invalid worker bounds')
+    if plan is None:
+        plan = read_plan(cycle, provider)
+        bind_run(cycle, provider)
+    host_rpc = host_rpc or rpc
+    deadline = deadline if deadline is not None else time.monotonic()+seconds
+    pages = deque(range(slot+WORKERS*lane, plan['discovery']['pages'], WORKERS*lanes))
     page_attempts, exhausted_pages = {}, []
     errors = {}
     refresh_done = False
@@ -91,17 +110,17 @@ def work(cycle, provider, slot, seconds):
     ranking_attempts = 0
     final_discovery_attempted = False
     with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
-        discovery = PlayDiscovery(cycle, rpc, page_stride=WORKERS) if provider == 'google_play' else SteamDiscovery(cycle, rpc, plan['tags'], free_status=free_status)
+        discovery = PlayDiscovery(cycle, host_rpc, page_stride=WORKERS*lanes, fetch=fetch) if provider == 'google_play' else SteamDiscovery(cycle, host_rpc, plan['tags'], free_status=free_status)
         if provider == 'steam':
             from .steam_enrichment import PublicBuilds
             from collect import fetch_engines
-            worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
+            worker = SteamWorker(cycle, host_rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
         else:
-            worker = Worker(cycle, rpc)
+            worker = Worker(cycle, host_rpc, **({'fetch':fetch} if fetch is not None else {}))
         owners = None
         if not owners_done:
             from .steam_owners import SteamOwners
-            owners = SteamOwners(cycle, rpc)
+            owners = SteamOwners(cycle, host_rpc)
 
         def discover(until, final=False):
             # Visit each currently queued page at most once in this slice. A bad

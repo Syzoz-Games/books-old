@@ -26,6 +26,7 @@ concurrency:
   cancel-in-progress: false
 env:
   PIPELINE_CYCLE: ${{ inputs.cycle }}
+  PLAY_REQUEST_PARALLELISM: '50'
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
 jobs:
   single_game_test:

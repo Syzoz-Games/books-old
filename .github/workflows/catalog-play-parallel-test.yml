@@ -1,0 +1,85 @@
+name: Google Play 50-request test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: catalog-play-parallel-test
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m catalog_pipeline.parallel_probe prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parallel-probe-plan
+          path: parallel-probe-plan.json
+          retention-days: 1
+  workers:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        worker: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: parallel-probe-plan
+      - name: Exercise fifty simultaneous production fetches
+        env:
+          WORKER_SLOT: ${{ matrix.worker }}
+        run: python -m catalog_pipeline.parallel_probe probe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parallel-probe-result-${{ matrix.worker }}
+          path: parallel-probe-${{ matrix.worker }}.json
+          retention-days: 1
+          if-no-files-found: error
+  summarize:
+    needs: [prepare, workers]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parallel-probe-result-*
+          path: probe-results
+          merge-multiple: true
+      - run: python -m catalog_pipeline.parallel_probe summarize
+  cleanup:
+    needs: [prepare, workers, summarize]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this test run's temporary artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].id' > /tmp/test-artifact-ids
+          while read -r artifact; do
+            gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact"
+          done < /tmp/test-artifact-ids

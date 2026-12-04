@@ -1,0 +1,99 @@
+"""Independent Play lanes; bounded provider reads and one host request per job."""
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+import random
+import threading
+import time
+
+from .checkpoint_transport import CheckpointBusy
+from .worker import fetch_play, PendingWork
+
+
+class SerializedRPC:
+    """FIFO host access. Busy responses cool down the entire job, not 50 lanes."""
+    def __init__(self, rpc):
+        self.rpc = rpc
+        self.condition = threading.Condition()
+        self.waiters = deque()
+        self.next_attempt = 0
+
+    def __call__(self, payload, timeout):
+        deadline = time.monotonic()+timeout
+        ticket = object()
+        with self.condition:
+            self.waiters.append(ticket)
+            while self.waiters[0] is not ticket:
+                left = deadline-time.monotonic()
+                if left <= 0:
+                    self.waiters.remove(ticket)
+                    self.condition.notify_all()
+                    raise OSError('Host request waited for the local checkpoint queue')
+                self.condition.wait(left)
+        try:
+            delay = max(0, self.next_attempt-time.monotonic())
+            if delay:
+                time.sleep(min(delay, max(0, deadline-time.monotonic())))
+            left = deadline-time.monotonic()
+            if left <= 0:
+                raise OSError('Host request budget exhausted in local checkpoint queue')
+            try:
+                return self.rpc(payload, left)
+            except CheckpointBusy:
+                self.next_attempt = time.monotonic()+random.uniform(2,4)
+                raise
+        finally:
+            with self.condition:
+                assert self.waiters.popleft() is ticket
+                self.condition.notify_all()
+
+
+class FetchActivity:
+    def __init__(self, fetch=fetch_play):
+        self.fetch = fetch
+        self.lock = threading.Lock()
+        self.active = self.peak = self.calls = self.failures = 0
+
+    def __call__(self, *args, **kwargs):
+        with self.lock:
+            self.active += 1
+            self.calls += 1
+            self.peak = max(self.peak, self.active)
+        try:
+            return self.fetch(*args, **kwargs)
+        except Exception:
+            with self.lock:
+                self.failures += 1
+            raise
+        finally:
+            with self.lock:
+                self.active -= 1
+
+    def snapshot(self):
+        with self.lock:
+            return {'active_fetches':self.active, 'peak_fetches':self.peak,
+                    'fetch_calls':self.calls, 'fetch_exceptions':self.failures}
+
+
+def run_lanes(count, rpc, run_lane, seconds):
+    if type(count) is not int or not 1 <= count <= 50:
+        raise ValueError('Expected 1–50 independent lanes')
+    deadline = time.monotonic()+seconds
+    host_rpc, fetch = SerializedRPC(rpc), FetchActivity()
+    results, failures = [], {}
+    print(json.dumps({'phase':'parallel_start','lanes':count,'host_requests_per_job':1}),flush=True)
+    with ThreadPoolExecutor(max_workers=count,thread_name_prefix='play') as pool:
+        futures={pool.submit(run_lane,lane,host_rpc,fetch,deadline):lane for lane in range(count)}
+        for future in as_completed(futures):
+            lane=futures[future]
+            try:
+                results.append(future.result())
+            except Exception as error:
+                failures[lane]=type(error).__name__+': '+str(error)[:500]
+            print(json.dumps({'phase':'parallel_lane_finished','lane':lane,**fetch.snapshot()}),flush=True)
+    if failures:
+        raise PendingWork('Parallel lanes retain unresolved work: '+json.dumps(failures))
+    pages=sum(r['discovery_pages'] for r in results)
+    phases=sorted({phase for r in results for phase in r['phases']})
+    return {'state':'checkpointed' if pages or phases else 'complete',
+            'discovery_pages':pages,'phases':phases,'parallelism':count,**fetch.snapshot()}
