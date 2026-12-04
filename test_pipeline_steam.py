@@ -19,6 +19,23 @@ def fixture():
 
 
 class SteamTests(unittest.TestCase):
+    def test_real_blank_publisher_placeholder_does_not_poison_listing(self):
+        item=fixture();item['basic_info']['publishers']=[{'name':'Rabotiagi games'},{'name':''}]
+        row,detail=listing_record(10,item,1800000000,{})
+        self.assertEqual(detail['publishers'],['Rabotiagi games'])
+        self.assertEqual(item['basic_info']['publishers'][1]['name'],'')
+
+    def test_all_blank_companies_preserve_but_empty_list_clears(self):
+        for company in ('publishers','developers'):
+            for entries in ([{'name':' \t'}],[]):
+                item=fixture();item['basic_info'][company]=entries
+                row,detail=listing_record(10,item,1800000000,{})
+                if entries:
+                    self.assertNotIn(company,detail)
+                    if company=='developers':self.assertNotIn('developer',row)
+                else:
+                    self.assertEqual(detail[company],[])
+
     def test_malformed_network_envelope_is_bounded_provider_error(self):
         for document in [[],None,{'response':None}]:
             with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(document).encode())):

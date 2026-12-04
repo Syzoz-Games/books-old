@@ -66,6 +66,18 @@ def listing_record(appid, item, checked_at, tag_names):
     for company in ('developers', 'publishers'):
         if company in basic and (not isinstance(basic[company], list) or len(basic[company]) > 100 or any(not isinstance(d, dict) or not isinstance(d.get('name'), str) for d in basic[company])):
             raise ValueError('Invalid ' + company)
+    # StoreBrowse can append empty company-name placeholders. Keep valid names;
+    # an all-placeholder list is unavailable, not an explicit collection clear.
+    basic = dict(basic)
+    for company in ('developers', 'publishers'):
+        if company not in basic:
+            continue
+        entries = basic[company]
+        cleaned = [{**entry, 'name': entry['name'].strip()} for entry in entries if entry['name'].strip()]
+        if entries and not cleaned:
+            basic.pop(company)
+        else:
+            basic[company] = cleaned
     if 'full_description_bbcode' in item and not isinstance(item['full_description_bbcode'], str):
         raise ValueError('Invalid description')
     if 'developers' in basic:
@@ -138,7 +150,7 @@ def listing_record(appid, item, checked_at, tag_names):
                 for video in trailer['adaptive_trailers']:
                     if not isinstance(video, dict) or not isinstance(video.get('encoding'), str) or not isinstance(video.get('cdn_path'), str) or not video['cdn_path'].startswith(str(appid)+'/') or '..' in video['cdn_path'] or '://' in video['cdn_path']:
                         raise ValueError('Invalid trailer stream')
-    detail = store_detail_json(row, item, checked_at)
+    detail = store_detail_json(row, {**item, 'basic_info': basic}, checked_at)
     detail.pop('genres', None)  # StoreBrowse tags are not a complete genre list.
     for company in ('publishers', 'developers'):
         if company not in basic:

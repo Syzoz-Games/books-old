@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/steam-metrics-update.php';
-require_once __DIR__.'/mobile-write.php';
+require_once __DIR__.'/mobile-write.php';require_once __DIR__.'/steam-facets.php';
 /** Persist Steam listing fields once; review metrics belong to the metric writer. */
 function v2_save_steam_detail(array $record):bool {
  steam_detail_documents([$record],[['appid'=>$record['appid']??null]]);
@@ -10,7 +10,7 @@ function v2_save_steam_detail(array $record):bool {
  foreach(['screenshots','trailers','genres','publishers','categories'] as $key){if(!array_key_exists($key,$record))continue;if(!is_array($record[$key])||!array_is_list($record[$key])||count($record[$key])>1000)throw new InvalidArgumentException('Invalid '.$key);}
  foreach($record['screenshots']??[] as $url)if(!is_string($url)||strlen($url)>8192||!filter_var($url,FILTER_VALIDATE_URL)||!in_array(parse_url($url,PHP_URL_SCHEME),['https','http'],true))throw new InvalidArgumentException('Invalid screenshot');
  foreach($record['trailers']??[] as $trailer)if(!is_array($trailer)||array_is_list($trailer))throw new InvalidArgumentException('Invalid trailer');
- foreach(['genres','publishers','categories'] as $key)foreach($record[$key]??[] as $label)if(!is_string($label)||!preg_match('//u',$label)||mb_strlen($label)>700||trim($label)==='')throw new InvalidArgumentException('Invalid facet');
+ v2_normalize_steam_facets($record);
  foreach(['header_image','card_image'] as $key)if(array_key_exists($key,$record)&&$record[$key]!==null&&(!is_string($record[$key])||strlen($record[$key])>8192||!filter_var($record[$key],FILTER_VALIDATE_URL)||!in_array(parse_url($record[$key],PHP_URL_SCHEME),['https','http'],true)))throw new InvalidArgumentException('Invalid artwork');
  $db=catalog_v2_db();return v2_atomic($db,function()use($db,$record){
   $q=$db->prepare("SELECT id,catalog_checked_at FROM games WHERE package=? AND platform='windows' FOR UPDATE");$q->execute(['steam:'.$record['appid']]);$game=$q->fetch();if(!$game)throw new InvalidArgumentException('Discover the Steam game first');$id=(int)$game['id'];
