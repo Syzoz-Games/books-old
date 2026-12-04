@@ -106,6 +106,7 @@ class Worker:
             raise ValueError('Worker runtime must be 60–21000 seconds')
         deadline = self.clock() + seconds
         submitted = 0
+        queued = 0
         deferred_total = 0
         while self.clock() < deadline - 65:
             claim = self.request({'schema': 2, 'action': 'claim', 'cycle': self.cycle,
@@ -113,7 +114,7 @@ class Worker:
             state = claim.get('state')
             if state == 'drained':
                 # This means no allocation is available, not that the provider is complete.
-                return {'state': 'drained', 'batches_submitted': submitted, 'deferred_observations': deferred_total}
+                return {'state': 'drained', 'batches_submitted': submitted, 'batches_queued': queued, 'deferred_observations': deferred_total}
             if state == 'paused':
                 raise PendingWork('Pipeline is paused')
             if state != 'claimed' or claim.get('cycle') != self.cycle or claim.get('provider') != self.provider:
@@ -164,10 +165,16 @@ class Worker:
             records = self.enrich_records(records, deadline)
             payload = {'schema': 2, 'action': 'submit', 'cycle': self.cycle,
                        'provider': self.provider, 'batch': claim['batch'],
-                       'lease_token': claim['lease_token'], **self.submission_fields(records), 'deferred':deferred}
+                       'lease_token': claim['lease_token'], 'async_accept': self.provider == 'google_play', **self.submission_fields(records), 'deferred':deferred}
             receipt = self.request(payload, min(deadline, self.clock() + 90))
-            if receipt.get('state') != 'committed' or receipt.get('cycle') != self.cycle or receipt.get('batch') != claim['batch']:
+            if receipt.get('state') not in ('committed', 'queued') or receipt.get('cycle') != self.cycle or receipt.get('batch') != claim['batch']:
                 raise RuntimeError('Invalid commit receipt')
+            if receipt['state'] == 'queued':
+                if self.provider != 'google_play' or type(receipt.get('queue_id')) is not int or receipt['queue_id'] < 1:
+                    raise RuntimeError('Invalid durable acceptance receipt')
+                queued += 1
+                # Host owns this batch now. Its result remains pending until the drainer commits.
+                continue
             submitted += 1
             # The host can isolate invalid records after provider parsing succeeds.
             deferred_count = receipt.get('result', {}).get('deferred_observations', len(deferred))

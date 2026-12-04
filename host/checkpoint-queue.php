@@ -11,7 +11,7 @@ function checkpoint_queue_enqueue(PDO $d,array $request,?int $now=null):array {
  if(!$d->inTransaction())throw new LogicException('Queue acceptance requires parent authorization transaction');
  if(($request['action']??null)!=='submit'||!is_int($request['cycle']??null)||$request['cycle']<1||!in_array($request['provider']??null,['google_play','steam'],true)||!is_int($request['batch']??null)||$request['batch']<1||!is_string($request['lease_token']??null)||!preg_match('/^[a-f0-9]{64}$/D',$request['lease_token']))throw new InvalidArgumentException('Invalid queued submission identity');
  $wire=checkpoint_queue_wire($request);if(strlen($wire)>6004096)throw new InvalidArgumentException('Queued payload exceeds limit');
- $key=hash('sha256',implode(':',[$request['cycle'],$request['provider'],$request['batch'],$request['lease_token']]));$hash=hash('sha256',$wire);$now??=time();
+ $key=hash('sha256',implode(':',[$request['cycle'],$request['provider'],$request['batch'],$request['lease_token']]));$hash=hash('sha256',$wire);$wire=json_encode($request,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);$now??=time();
  $q=$d->prepare('INSERT INTO pipeline_checkpoint_queue(request_key,payload_hash,cycle_id,provider,payload,accepted_at) VALUES(UNHEX(?),UNHEX(?),?,?,?,?) ON DUPLICATE KEY UPDATE id=id');$q->execute([$key,$hash,$request['cycle'],$request['provider'],$wire,$now]);
  $q=$d->prepare('SELECT id,HEX(payload_hash) payload_hash,state,receipt FROM pipeline_checkpoint_queue WHERE request_key=UNHEX(?) FOR UPDATE');$q->execute([$key]);$row=$q->fetch();
  if(!$row||!hash_equals(strtolower($row['payload_hash']),$hash))throw new DomainException('Conflicting queued batch replay');
@@ -29,6 +29,6 @@ function checkpoint_queue_claim(PDO $d,int $cycle,string $provider,int $now,int 
 }
 function checkpoint_queue_finish(PDO $d,int $id,string $token,array $receipt,int $now):void {
  if(!$d->inTransaction())throw new LogicException('Queue completion must share catalog transaction');
- $q=$d->prepare("UPDATE pipeline_checkpoint_queue SET state='done',receipt=?,completed_at=?,lease_until=NULL WHERE id=? AND state='processing' AND lease_token=?");$q->execute([json_encode($receipt,JSON_THROW_ON_ERROR),$now,$id,$token]);
+ $q=$d->prepare("UPDATE pipeline_checkpoint_queue SET state='done',payload='',receipt=?,completed_at=?,lease_until=NULL WHERE id=? AND state='processing' AND lease_token=?");$q->execute([json_encode($receipt,JSON_THROW_ON_ERROR),$now,$id,$token]);
  if($q->rowCount()!==1)throw new RuntimeException('Queue lease superseded; rollback catalog writes');
 }

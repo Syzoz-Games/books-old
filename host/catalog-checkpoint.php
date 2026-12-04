@@ -13,15 +13,18 @@ try{
  $cfg=json_decode(file_get_contents('/home/syzondmr/steam-catalog/private.json'),true,32,JSON_THROW_ON_ERROR);
  if(!is_array($envelope)||!is_string($envelope['token']??null)||strlen($cfg['upload_token']??'')<32||!hash_equals($cfg['upload_token'],$envelope['token'])){http_response_code(403);echo '{"error":"Forbidden"}';exit;}
  $request=$envelope['request']??null;if(!is_array($request))throw new InvalidArgumentException('Invalid request');
+ // Disabled until schema, drainer and compatible workers are verified/deployed.
+ $queueSubmission=($request['action']??null)==='submit'&&($request['provider']??null)==='google_play'&&($request['async_accept']??null)===true&&is_file('/home/syzondmr/catalog-migration/checkpoint-queue.enabled');
  require '/home/syzondmr/catalog-migration/checkpoint-slots.php';
  // Serial checkpoint mutations avoid cross-batch gap-lock deadlocks.
  // Busy requests return immediately; all waiting occurs on GitHub.
- if(($request['action']??null)!=='transport-health'){
+ if(!$queueSubmission&&($request['action']??null)!=='transport-health'){
   $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
   if($slot===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
  }
  require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
  if(($request['action']??null)==='transport-health'){$reply=['transport'=>'https','protocol'=>'catalog-database-v2','write_capacity'=>1,'paused'=>(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn()];}
+ elseif($queueSubmission){require '/home/syzondmr/catalog-migration/checkpoint-queue-integration.php';$reply=pipeline_accept_queued_play($request);if($reply['state']==='queued')$status=202;}
  else $reply=pipeline_authenticated_request($request);
 }catch(InvalidArgumentException|JsonException|DomainException $e){
  error_log('Catalog HTTPS rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=422;$reply=['error'=>'Catalog request rejected'];

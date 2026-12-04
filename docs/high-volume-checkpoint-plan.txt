@@ -45,3 +45,41 @@ Next required integration, preserving invariants:
 
 Keep all unrelated pending website design edits untouched. No further subagents
 are authorized for this work; earlier 10-agent request concerned website polish.
+
+Queue integration progress (next goal continuation):
+- Added checkpoint-queue-integration.php and checkpoint-queue-drain.php. Intake
+  authorizes current run, locks/validates exact batch and outcome coverage, stores
+  request, and changes batch state to queued atomically. Soft high-water 2,000
+  pending batches applies before new intake; duplicate intake remains allowed.
+- Drainer uses singleton process + existing writer slot, leases oldest queued
+  item, pins batch before queue (consistent lock order), validates active unpaused
+  cycle, then canonical submission + queue receipt in same transaction. Accepted
+  authority survives run-ticket rotation. Completed payload cleared to bound disk.
+- Queue stores original wire order, hashes canonical normalized content: existing
+  batch payload hashes remain compatible while queue retries ignore key order.
+- Endpoint candidate opts in only for new google_play submissions carrying
+  async_accept=true AND private checkpoint-queue.enabled marker. No marker or
+  production queue schema installed. No live collector routing has changed.
+- Worker candidate distinguishes batches_queued from batches_submitted. Finalizer
+  waits for queued work within its existing 25-minute deadline. Steam remains
+  synchronous; asynchronous Steam/discovery support remains outstanding.
+- 49 targeted Python tests passed; PHP lint passed. Server temporary-table tests
+  passed twice with 2,000 real canonical updates verified (titles/version/metrics),
+  plus duplicate replay, wrong lease, incomplete coverage, pause, ticket rotation,
+  and stage readiness. Intake 0.187/0.323s; drain 17.232/22.425s. All catalog writes
+  rolled back; real drainer process-kill/concurrent intake still UNTESTED.
+- Latest staged source in /home/syzondmr/catalog-validation-stage is current live
+  PHP dependencies plus these candidate files; the experimental gap-lock change
+  was replaced with live original. No isolation changes deployed.
+
+Required next work before rollout/completion:
+- Add real process-restart/kill and multi-connection concurrent acceptance tests
+  using isolated persistent operational tables, not only enclosing transactions.
+- Add finalizer polling regression test, drainer errors/backpressure/cleanup tests.
+- Benchmark full path from GitHub through queue and completion, preserving exact
+  data and count distinctions; do not claim 2,000 committed from intake time.
+- Reduce per-game SQL duplication/bulk writes to raise sustained drain throughput;
+  acceptance speed alone does not solve sustained writer bottleneck.
+- Plan/install bounded queue cron drainer + schema + endpoint behind feature flag,
+  then deploy compatible workers and enable only after validation. Keep old batch
+  receipts/leases/cycle progress and all pending website work intact.

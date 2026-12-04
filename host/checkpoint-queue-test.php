@@ -8,7 +8,7 @@ for($batch=1;$batch<=40;$batch++){$records=[];for($i=0;$i<50;$i++){$p='com.queue
 $d->commit();$acceptSeconds=microtime(true)-$start;
 $d->beginTransaction();$first=checkpoint_queue_enqueue($d,$requests[0],$now);$reordered=array_reverse($requests[0],true);queue_check(checkpoint_queue_enqueue($d,$reordered,$now)===$first,'Key order changed identity');$bad=$requests[0];$bad['records']=[];try{checkpoint_queue_enqueue($d,$bad,$now);throw new LogicException('Conflicting content accepted');}catch(DomainException $expected){}$d->commit();
 queue_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue')->fetchColumn()===40,'Retry created duplicate');
-$d->beginTransaction();$claim=checkpoint_queue_claim($d,47,'google_play',$now,5);$d->commit();queue_check($claim['request']==json_decode(checkpoint_queue_wire($requests[0]),true),'Payload changed');
+$d->beginTransaction();$claim=checkpoint_queue_claim($d,47,'google_play',$now,5);$d->commit();queue_check($claim['request']===$requests[0],'Payload changed');
 $d->beginTransaction();$next=checkpoint_queue_claim($d,47,'google_play',$now+1,5);$d->rollBack();queue_check($next['id']!==$claim['id'],'Unexpired lease stolen');
 $d->beginTransaction();$retry=checkpoint_queue_claim($d,47,'google_play',$now+6,5);$d->commit();queue_check($retry['id']===$claim['id']&&$retry['lease_token']!==$claim['lease_token'],'Expired work not recovered');
 $d->beginTransaction();try{checkpoint_queue_finish($d,$claim['id'],$claim['lease_token'],['saved'=>50],$now+6);throw new LogicException('Stale writer completed');}catch(RuntimeException $expected){}$d->rollBack();

@@ -238,6 +238,11 @@ def finalize(cycle, provider, reports=None):
             if snapshot['list'] not in published:
                 call('ranking-publish', snapshot=snapshot)
     status = call('status')
+    while (not status.get('ready') and status.get('batches', {}).get('queued', 0) > 0
+           and status.get('scan_done') and status.get('discovery_done')
+           and time.monotonic() < deadline - 15):
+        time.sleep(5)
+        status = call('status')
     if not status.get('ready'):
         raise PendingWork('Database receipts show unfinished provider work')
     print(json.dumps({'provider': provider, 'cycle': cycle, 'ready': True, 'status': status}))

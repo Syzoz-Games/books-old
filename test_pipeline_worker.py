@@ -52,6 +52,26 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.now, 9)
         self.assertTrue(all(row == tries[0] for row in tries))
 
+    def test_durable_acceptance_is_not_counted_as_commit(self):
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit':
+                return {'state': 'queued', 'cycle': 7, 'batch': 12, 'queue_id': 99}
+            return result
+        result = self.worker(rpc=rpc).run()
+        self.assertEqual(result['batches_submitted'], 0)
+        self.assertEqual(result['batches_queued'], 1)
+        self.assertTrue(self.calls[1]['async_accept'])
+
+    def test_queued_receipt_requires_durable_identity(self):
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit':
+                return {'state': 'queued', 'cycle': 7, 'batch': 12}
+            return result
+        with self.assertRaisesRegex(RuntimeError, 'durable acceptance'):
+            self.worker(rpc=rpc).run()
+
     def test_complete_batch(self):
         self.assertEqual(self.worker().run()['batches_submitted'], 1)
         self.assertEqual(len(self.calls[1]['records']), 2)
