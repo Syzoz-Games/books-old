@@ -2,6 +2,7 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import os
 import threading
 import time
 
@@ -80,8 +81,12 @@ def run_lanes(count, rpc, run_lane, seconds):
         raise ValueError('Expected 1–100 independent lanes')
     deadline = time.monotonic()+seconds
     host_rpc, fetch = SerializedRPC(rpc), FetchActivity()
+    if os.environ.get('PLAY_CHECKPOINT_BATCHING') == '1':
+        from .batched_rpc import BatchedRPC
+        host_rpc = BatchedRPC(host_rpc)
     results, failures = [], {}
-    print(json.dumps({'phase':'parallel_start','lanes':count,'host_requests_per_job':1}),flush=True)
+    print(json.dumps({'phase':'parallel_start','lanes':count,'host_requests_per_job':1,
+                      'checkpoint_batching':hasattr(host_rpc,'snapshot')}),flush=True)
     with ThreadPoolExecutor(max_workers=count,thread_name_prefix='play') as pool:
         futures={pool.submit(run_lane,lane,host_rpc,fetch,deadline):lane for lane in range(count)}
         for future in as_completed(futures):
@@ -96,4 +101,5 @@ def run_lanes(count, rpc, run_lane, seconds):
     pages=sum(r['discovery_pages'] for r in results)
     phases=sorted({phase for r in results for phase in r['phases']})
     return {'state':'checkpointed' if pages or phases else 'complete',
-            'discovery_pages':pages,'phases':phases,'parallelism':count,**fetch.snapshot()}
+            'discovery_pages':pages,'phases':phases,'parallelism':count,**fetch.snapshot(),
+            **(host_rpc.snapshot() if hasattr(host_rpc,'snapshot') else {})}
