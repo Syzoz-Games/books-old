@@ -1,0 +1,52 @@
+{
+  "package": "com.hsag.grau.brasil.carros.motos.rebaixados",
+  "game_id": 611884,
+  "refresh_batch": 22496,
+  "refresh_batch_completed_at": 1796356064,
+  "observed_release_by_market": {
+    "US": {
+      "date": "Dec 3, 2026",
+      "timestamp": 1796307918
+    },
+    "BR": {
+      "date": "Oct 25, 2026",
+      "timestamp": 1792967973
+    },
+    "GB": null,
+    "IN": null,
+    "ID": null,
+    "JP": null,
+    "KR": null,
+    "DE": null
+  },
+  "source": "Google Play identity-checked Ws7gDc field 11; field 146 is the update date and is not used as confirmed release",
+  "selected_release": 1792967973,
+  "live_canonical_detail_date": "Oct 25, 2026",
+  "preserved_history_points": 16,
+  "writer_policy": "Earliest confirmed Play release survives a newer later storefront date; missing and stale observations preserve saved values.",
+  "scope": "Earliest among the checked storefronts, not proof of worldwide first release. Optional regional failures never clear prior data.",
+  "live_fetch_seconds": 2.501,
+  "python_checks": "138 targeted tests passed; the added real-region fixture also passed in the 13-test release suite.",
+  "database_checks": [
+    "earlier regional confirmation accepted",
+    "later regional confirmation cannot replace earlier",
+    "missing and stale readings preserve date",
+    "all temporary tables isolated",
+    "independent metrics and rollback regression passed"
+  ],
+  "live_us_detail_refresh_regression": {
+    "incoming_us_date": "Dec 3, 2026",
+    "retained_canonical_date": "Oct 25, 2026",
+    "preserved_history_points": 16,
+    "path": "v2_fetch_detail_observations -> v2_apply_update_envelope(play_details)"
+  },
+  "regional_provider_probe": {
+    "run": 47383106269,
+    "conclusion": "success",
+    "workers": 60,
+    "peak_per_worker": 50,
+    "release_requests": 23702,
+    "release_unavailable": 0,
+    "fetch_exceptions": 0
+  }
+}

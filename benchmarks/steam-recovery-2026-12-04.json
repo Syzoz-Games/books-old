@@ -1,0 +1,34 @@
+{
+  "run": 47383116747,
+  "status": "in_progress",
+  "failures": [
+    {
+      "worker": 47,
+      "job": 145216421645,
+      "cause": "Steam StoreBrowse returned one valid publisher and one empty publisher placeholder.",
+      "fix": "46a3e49",
+      "exact_provider_appid": 1176170,
+      "isolated_before_after_reproduction": true,
+      "live_recovered_batch": 36791,
+      "live_batch_state": "done",
+      "live_batch_attempts": 2
+    },
+    {
+      "worker": 0,
+      "job": 145216420969,
+      "cause": "1,000-entry SteamSpy source page exceeded 500-game shared history contract.",
+      "fix": "cc6dd61",
+      "history_chunks_per_full_page": 2,
+      "transaction_covers_all_chunks_and_page_cursor": true,
+      "isolated_full_1000_game_test": {
+        "original_failure_reproduced": true,
+        "metrics_saved": 1000,
+        "history_samples_saved": 1000,
+        "invalid_second_chunk_rolls_back_first": true,
+        "exact_receipt_replay": true
+      },
+      "live_recovery": "pending next worker 0 run"
+    }
+  ],
+  "pipeline_completion": "Steam and host indexing remain unverified."
+}

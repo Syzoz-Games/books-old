@@ -29,7 +29,7 @@
       "artifacts_deleted": true
     }
   ],
-  "production_validation": "pending",
+  "production_validation": "Google Play cycle 47 completed and host advanced to Steam; Steam and indexing not yet verified",
   "live_attempts": [
     {
       "run": 47358542735,
@@ -259,6 +259,36 @@
         }
       ],
       "limitation": "Only two partitions retained bulk work; 56 workers reused completed checkpoints. This retry does not demonstrate all sixty workers fetching fifty requests concurrently. Separate earlier provider-only probe did demonstrate that load."
+    },
+    {
+      "run": 47380839196,
+      "sha": "48d0ca507999f3a93e80061c20a13e8e80d5a88f",
+      "conclusion": "failure",
+      "lanes_per_worker": 50,
+      "workers_succeeded": 59,
+      "workers_failed": 1,
+      "completed_sitemaps": 88105,
+      "processed_identities": 4282792,
+      "deferred_discovery_identities": 2,
+      "failure": "Worker 30 received unmarked JSON HTTP 403 during bind-run; time-normalized origin access log contained 284 HTTP 200 and 10 HTTP 503 responses, zero HTTP 403 in that minute.",
+      "fix": "0a8bdbd marks origin replies and retries unmarked upstream JSON failures; explicit Forbidden and marked origin failures remain hard errors."
+    },
+    {
+      "run": 47382031328,
+      "sha": "0a8bdbdbbdf254528293faaa1030738baa8636a2",
+      "conclusion": "success",
+      "lanes_per_worker": 50,
+      "workers_succeeded": 60,
+      "workers_failed": 0,
+      "finalizer": "success",
+      "completed_sitemaps": 88105,
+      "processed_identities": 4282792,
+      "deferred_discovery_identities": 2,
+      "refresh_batches_done": 36620,
+      "pending_refresh_batches": 0,
+      "saved_game_deferred_observations": 816750,
+      "host_advanced_to": "steam",
+      "limitation": "This final retry reused completed bulk checkpoints; bulk concurrency evidence is recorded in earlier runs."
     }
   ],
   "host_connection_validation": {
@@ -337,7 +367,32 @@
     "real_job_path_local_provider_peak_at_least": 50,
     "host_temporary_table_integration_passed": true,
     "invalid_ticket_http_status": 422,
-    "live_production_validation": "pending",
+    "live_production_validation": "Cycle 47 Google Play stage complete; all 88,105 sitemaps committed and the final retry had 60 successful workers.",
     "scope": "Replay-safe discovery calls only; refresh claims and async saves keep existing transport"
+  },
+  "regional_release_validation": {
+    "commit": "52b40fc",
+    "probe_run": 47383106269,
+    "probe_status": "success",
+    "provider_fetch_lanes": 50,
+    "workers": 60,
+    "host_writes_in_probe": false,
+    "summary_and_cleanup": "success",
+    "artifacts_deleted": true,
+    "metrics": {
+      "run": 47383106269,
+      "workers": 60,
+      "worker_failures": 0,
+      "min_actual_peak": 50,
+      "max_actual_peak": 50,
+      "fetch_calls": 4142,
+      "fetch_exceptions": 0,
+      "ids": 145670,
+      "release_requests": 23702,
+      "release_unavailable": 0,
+      "earlier_releases_selected": 1151,
+      "median_worker_fetch_span_seconds": 3.131,
+      "slowest_worker_fetch_span_seconds": 5.32
+    }
   }
 }
