@@ -9,6 +9,27 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
+    def test_hundred_lanes_recover_busy_host_without_duplicate_saves(self):
+        from catalog_pipeline.checkpoint_transport import CheckpointBusy
+        from catalog_pipeline.worker import Worker
+        attempts={};committed=[]
+        def rpc(payload,timeout):
+            batch=payload['batch'];attempts[batch]=attempts.get(batch,0)+1
+            time.sleep(.002)
+            if attempts[batch]<3:raise CheckpointBusy('busy')
+            committed.append(batch)
+            return {'state':'committed','batch':batch}
+        serial=SerializedRPC(rpc)
+        def lane(n):
+            worker=Worker(1,serial,sleep=lambda seconds:time.sleep(.01))
+            payload={'batch':n,'lease_token':str(n)}
+            return worker.request(payload,time.monotonic()+10)
+        with ThreadPoolExecutor(max_workers=100) as pool:
+            replies=list(pool.map(lane,range(100)))
+        self.assertEqual(sorted(committed),list(range(100)))
+        self.assertEqual([r['batch'] for r in replies],list(range(100)))
+        self.assertEqual(set(attempts.values()),{3})
+
     def test_drained_claims_coalesce_briefly_but_leases_never_do(self):
         rpc=Mock(return_value={'state':'drained'})
         serial=SerializedRPC(rpc)

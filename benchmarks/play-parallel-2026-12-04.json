@@ -26,8 +26,20 @@
       "fetch_calls": 8348,
       "median_fetch_span_seconds": 2.224,
       "slowest_fetch_span_seconds": 3.931,
-      "artifacts_deleted": "verification pending"
+      "artifacts_deleted": true
     }
   ],
-  "production_validation": "pending"
+  "production_validation": "pending",
+  "live_attempts": [
+    {
+      "run": 47358542735,
+      "sha": "44ea257afc4c201baa9f7cfc38766bf94dc37f7e",
+      "conclusion": "cancelled to apply coordination fix",
+      "completed_pages_before": 14904,
+      "completed_pages_after": 15398,
+      "pending_refresh_batches_saved": 4,
+      "finding": "Extra job-wide backoff caused FIFO checkpoint wait timeouts; per-lane retry already provided backoff. Removed duplicate delay and coalesced brief drained-claim reads.",
+      "replacement_validation": "pending"
+    }
+  ]
 }
