@@ -48,3 +48,26 @@ install the region list and search helper; then deploy the policy, writer,
 protocol, routing and cycle status files. GitHub must receive the corresponding
 Python worker before the next normal Google Play turn. Do not dispatch Google
 Play while Steam is active; the account has a 60-job limit.
+
+December 4, cycle 48 scheduling correction
+-----------------------------------------
+Run 47412366371 had 60 running jobs at 50 lanes each, but zero regional
+receipts after 33 minutes (1,827 due searches). The live worker 0 log showed
+release_search_pending with CheckpointCapacityBusy: the request expired in
+the local checkpoint queue. Bulk saves continued and the host drainer had
+zero retry errors; the durable queue was at its 2,000-entry high-water mark.
+
+SerializedRPC now gives waiting release-current/release-submit requests a
+turn between ordinary FIFO requests. This retains one host connection per
+job, FIFO order within each class, and a bulk turn between regional turns.
+It does not raise the host connection limit or remove queue backpressure.
+Queue high water now returns the existing explicit capacity-wait response,
+so normal load control is not reported as an unresolved application error.
+Unexpected lane exceptions are logged immediately, while other lanes finish.
+
+Validation: the new 49-bulk/3-regional contention regression fails against
+the previous implementation and passes with the correction; peak host calls
+remains one and ordinary work retains FIFO order. 56 Python tests passed.
+The isolated database backpressure test verified typed capacity refusal,
+no false acknowledgement, recovery, exact accepted replay and bounded
+cleanup, with all writes rolled back. Live resumption remains to be checked.

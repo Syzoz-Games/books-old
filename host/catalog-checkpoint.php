@@ -36,6 +36,10 @@ try{
  elseif(($request['action']??null)==='transport-health'){$reply=['transport'=>'https','protocol'=>'catalog-database-v2','write_capacity'=>1,'connection_capacity'=>24,'discovery_batch_items'=>100,'paused'=>(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn()];}
  elseif($queueSubmission){require '/home/syzondmr/catalog-migration/checkpoint-queue-integration.php';$reply=pipeline_accept_queued_play($request);if($reply['state']==='queued')$status=202;}
  else $reply=pipeline_authenticated_request($request);
+}catch(CheckpointQueueFull $e){
+ // Known backpressure is a retryable capacity wait, not an application failure.
+ // No acceptance receipt was issued and the exact payload remains retryable.
+ $status=503;header('Retry-After: 2');$reply=['error'=>'Checkpoint busy'];
 }catch(InvalidArgumentException|JsonException|DomainException $e){
  error_log('Catalog HTTPS rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());$status=422;$reply=['error'=>'Catalog request rejected'];
 }catch(Throwable $e){

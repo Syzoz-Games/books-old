@@ -9,6 +9,51 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
+    def test_release_checkpoints_get_bounded_turns_without_starving_bulk_or_overlapping(self):
+        entered = threading.Event()
+        release = threading.Event()
+        seen = []
+        active = peak = 0
+        lock = threading.Lock()
+        def rpc(payload, timeout):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+                seen.append(payload['id'])
+            if payload['id'] == 'active':
+                entered.set()
+                self.assertTrue(release.wait(5))
+            with lock:
+                active -= 1
+            return payload
+        serial = SerializedRPC(rpc)
+        bulk = [{'id': i, 'action': 'submit', 'provider': 'google_play'} for i in range(49)]
+        regional = [{'id': 'release'+str(i), 'action': action, 'provider': 'google_play'}
+                    for i, action in enumerate(('release-current', 'release-submit', 'release-current'))]
+        with ThreadPoolExecutor(max_workers=60) as pool:
+            first = pool.submit(serial, {'id': 'active'}, 10)
+            self.assertTrue(entered.wait(5))
+            pending = []
+            try:
+                for count, payload in enumerate(bulk+regional, 2):
+                    pending.append(pool.submit(serial, payload, 10))
+                    until = time.monotonic()+5
+                    while time.monotonic() < until:
+                        with serial.condition:
+                            queued = len(serial.waiters)
+                        if queued == count:
+                            break
+                        time.sleep(.001)
+                    self.assertEqual(queued, count)
+            finally:
+                release.set()
+            first.result()
+            self.assertEqual([f.result() for f in pending], bulk+regional)
+        self.assertEqual(seen[:7], ['active', 'release0', 0, 'release1', 1, 'release2', 2])
+        self.assertEqual([n for n in seen if isinstance(n, int)], list(range(49)))
+        self.assertEqual(peak, 1)
+
     def test_hundred_lanes_recover_busy_host_without_duplicate_saves(self):
         from catalog_pipeline.checkpoint_transport import CheckpointBusy
         from catalog_pipeline.worker import Worker

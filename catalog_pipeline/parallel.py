@@ -11,7 +11,12 @@ from .checkpoint_transport import CheckpointCapacityBusy
 
 
 class SerializedRPC:
-    """FIFO host access; each lane's existing retry loop owns its backoff."""
+    """One host request at a time, with bounded turns for release checkpoints.
+
+    Fifty bulk lanes must not exhaust the single release lane's entire request
+    budget before it reaches the host. Alternate a waiting release request with
+    ordinary FIFO work; never add a second connection or delay an active call.
+    """
     def __init__(self, rpc):
         self.rpc = rpc
         self.condition = threading.Condition()
@@ -20,7 +25,8 @@ class SerializedRPC:
 
     def __call__(self, payload, timeout):
         deadline = time.monotonic()+timeout
-        ticket = object()
+        priority = isinstance(payload, dict) and payload.get('provider') == 'google_play' and payload.get('action') in ('release-current', 'release-submit')
+        ticket = (object(), priority)
         with self.condition:
             self.waiters.append(ticket)
             while self.waiters[0] is not ticket:
@@ -46,6 +52,14 @@ class SerializedRPC:
         finally:
             with self.condition:
                 assert self.waiters.popleft() is ticket
+                # Select only after the active request releases its connection.
+                # At most one release request passes between ordinary requests,
+                # and order is retained within each class.
+                for waiting in self.waiters:
+                    if waiting[1] != priority:
+                        self.waiters.remove(waiting)
+                        self.waiters.appendleft(waiting)
+                        break
                 self.condition.notify_all()
 
 
@@ -95,6 +109,8 @@ def run_lanes(count, rpc, run_lane, seconds):
                 results.append(future.result())
             except Exception as error:
                 failures[lane]=type(error).__name__+': '+str(error)[:500]
+                print(json.dumps({'phase':'parallel_lane_error','lane':lane,
+                                  'error':failures[lane]}),flush=True)
             print(json.dumps({'phase':'parallel_lane_finished','lane':lane,**fetch.snapshot()}),flush=True)
     if failures:
         raise PendingWork('Parallel lanes retain unresolved work: '+json.dumps(failures))

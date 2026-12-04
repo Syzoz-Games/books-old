@@ -10,7 +10,7 @@ try{
  $d->exec('DELETE FROM pipeline_checkpoint_queue');$d->exec("UPDATE pipeline_batches SET state='leased',payload_hash=NULL,receipt=NULL,completed_at=NULL WHERE id=1");
  $put=$d->prepare("INSERT INTO pipeline_checkpoint_queue(request_key,payload_hash,cycle_id,provider,payload,accepted_at) VALUES(UNHEX(?),UNHEX(?),9000001,'google_play','{}',?)");
  for($i=0;$i<2000;$i++)$put->execute([hash('sha256','backpressure-'.$i),str_repeat('a',64),time()]);
- $rejected=false;try{pipeline_accept_queued_play($request);}catch(RuntimeException $e){$rejected=$e->getMessage()==='Queue backlog at high water';}
+ $rejected=false;try{pipeline_accept_queued_play($request);}catch(CheckpointQueueFull $e){$rejected=$e->getMessage()==='Queue backlog at high water';}
  pressure_check($rejected,'High water did not reject new work for retry');
  pressure_check($d->query('SELECT state FROM pipeline_batches WHERE id=1')->fetchColumn()==='leased','Rejected intake changed batch');
  $d->exec('DELETE FROM pipeline_checkpoint_queue ORDER BY id LIMIT 1');$receipt=pipeline_accept_queued_play($request);

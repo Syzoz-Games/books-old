@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/checkpoint-queue.php';require_once __DIR__.'/pipeline-protocol.php';
+class CheckpointQueueFull extends RuntimeException {}
 /** Authenticate and pin the existing claim; no catalog writes on the intake path. */
 function pipeline_accept_queued_play(array $request):array {
  if(($request['schema']??null)!==2||($request['action']??null)!=='submit'||($request['provider']??null)!=='google_play'||($request['async_accept']??null)!==true)throw new InvalidArgumentException('Unsupported asynchronous submission');
@@ -28,7 +29,7 @@ function pipeline_accept_queued_play(array $request):array {
   if($request['records'])pipeline_validate_play_coverage($request['records'],array_keys($request['records']));
   // High-water backpressure bounds storage if fetching outpaces draining.
   // Concurrent admissions may overshoot by at most the number of intake requests.
-  if($batch['state']==='leased'&&(int)$d->query("SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE state IN ('queued','processing')")->fetchColumn()>=2000)throw new RuntimeException('Queue backlog at high water');
+  if($batch['state']==='leased'&&(int)$d->query("SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE state IN ('queued','processing')")->fetchColumn()>=2000)throw new CheckpointQueueFull('Queue backlog at high water');
   $accepted=checkpoint_queue_enqueue($d,$request);
   $d->prepare("UPDATE pipeline_batches SET state='queued' WHERE id=?")->execute([$request['batch']]);
   return ['state'=>'queued','cycle'=>$request['cycle'],'batch'=>$request['batch'],'queue_id'=>$accepted['queue_id']];
