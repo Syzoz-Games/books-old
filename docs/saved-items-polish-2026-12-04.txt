@@ -1,0 +1,45 @@
+Saved items and favicon — December 4, 2026
+
+User requested separate subagents for cart polish and removal of read
+notifications, then requested a browser-tab icon. Two subagents implemented
+cart and notification changes; the parent reviewed and deployed them together.
+
+Cart: transparent divided rows replace the flat blue row; artwork, platform
+icons and title hierarchy are clearer. Separate trash target is 40px desktop,
+44px mobile with an 18px glyph. Search has one visible focus ring, and Refresh
+has an icon. Opening/removal/search/account persistence and nonmodal behavior
+are preserved. No backdrop or heading close button was added.
+
+Notifications: read items have a remove control and Clear read handles all
+pages up to the observed latest ID. SQL remains scoped to the authenticated
+account and excludes unread rows. dismissed_at tombstones prevent refresh or
+refollow from resurrecting removed items. Existing read/navigation/polling
+behavior is retained. Mobile actions are 44px. The additive SQLite migration
+adds dismissed_at and two indexes, preserving existing inbox and read state.
+
+Brand: original vector S favicon, 16/32/48px ICO fallback and 180px touch icon.
+Cache-versioned icon links and the four revised UI assets are in index.html.
+
+Validation:
+- Cart dropdown and item rendering/escaping tests passed.
+- Notification removal, navigation and page lifecycle Node tests passed.
+- PHP isolated SQLite tests passed locally and on the actual host runtime:
+  legacy migration, account isolation, read-only removal, idempotency,
+  all-page clearing, newer/unread preservation and reconnect/refollow behavior.
+- Browser previews reviewed desktop, 390px mobile, and light-theme cart.
+  Local notification fixture removal and Clear read preserved the unread item
+  after reload. Mobile remove targets measured 44x44 with no horizontal overflow.
+- Live authenticated site: actual saved cart icon loaded; row background is
+  transparent; trash action accessible label is correct. New notifications
+  panel exposes seven remove controls and enabled Clear read 7. No console errors.
+  No real saved game or notification was removed during verification.
+
+Deployment backup:
+/home/syzondmr/catalog-pipeline-release/saved-items-1796417606
+Files were hash-checked against current live sources, PHP linted, and replaced
+atomically with index.html last. SQLite online .backup included the WAL and
+passed quick_check. Inbox/read totals remained 7/7 after migration.
+
+Sources include the previously deployed cart/notification dropdown baseline,
+which had not yet been fully tracked in this partial site checkout. Unrelated
+site assets and pipeline code are not part of this change.

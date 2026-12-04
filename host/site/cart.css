@@ -1,0 +1,82 @@
+.cart-toggle{position:relative;flex:0 0 38px}
+.cart-badge{position:absolute;top:-5px;right:-7px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border:2px solid var(--panel);border-radius:10px;background:#dba34b;color:#151b25;font-size:9px;font-weight:800;line-height:14px;text-align:center}
+.cart-badge[hidden]{display:none}
+
+/* A floating header menu, with no page overlay or modal treatment. */
+.cart-dialog{position:fixed;z-index:80;inset:76px 22px auto auto;margin:0;padding:24px;width:min(560px,calc(100vw - 28px));max-height:calc(100dvh - 100px);box-sizing:border-box;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 16px 40px #0005,inset 0 1px 0 #ffffff08;transform-origin:top right}
+.cart-dialog[open]{display:flex;flex-direction:column;animation:cart-menu-enter 180ms cubic-bezier(.2,.75,.25,1)}
+.cart-dialog::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.cart-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0}
+.cart-heading small{font-size:9px;letter-spacing:1.6px;font-weight:700;color:#e9bc74}
+.cart-heading h2{margin:5px 0 0;font-size:24px;line-height:1.2;letter-spacing:-.5px}
+.cart-heading h2 span{display:inline-block;vertical-align:middle;margin-left:4px;padding:3px 8px;border-radius:8px;color:#ecc78c;background:#bc843d26;font-size:12px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.cart-description{font-size:12px;color:var(--muted);margin:10px 0 18px;line-height:1.5}
+.cart-search{box-sizing:border-box;width:100%;min-height:40px;flex-shrink:0;margin:0 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--input);color:var(--text);font:inherit;font-size:12px;transition:border-color 150ms ease,background-color 150ms ease}
+.cart-search::placeholder{color:var(--muted);opacity:.85}
+/* Merge the focus outline into the input edge instead of drawing two rings. */
+.cart-search:focus-visible{border-color:var(--blue);outline:2px solid var(--blue);outline-offset:-1px;box-shadow:none}
+.cart-content{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;max-height:calc(100dvh - 320px)}
+
+/* Artwork and title lead the row; opening and removal remain separate targets. */
+.cart-item{display:flex;align-items:center;gap:8px;padding:10px 0;background:transparent}
+.cart-item+.cart-item{border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+.cart-game{display:flex;align-items:center;gap:14px;flex:1;min-width:0;min-height:80px;padding:6px 4px 6px 0;border:0;border-radius:12px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;transition:background-color 150ms ease}
+.cart-game-copy{display:block;flex:1;min-width:0}
+.cart-game strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.45;font-weight:700;letter-spacing:-.1px;overflow-wrap:anywhere;transition:color 150ms ease}
+.cart-game .cart-platform{display:flex;align-items:center;gap:5px;margin-bottom:3px;color:var(--muted);font-size:10px;font-weight:550;letter-spacing:.2px;line-height:1.4}
+.cart-platform svg{display:block;width:12px;height:12px;flex:none}
+.cart-platform.is-android svg{color:var(--green)}
+.cart-platform.is-steam svg{color:var(--blue)}
+.cart-developer{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font-size:11px;color:var(--muted);line-height:1.5}
+.cart-game code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;color:var(--muted);font-size:10px;line-height:1.4;opacity:.8}
+.cart-art{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;flex:0 0 64px;width:64px;height:64px;border-radius:14px;background:linear-gradient(145deg,var(--hover),var(--input));color:var(--blue);font-size:25px;font-weight:750;box-shadow:0 3px 9px #0003;transition:box-shadow 150ms ease,translate 150ms ease}
+.cart-art::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border:1px solid #ffffff17;border-radius:inherit}
+.cart-art img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover}
+.cart-open-icon{display:grid;place-items:center;flex:0 0 18px;color:var(--muted);opacity:.6;transition:color 150ms ease,opacity 150ms ease,translate 150ms ease}
+.cart-open-icon svg{display:block;width:16px;height:16px}
+.cart-remove{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;margin:0;padding:0;border:1px solid color-mix(in srgb,var(--red) 25%,var(--line));border-radius:11px;background:linear-gradient(160deg,#ffffff0a,transparent 65%),color-mix(in srgb,var(--red) 6%,var(--panel));color:color-mix(in srgb,var(--red) 76%,var(--muted));box-shadow:inset 0 1px 0 #ffffff0c,inset 0 -2px 0 #0002,0 2px 4px #0001;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,box-shadow 150ms ease,translate 150ms ease}
+.cart-remove svg{display:block;width:18px;height:18px;margin:0;pointer-events:none}
+.cart-dialog button:disabled{opacity:.5;cursor:wait}
+.cart-game:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.cart-remove:focus-visible,.cart-footer button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.cart-game:active .cart-art{translate:0 1px;box-shadow:0 1px 3px #0003}
+.cart-remove:active:not(:disabled){translate:0 1px;box-shadow:inset 0 1px 0 #ffffff0c,inset 0 -1px 0 #0002}
+@media(hover:hover) and (pointer:fine){
+ .cart-game:hover strong,.cart-game:focus-visible strong{color:var(--blue)}
+ .cart-game:hover .cart-art{box-shadow:0 4px 12px #0004,0 0 0 2px color-mix(in srgb,var(--blue) 20%,transparent)}
+ .cart-game:hover .cart-open-icon{color:var(--blue);opacity:1;translate:2px 0}
+ .cart-remove:hover:not(:disabled){color:var(--red);border-color:color-mix(in srgb,var(--red) 55%,var(--line));background-color:color-mix(in srgb,var(--red) 12%,var(--panel));box-shadow:inset 0 1px 0 #ffffff12,inset 0 -2px 0 #0002,0 3px 8px #0002}
+}
+
+.cart-empty{padding:32px 16px;text-align:center}
+.cart-empty>svg{box-sizing:content-box;width:38px;height:38px;padding:16px;border-radius:20px;color:#dba34b;background:#dba34b0d;border:1px solid #dba34b26}
+.cart-empty h3{font-size:17px;margin:16px 0 8px;letter-spacing:-.2px}
+.cart-empty p{font-size:12px;line-height:1.7;color:var(--muted);max-width:320px;margin:auto}
+.cart-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:16px;row-gap:5px;flex-shrink:0;border-top:1px solid var(--line);padding-top:12px;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.5}
+.cart-footer button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--blue);font:inherit;font-weight:600;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease}
+.cart-footer button svg{display:block;width:13px;height:13px;flex:none}
+@media(hover:hover) and (pointer:fine){.cart-footer button:hover{border-color:var(--blue);background:var(--hover)}}
+.cart-error{font-size:12px;color:#ffa7b4;line-height:1.5;margin:0 0 10px}
+.cart-error[hidden]{display:none}
+
+.game-action-tile.cart-action.is-saved{background:linear-gradient(160deg,#d77c88 0%,#b74760 48%,#862b48 100%);border-color:#f2b0bc;color:#fff;box-shadow:inset 0 2px 0 #ffffff55,inset 0 -4px 0 #521a30,0 4px 0 #241521,0 0 0 2px #a85a6e}
+.game-action-tile.cart-action.is-saved:hover{filter:brightness(1.1)}
+.cart-action>span{max-width:65px;line-height:1.15}
+@media(max-width:650px){
+ .cart-dialog{inset:64px 12px auto;width:calc(100vw - 24px);max-height:calc(100dvh - 80px);padding:18px}
+ .cart-content{max-height:calc(100dvh - 310px)}
+ .cart-heading h2{font-size:22px}
+ .cart-art{width:54px;height:54px;flex-basis:54px;border-radius:12px}
+ .cart-game{gap:10px;padding-right:0}
+ .cart-game strong{font-size:13px}
+ .cart-item{gap:7px}
+ .cart-open-icon{display:none}
+ .cart-remove{flex-basis:44px;width:44px;height:44px}
+ .cart-footer{font-size:9px}
+ .cart-empty{padding:24px 12px}
+}
+@keyframes cart-menu-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+ .cart-dialog[open]{animation:none}
+ .cart-search,.cart-game,.cart-game strong,.cart-art,.cart-open-icon,.cart-remove,.cart-footer button{transition:none;translate:none!important}
+}

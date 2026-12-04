@@ -1,0 +1,35 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('host/site/cart.js','utf8');
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const title='카파우(KaPaw): 동물 퍼즐 대전 — <new> "friends"';
+const data={items:[{title,package:'com.one.kapaw',developer:'ONE & Friends',platform:'mobile',icon:'https://example.com/icon.png'},
+ {title:'Steam game',package:'steam:123',developer:'Studio',platform:'windows',icon:'javascript:alert(1)'}]};
+let failedImage;
+const list={setAttribute(k,v){this[k]=v;},querySelectorAll(){return [{addEventListener(event,fn,options){assert.equal(event,'error');assert(options.once);failedImage=fn;},remove(){list.imageRemoved=true;}}];}};
+const context={URL,data,list,search:{value:''},loading:false,busy:false,error:{hidden:true},esc:escape};
+vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf(' const icon='),source.indexOf(' const trigger='))+
+ source.slice(source.indexOf(' function picture('),source.indexOf(' async function request(')),context);
+vm.runInContext('render()',context);
+assert.equal((list.innerHTML.match(/class="cart-item"/g)||[]).length,2);
+assert.equal((list.innerHTML.match(/class="cart-remove"/g)||[]).length,2);
+assert(list.innerHTML.includes('aria-label="Open '+escape(title)+'"'),'Full title remains accessible when the visual line clamp applies');
+assert(list.innerHTML.includes('aria-label="Remove '+escape(title)+' from cart"'));
+assert(list.innerHTML.includes('ONE &amp; Friends'));
+assert(!list.innerHTML.includes('<new>'),'Titles cannot introduce markup');
+assert(!list.innerHTML.includes('javascript:'));
+assert(list.innerHTML.includes('class="cart-platform is-android"'));
+assert(list.innerHTML.includes('class="cart-platform is-steam"'));
+assert(list.innerHTML.includes('M4 7h16'),'Removal uses the trash glyph, not a close X');
+assert(list.innerHTML.includes('data-cart-open="com.one.kapaw"'));
+assert(list.innerHTML.includes('data-cart-remove="com.one.kapaw"'));
+assert.equal(list['aria-busy'],'false');
+failedImage();assert(list.imageRemoved,'Failed image reveals the artwork fallback');
+context.busy=true;vm.runInContext('render()',context);
+assert.equal(list['aria-busy'],'true');
+assert.equal((list.innerHTML.match(/title="Remove from saved games" disabled/g)||[]).length,2,'Every remove target disables during a pending mutation');
+context.busy=false;context.search.value='steam:123';vm.runInContext('render()',context);
+assert.equal((list.innerHTML.match(/class="cart-item"/g)||[]).length,1);
+assert(list.innerHTML.includes('Steam game'));assert(!list.innerHTML.includes('com.one.kapaw'));
+context.search.value='not-saved';vm.runInContext('render()',context);assert(list.innerHTML.includes('No matching saved games'));
+console.log('Cart item: separate open/remove controls, full accessible titles, escaped metadata, platform glyphs, safe image fallback, busy disabling and package search pass.');
