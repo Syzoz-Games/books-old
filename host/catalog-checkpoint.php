@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Authenticated worker-only endpoint. No shell, controller or arbitrary SQL access.
 ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
+header('X-Syzoz-Checkpoint: 2');
 if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){http_response_code(405);header('Allow: POST');echo '{"error":"POST required"}';exit;}
 if((int)($_SERVER['CONTENT_LENGTH']??0)>6004096){http_response_code(413);echo '{"error":"Payload too large"}';exit;}
 $slot=null;$connection=null;$status=200;$reply=[];

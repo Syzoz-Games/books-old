@@ -32,7 +32,14 @@ def request(data, token, timeout):
         code = error.code
         content_type = error.headers.get_content_type() if error.headers else 'unknown'
         # Never print a response body: an upstream error could reflect secrets.
-        html_forbidden = code == 403 and content_type == 'text/html'
+        upstream_forbidden = code == 403 and content_type in ('text/html', 'application/json') and error.headers.get('X-Syzoz-Checkpoint') != '2'
+        if upstream_forbidden and content_type == 'application/json':
+            # Retain compatibility with an older origin that lacks the marker.
+            # Its exact authentication rejection must remain a hard failure.
+            try:
+                upstream_forbidden = json.loads(error.read(4097)) != {'error': 'Forbidden'}
+            except (ValueError, OSError, HTTPException):
+                pass
         capacity_busy = False
         if code == 503 and content_type == 'application/json':
             try:
@@ -42,11 +49,10 @@ def request(data, token, timeout):
         error.close()
         if capacity_busy:
             raise CheckpointCapacityBusy('Catalog writer slot busy; retry identical request') from None
-        if html_forbidden:
-            # Our authenticated endpoint returns JSON for rejection. An HTML
-            # 403 is an upstream refusal; retry the identical URL/body within
-            # the existing bounded retry budget, with no redirect or bypass.
-            raise CheckpointBusy('Upstream HTML HTTP 403; retry identical checkpoint') from None
+        if upstream_forbidden:
+            # Retry the identical endpoint and credentials within the existing
+            # budget. Never redirect or weaken the origin's authentication.
+            raise CheckpointBusy('Unmarked upstream HTTP 403; retry identical checkpoint') from None
         if code in (429, 503):
             raise CheckpointBusy('Catalog checkpoint capacity busy; retry identical request') from None
         if code in (400, 401, 403, 413, 422) or 300 <= code < 400:
