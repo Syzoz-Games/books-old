@@ -88,5 +88,6 @@ for concurrency in levels:
     reports.append(report);print(json.dumps(report),flush=True)
     Path('host-load-results.json').write_text(json.dumps(reports,indent=2))
     if any(not row['ok'] for row in rows) or 'error' in after:
-        print('Stopped ramp after failed probe; production workflow unchanged.',flush=True);break
+        print('Stopped ramp after failed probe; production workflow unchanged.',flush=True)
+        raise SystemExit(1)
     time.sleep(10)
