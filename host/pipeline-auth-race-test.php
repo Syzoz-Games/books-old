@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Two-connection final-fence proof; only isolated verify_concurrency_fence_* rows are written. */
 function fence_source(string $source):string {
  $source=preg_replace('/require_once __DIR__\.\x27\/[^\x27]+\x27;/', '',$source);
- foreach(['pipeline_control','pipeline_cycles','pipeline_stages','pipeline_batches','pipeline_runs','games'] as $table)$source=preg_replace('/\b(FROM|JOIN|UPDATE|INTO) '.preg_quote($table,'/').'\b/i','$1 verify_concurrency_fence_'.$table,$source);
+ foreach(['pipeline_control','pipeline_cycles','pipeline_stages','pipeline_batches','pipeline_runs','games','game_market_ratings'] as $table)$source=preg_replace('/\b(FROM|JOIN|UPDATE|INTO) '.preg_quote($table,'/').'\b/i','$1 verify_concurrency_fence_'.$table,$source);
  preg_match_all('/\b(?:FROM|JOIN|INTO)\s+([a-z_][a-z_0-9]*)|\bUPDATE\s+([a-z_][a-z_0-9]*)\s+SET\b/i',$source,$refs,PREG_SET_ORDER);
  foreach($refs as $ref){$table=$ref[1]?:$ref[2];if(!str_starts_with($table,'verify_concurrency_fence_'))throw new LogicException('Unmapped SQL table: '.$table);}
  if(str_contains($source,'require_once'))throw new LogicException('Unexpected include');return str_starts_with($source,'<?php')?substr($source,5):$source;
