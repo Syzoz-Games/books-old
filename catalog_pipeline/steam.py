@@ -1,6 +1,7 @@
 """Strict StoreBrowse observation adapter using the shared Steam parsers."""
 import json
 import time
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from .steam_fields import normalize, timestamp, store_json_fields, store_detail_json
@@ -179,9 +180,30 @@ def listing_record(appid, item, checked_at, tag_names):
     return row, detail
 
 
+def confirm_windows_support(appid, timeout):
+    """Use an explicit, identity-matched appdetails flag; absence proves nothing."""
+    url = 'https://store.steampowered.com/api/appdetails?' + urlencode({'appids': appid, 'cc': 'us', 'l': 'english'})
+    try:
+        with urlopen(Request(url, headers={'User-Agent': 'SyzozCatalog/2.0'}), timeout=timeout) as response:
+            raw = response.read(1_000_001)
+        if len(raw) > 1_000_000:
+            return None
+        document = json.loads(raw)
+        entry = document.get(str(appid)) if isinstance(document, dict) else None
+        data = entry.get('data') if isinstance(entry, dict) and entry.get('success') is True else None
+        if not isinstance(data, dict) or type(data.get('steam_appid')) is not int or data['steam_appid'] != appid or data.get('type') != 'game':
+            return None
+        platforms = data.get('platforms')
+        value = platforms.get('windows') if isinstance(platforms, dict) else None
+        return value if type(value) is bool else None
+    except (OSError, ValueError, HTTPException):
+        return None
+
+
 def fetch_items(appids, timeout=30):
     if not appids or len(appids) > 50 or len(set(appids)) != len(appids) or any(type(i) is not int or not 1 <= i <= 2**32-1 for i in appids):
         raise ValueError('Expected 1–50 unique AppIDs')
+    deadline = time.monotonic() + timeout
     payload = {'ids': [{'appid': i} for i in appids], 'context': {'language': 'english', 'country_code': 'US'}, 'data_request': DATA_REQUEST}
     url = 'https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?' + urlencode({'input_json': json.dumps(payload)})
     with urlopen(Request(url, headers={'User-Agent': 'SyzozCatalog/2.0'}), timeout=timeout) as response:
@@ -199,6 +221,20 @@ def fetch_items(appids, timeout=30):
         if type(appid) is not int or appid not in appids or appid in by_id:
             raise ValueError('Unexpected or duplicate Steam identity')
         by_id[appid] = item
+    for appid, item in by_id.items():
+        platforms = item.get('platforms', {})
+        if (type(item.get('success')) is not int or item['success'] != 1
+                or type(item.get('appid')) is not int or item['appid'] != appid
+                or type(item.get('type')) is not int or item['type'] != 0
+                or type(item.get('item_type')) is not int or item['item_type'] != 0
+                or not isinstance(platforms, dict) or 'windows' in platforms):
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            break
+        windows = confirm_windows_support(appid, min(5, remaining))
+        if windows is not None:
+            by_id[appid] = {**item, 'platforms': {**platforms, 'windows': windows}}
     return by_id
 
 

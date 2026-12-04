@@ -3,7 +3,7 @@ import io
 import json
 from unittest.mock import patch
 import unittest
-from catalog_pipeline.steam import listing_record, fetch_items, query_page, neutral_listing_issue
+from catalog_pipeline.steam import listing_record, fetch_items, query_page, neutral_listing_issue, confirm_windows_support
 
 
 def fixture():
@@ -19,6 +19,37 @@ def fixture():
 
 
 class SteamTests(unittest.TestCase):
+    def test_missing_windows_is_confirmed_without_guessing_or_extra_fetch_lanes(self):
+        item=fixture();item['platforms']={'mac':True}
+        for value in (False,True,None):
+            wire={'response':{'store_items':[item]}}
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps(wire).encode())), patch('catalog_pipeline.steam.confirm_windows_support',return_value=value) as confirm:
+                observed=fetch_items([10],timeout=10)[10]
+            self.assertEqual(confirm.call_count,1)
+            self.assertLessEqual(confirm.call_args.args[1],5)
+            if value is None:self.assertNotIn('windows',observed['platforms'])
+            else:self.assertIs(observed['platforms']['windows'],value)
+            if value is False:self.assertEqual(neutral_listing_issue(10,observed)['windows'],False)
+            if value is True:self.assertEqual(listing_record(10,observed,1800000000,{})[0]['appid'],10)
+
+    def test_platform_confirmation_requires_explicit_bool_and_matched_game(self):
+        data={'steam_appid':10,'type':'game','platforms':{'windows':False}}
+        cases=[(data,False),({**data,'steam_appid':11},None),({**data,'type':'dlc'},None),
+               ({**data,'platforms':{}},None),({**data,'platforms':{'windows':0}},None)]
+        for observed,expected in cases:
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'10':{'success':True,'data':observed}}).encode())):
+                self.assertIs(confirm_windows_support(10,2),expected)
+        with patch('catalog_pipeline.steam.urlopen',side_effect=OSError('unavailable')):
+            self.assertIsNone(confirm_windows_support(10,2))
+
+    def test_verified_windows_and_expired_budget_do_not_make_supplemental_calls(self):
+        for missing in (False,True):
+            item=fixture()
+            if missing:item['platforms']={}
+            with patch('catalog_pipeline.steam.urlopen',return_value=io.BytesIO(json.dumps({'response':{'store_items':[item]}}).encode())), patch('catalog_pipeline.steam.time.monotonic',side_effect=[100,130] if missing else [100]), patch('catalog_pipeline.steam.confirm_windows_support') as confirm:
+                fetch_items([10],timeout=10)
+            confirm.assert_not_called()
+
     def test_real_blank_publisher_placeholder_does_not_poison_listing(self):
         item=fixture();item['basic_info']['publishers']=[{'name':'Rabotiagi games'},{'name':''}]
         row,detail=listing_record(10,item,1800000000,{})
