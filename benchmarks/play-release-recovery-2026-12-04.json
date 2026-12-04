@@ -89,5 +89,172 @@
   "limitations": [
     "The resumed full catalog cycle is still in progress.",
     "No increase to production request parallelism; 50 lanes per worker."
-  ]
+  ],
+  "minecraft_end_to_end": {
+    "run_id": 47420135589,
+    "provider_probe": {
+      "started_at": "2026-12-04T21:32:25.952252+00:00",
+      "checked_at": "2026-12-04T21:32:26.838789+00:00",
+      "package": "com.mojang.minecrafttrialpe",
+      "region_version": "2026/01",
+      "regions_total": 225,
+      "regions_checked": 3,
+      "found": {
+        "state": "found",
+        "release_ts": 1541107768
+      },
+      "observations": [
+        {
+          "region": "US",
+          "index": 0,
+          "observation": {
+            "state": "absent",
+            "evidence": "play_release_field_empty"
+          },
+          "error": null
+        },
+        {
+          "region": "GB",
+          "index": 1,
+          "observation": {
+            "state": "absent",
+            "evidence": "play_release_field_empty"
+          },
+          "error": null
+        },
+        {
+          "region": "BR",
+          "index": 2,
+          "observation": {
+            "state": "found",
+            "release_ts": 1541107768
+          },
+          "error": null
+        }
+      ],
+      "writes": false
+    },
+    "queue_before_save": {
+      "minecraft_queue": {
+        "id": 14166,
+        "state": "queued",
+        "accepted_at": 1796418823,
+        "release_ts": "1541107768",
+        "deferred_code": null
+      },
+      "minecraft_saved": {
+        "release_basis": "recorded",
+        "store_release_ts": null,
+        "catalog_checked_at": 1796402427
+      },
+      "at": 1796419985,
+      "drainer": {
+        "pid": 1002709,
+        "state": "running",
+        "started_at": 1796419555,
+        "checked_at": 1796419975,
+        "last_progress_at": 1796419975,
+        "committed": 702,
+        "retry_errors": 0
+      }
+    },
+    "commit_observations": [
+      {
+        "at": 1796420043,
+        "queue": {
+          "state": "queued",
+          "attempts": 0,
+          "completed_at": null
+        },
+        "game": {
+          "release_ts": 1794886598,
+          "store_release_ts": null,
+          "release_basis": "recorded",
+          "catalog_checked_at": 1796402427
+        }
+      },
+      {
+        "at": 1796420064,
+        "queue": {
+          "state": "queued",
+          "attempts": 0,
+          "completed_at": null
+        },
+        "game": {
+          "release_ts": 1794886598,
+          "store_release_ts": null,
+          "release_basis": "recorded",
+          "catalog_checked_at": 1796402427
+        }
+      },
+      {
+        "at": 1796420085,
+        "queue": {
+          "state": "queued",
+          "attempts": 0,
+          "completed_at": null
+        },
+        "game": {
+          "release_ts": 1794886598,
+          "store_release_ts": null,
+          "release_basis": "recorded",
+          "catalog_checked_at": 1796402427
+        }
+      },
+      {
+        "at": 1796420106,
+        "queue": {
+          "state": "queued",
+          "attempts": 0,
+          "completed_at": null
+        },
+        "game": {
+          "release_ts": 1794886598,
+          "store_release_ts": null,
+          "release_basis": "recorded",
+          "catalog_checked_at": 1796402427
+        }
+      },
+      {
+        "at": 1796420127,
+        "queue": {
+          "state": "done",
+          "attempts": 1,
+          "completed_at": 1796420108
+        },
+        "game": {
+          "release_ts": 1541107768,
+          "store_release_ts": 1541107768,
+          "release_basis": "store",
+          "catalog_checked_at": 1796418733
+        }
+      }
+    ],
+    "website_readers": {
+      "at": 1796420155,
+      "package": "com.mojang.minecrafttrialpe",
+      "card": {
+        "release_ts": 1541107768,
+        "release_basis": "store",
+        "availability": "live"
+      },
+      "detail": {
+        "release_basis": "store",
+        "release_ts": 1541107768,
+        "availability": "live",
+        "updated_date": "2026-11-18T17:06:10+00:00"
+      },
+      "play": {
+        "checked_at": 1796406746,
+        "release_ts": 1541107768,
+        "release_basis": "store"
+      }
+    },
+    "manual_game_writes": false,
+    "result": "Normal worker queued and normal saver committed the Brazilian store release, 2018-11-01. Card and detail readers agree.",
+    "limitations": [
+      "Full cycle 48 is still in progress.",
+      "Squishy Sort Shop parses successfully as GAME_CASUAL, but sitemap membership is still unverified until its trace is found or the snapshot completes."
+    ]
+  }
 }

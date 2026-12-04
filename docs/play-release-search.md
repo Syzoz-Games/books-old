@@ -106,3 +106,15 @@ Evidence: benchmarks/play-regional-dates-confirmation-2026-12-04.json. This is a
 bounded data verification; cycle 48 remains in progress. The server was saving
 488 batches per five minutes with no drainer retries, while its bounded backlog
 was full at 2,000 batches. More producer lanes would add waiting at this point.
+
+Minecraft Trial end-to-end confirmation at 21:35 UTC:
+The live release-only probe found 1541107768 (2018-11-01) in Brazil after US
+and GB returned no release date. Normal cycle 48 worker batch 56196 already
+contained that exact date in durable queue item 14166. The ordinary saver
+committed it at 1796420108; no manual game write or extra GitHub job was used.
+Both catalog_cards and v2_detail then returned release_basis=store and the
+same confirmed timestamp. Its old first-seen fallback is replaced. Evidence
+is in play-release-recovery-2026-12-04.json under minecraft_end_to_end.
+The current Google manifest still matches the pinned December 3 snapshot.
+Squishy Sort Shop parses correctly as GAME_CASUAL in a direct provider read;
+its inclusion in that sitemap snapshot remains under investigation.
