@@ -135,6 +135,130 @@
       "workers_cancelled": 53,
       "replacement_validation": "pending",
       "pre_batching_recent_median_completed_pages_per_minute": 808.1
+    },
+    {
+      "run": 47372862573,
+      "sha": "d5aa82a76878b31b03f218b9586b2217cabb2480",
+      "conclusion": "failure",
+      "lanes_per_worker": 100,
+      "workers_succeeded": 56,
+      "workers_failed": 4,
+      "completed_pages_before": 47297,
+      "completed_pages_after": 86817,
+      "processed_identities_after": 4228424,
+      "successful_worker_peak_max": 71,
+      "successful_workers_reached_50": [
+        {
+          "slot": 23,
+          "peak": 51
+        },
+        {
+          "slot": 30,
+          "peak": 70
+        },
+        {
+          "slot": 54,
+          "peak": 71
+        },
+        {
+          "slot": 49,
+          "peak": 53
+        },
+        {
+          "slot": 59,
+          "peak": 55
+        }
+      ],
+      "successful_worker_fetch_calls": 54351,
+      "successful_worker_fetch_exceptions": 1,
+      "startup_failed_workers": [
+        28,
+        40
+      ],
+      "startup_fix": "8cfc980 bypasses catalog writer admission for authenticated row-locked run binding",
+      "unresolved_pages": [
+        {
+          "page": 39129,
+          "package": "com.flitsoft.flightapp.app"
+        },
+        {
+          "page": 65246,
+          "package": "com.flitsoft.aitourguide.app"
+        }
+      ],
+      "unresolved_cause": "Google returns verified listing identity and title but no category in US, GB or FR. Public store JSON-LD also reports undefined applicationCategory. No removal or exclusion inferred.",
+      "replacement_run": 47377444704
+    },
+    {
+      "run": 47377444704,
+      "sha": "03b454ddc1d21b5f668cf013320b3efc15f554eb",
+      "conclusion": "failure",
+      "lanes_per_worker": 50,
+      "workers": 60,
+      "completed_pages_before": 86817,
+      "production_validation": "partial: valid bulk partitions completed; two missing-category listings remain unresolved",
+      "changes": [
+        "User-requested fifty fetch lanes per worker",
+        "8cfc980 binding starvation fix",
+        "ea4eb94 bounded grouped capacity retry"
+      ],
+      "workers_succeeded": 58,
+      "workers_failed": 2,
+      "completed_pages_after": 88103,
+      "processed_identities_after": 4282704,
+      "remaining_pages": [
+        39129,
+        65246
+      ],
+      "startup_failures": 0,
+      "automatic_dispatch": "paused pending owner choice on missing-category listings; saved checkpoints retained",
+      "bulk_worker_reports": [
+        {
+          "state": "complete",
+          "discovery_pages": 0,
+          "phases": [],
+          "parallelism": 50,
+          "active_fetches": 0,
+          "peak_fetches": 40,
+          "fetch_calls": 1029,
+          "fetch_exceptions": 0,
+          "checkpoint_batches": 159,
+          "batched_checkpoint_requests": 2118,
+          "max_checkpoint_batch": 50,
+          "checkpoint_batch_capacity_retries": 10,
+          "cycle": 47,
+          "provider": "google_play",
+          "slot": 40,
+          "github": {
+            "run_id": "47377444704",
+            "sha": "03b454ddc1d21b5f668cf013320b3efc15f554eb",
+            "attempt": 1
+          }
+        },
+        {
+          "state": "complete",
+          "discovery_pages": 0,
+          "phases": [],
+          "parallelism": 50,
+          "active_fetches": 0,
+          "peak_fetches": 37,
+          "fetch_calls": 677,
+          "fetch_exceptions": 0,
+          "checkpoint_batches": 136,
+          "batched_checkpoint_requests": 1406,
+          "max_checkpoint_batch": 50,
+          "checkpoint_batch_capacity_retries": 16,
+          "cycle": 47,
+          "provider": "google_play",
+          "slot": 28,
+          "github": {
+            "run_id": "47377444704",
+            "sha": "03b454ddc1d21b5f668cf013320b3efc15f554eb",
+            "attempt": 1
+          }
+        }
+      ],
+      "limitation": "Only two partitions retained bulk work; 56 workers reused completed checkpoints. This retry does not demonstrate all sixty workers fetching fifty requests concurrently. Separate earlier provider-only probe did demonstrate that load."
     }
   ],
   "host_connection_validation": {
