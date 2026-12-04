@@ -1,0 +1,31 @@
+name: Google Play sitemap membership audit
+on:
+  workflow_dispatch:
+    inputs:
+      snapshots:
+        description: JSON array of fixed snapshot names and sitemap file counts
+        type: string
+        required: true
+      packages:
+        description: Comma-separated package IDs to locate
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: catalog-play-membership-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Locate exact packages without writing to the catalog
+        env:
+          AUDIT_SNAPSHOTS: ${{ inputs.snapshots }}
+          AUDIT_PACKAGES: ${{ inputs.packages }}
+        run: python -m catalog_pipeline.sitemap_audit
