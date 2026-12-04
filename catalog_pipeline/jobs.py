@@ -12,7 +12,7 @@ from urllib.request import urlopen
 
 from . import checkpoint_transport
 import steam_rankings
-from .worker import Worker, PendingWork, BudgetExhausted
+from .worker import Worker, PendingWork, BudgetExhausted, CheckpointWait
 from .discovery import PlayDiscovery
 from .steam_discovery import SteamDiscovery
 from .steam_worker import SteamWorker
@@ -134,8 +134,14 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                     print(json.dumps(discovery.run_page(plan['discovery'], page, until)), flush=True)
                     errors.pop('page:'+str(page), None)
                 except (PendingWork, OSError) as error:
-                    if not isinstance(error, BudgetExhausted):errors['page:'+str(page)] = str(error)[:250]
-                    (exhausted_pages if final or page_attempts[page]>=2 else pages).append(page)
+                    if isinstance(error, CheckpointWait):
+                        # Admission delays do not spend the provider's finite
+                        # failure allowance. The overall job deadline still wins.
+                        page_attempts[page] -= 1
+                        pages.append(page)
+                    else:
+                        if not isinstance(error, BudgetExhausted):errors['page:'+str(page)] = str(error)[:250]
+                        (exhausted_pages if final or page_attempts[page]>=2 else pages).append(page)
                     print(json.dumps({'phase':'discovery_pending','page':page,'error':str(error)[:250]}), flush=True)
 
         while time.monotonic() < deadline-70:
@@ -154,7 +160,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                         errors.pop("refresh", None)
                         print(json.dumps(result), flush=True)
                     except PendingWork as error:
-                        if not isinstance(error, BudgetExhausted):errors["refresh"] = str(error)[:250]
+                        if not isinstance(error, (BudgetExhausted, CheckpointWait)):errors["refresh"] = str(error)[:250]
                         # A slice deadline is not completion. Only the explicit
                         # host-drained response can clear this pending lane.
                         print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)

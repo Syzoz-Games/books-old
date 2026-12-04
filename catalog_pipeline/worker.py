@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
+from .checkpoint_transport import CheckpointCapacityBusy
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
 # The default US storefront sometimes omits a release date that Play publishes
@@ -22,6 +23,9 @@ class PendingWork(RuntimeError):
 
 class BudgetExhausted(PendingWork):
     """A clean checkpoint boundary reached its allotted runtime."""
+
+class CheckpointWait(PendingWork):
+    """Confirmed capacity wait; work remains pending within its overall budget."""
 
 
 def fetch_play(packages, timeout=30, discovery=False):
@@ -95,17 +99,20 @@ class Worker:
         """Keep this exact object through all retries after an ambiguous response."""
         attempt = 0
         last_error = None
+        capacity_only = True
         while self.clock() < deadline - 1:
             try:
                 return self.rpc(payload, min(45, deadline - self.clock()))
             except OSError as error:
+                capacity_only = capacity_only and isinstance(error, CheckpointCapacityBusy)
                 last_error = type(error).__name__+': '+str(error)[:160]
                 attempt += 1
                 delay = min(2 ** min(attempt, 4), max(0, deadline - self.clock()))
                 if getattr(error, 'retry_jitter', False):
                     delay = min(random.uniform(2, 4), max(0, deadline - self.clock()))
                 self.sleep(delay)
-        raise PendingWork('Host checkpoint remains unacknowledged'+(' ('+last_error+')' if last_error else ''))
+        pending = CheckpointWait if last_error is not None and capacity_only else PendingWork
+        raise pending('Host checkpoint remains unacknowledged'+(' ('+last_error+')' if last_error else ''))
 
     def run(self, seconds=900):
         if not 60 <= seconds <= 21000:

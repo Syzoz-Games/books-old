@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 from catalog_pipeline import jobs
-from catalog_pipeline.worker import PendingWork, BudgetExhausted
+from catalog_pipeline.worker import PendingWork, BudgetExhausted, CheckpointWait
 
 
 class FakeClock:
@@ -14,6 +14,28 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_capacity_wait_does_not_exhaust_page_retries(self):
+        clock=FakeClock();seen=[];worker=Mock();worker.run.return_value={'state':'drained'}
+        discovery=Mock()
+        def page(plan,n,deadline):
+            seen.append(n);clock.sleep(5)
+            if n==0 and seen.count(0)<=5:raise CheckpointWait('writer busy')
+            return {'page':n}
+        discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':61},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work_lane(1,'google_play',0,900)
+        self.assertEqual(result,{'state':'complete','discovery_pages':0,'phases':[]})
+        self.assertEqual(seen.count(0),6);self.assertEqual(seen[:2],[0,60])
+
+    def test_persistent_capacity_wait_keeps_unfinished_page_and_deadline(self):
+        clock=FakeClock();worker=Mock();worker.run.return_value={'state':'drained'};discovery=Mock()
+        def page(*args):clock.sleep(30);raise CheckpointWait('writer busy')
+        discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work_lane(1,'google_play',0,120)
+        self.assertEqual(result,{'state':'checkpointed','discovery_pages':1,'phases':[]})
+        self.assertLessEqual(clock.now,220)
+
     def test_sixty_discovery_partitions_do_not_overlap(self):
         seen = []
         for slot in range(jobs.WORKERS):

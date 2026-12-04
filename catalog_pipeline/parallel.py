@@ -6,6 +6,7 @@ import threading
 import time
 
 from .worker import fetch_play, PendingWork
+from .checkpoint_transport import CheckpointCapacityBusy
 
 
 class SerializedRPC:
@@ -26,7 +27,7 @@ class SerializedRPC:
                 if left <= 0:
                     self.waiters.remove(ticket)
                     self.condition.notify_all()
-                    raise OSError('Host request waited for the local checkpoint queue')
+                    raise CheckpointCapacityBusy('Host request waited for the local checkpoint queue')
                 self.condition.wait(left)
         try:
             # Concurrent lanes often discover that this cycle's saved-game scan
@@ -36,7 +37,7 @@ class SerializedRPC:
                 return {'state':'drained'}
             left = deadline-time.monotonic()
             if left <= 0:
-                raise OSError('Host request budget exhausted in local checkpoint queue')
+                raise CheckpointCapacityBusy('Host request budget exhausted in local checkpoint queue')
             result = self.rpc(payload, left)
             if key is not None and result.get('state')=='drained':
                 self.drained[key]=time.monotonic()+3

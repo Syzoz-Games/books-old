@@ -14,6 +14,9 @@ class NoRedirect(HTTPRedirectHandler):
 class CheckpointBusy(OSError):
     retry_jitter = True
 
+class CheckpointCapacityBusy(CheckpointBusy):
+    """Confirmed admission/queue wait, not a failed provider observation."""
+
 
 def request(data, token, timeout):
     wire = json.dumps({'token': token, 'request': data}, ensure_ascii=False,
@@ -30,7 +33,15 @@ def request(data, token, timeout):
         content_type = error.headers.get_content_type() if error.headers else 'unknown'
         # Never print a response body: an upstream error could reflect secrets.
         html_forbidden = code == 403 and content_type == 'text/html'
+        capacity_busy = False
+        if code == 503 and content_type == 'application/json':
+            try:
+                capacity_busy = json.loads(error.read(4097)) == {'error': 'Checkpoint busy'}
+            except (ValueError, OSError, HTTPException):
+                pass
         error.close()
+        if capacity_busy:
+            raise CheckpointCapacityBusy('Catalog writer slot busy; retry identical request') from None
         if html_forbidden:
             # Our authenticated endpoint returns JSON for rejection. An HTML
             # 403 is an upstream refusal; retry the identical URL/body within

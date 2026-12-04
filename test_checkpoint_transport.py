@@ -11,14 +11,21 @@ class Handler(BaseHTTPRequestHandler):
         self.server.calls.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
         if self.path == '/redirect':
             self.send_response(307);self.send_header('Location', '/leak');self.end_headers();return
-        status = 403 if self.path in ('/html-forbidden','/json-forbidden') else int(self.path[1:]) if self.path[1:].isdigit() else 200
+        status = 503 if self.path in ('/writer-busy','/application-unavailable') else 403 if self.path in ('/html-forbidden','/json-forbidden') else int(self.path[1:]) if self.path[1:].isdigit() else 200
         self.send_response(status)
         if self.path=='/html-forbidden':self.send_header('Content-Type','text/html')
-        elif self.path=='/json-forbidden':self.send_header('Content-Type','application/json')
+        elif self.path in ('/json-forbidden','/writer-busy','/application-unavailable'):self.send_header('Content-Type','application/json')
         self.end_headers()
+        if self.path in ('/writer-busy','/application-unavailable'):
+            self.wfile.write(json.dumps({'error':'Checkpoint busy' if self.path=='/writer-busy' else 'Catalog checkpoint unavailable'}).encode());return
         self.wfile.write(b'{"state":"committed","result":{"deferred_observations":1}}' if status==200 else b'secret upstream error')
 
 class CheckpointTests(unittest.TestCase):
+    def test_only_explicit_writer_admission_is_capacity_wait(self):
+        with self.assertRaises(transport.CheckpointCapacityBusy):self.call('/writer-busy')
+        for path in ('/application-unavailable','/503','/html-forbidden'):
+            with self.assertRaises(transport.CheckpointBusy) as caught:self.call(path)
+            self.assertNotIsInstance(caught.exception,transport.CheckpointCapacityBusy)
     @classmethod
     def setUpClass(cls):
         cls.server=ThreadingHTTPServer(('127.0.0.1',0),Handler);cls.server.calls=[]

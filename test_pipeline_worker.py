@@ -5,6 +5,15 @@ from catalog_pipeline.worker import Worker, PendingWork
 
 
 class WorkerTests(unittest.TestCase):
+    def test_only_confirmed_capacity_retries_yield_checkpoint_wait(self):
+        from catalog_pipeline.checkpoint_transport import CheckpointCapacityBusy, CheckpointBusy
+        from catalog_pipeline.worker import CheckpointWait
+        for error_type in (CheckpointCapacityBusy, CheckpointBusy, OSError):
+            self.now=0
+            def rpc(*args):raise error_type('temporary')
+            with self.assertRaises(PendingWork) as caught:self.worker(rpc=rpc).request({'action':'claim'},10)
+            self.assertEqual(isinstance(caught.exception,CheckpointWait),error_type is CheckpointCapacityBusy)
+
     def setUp(self):
         self.now = 0
         self.calls = []
