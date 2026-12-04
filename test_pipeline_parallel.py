@@ -9,6 +9,17 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
+    def test_drained_claims_coalesce_briefly_but_leases_never_do(self):
+        rpc=Mock(return_value={'state':'drained'})
+        serial=SerializedRPC(rpc)
+        payload={'action':'claim','cycle':1,'provider':'google_play'}
+        for _ in range(100):self.assertEqual(serial(payload,1),{'state':'drained'})
+        rpc.assert_called_once()
+        serial.drained[(1,'google_play')]=0
+        rpc.return_value={'state':'claimed','batch':1}
+        serial(payload,1);serial(payload,1)
+        self.assertEqual(rpc.call_count,3)
+
     def test_busy_request_does_not_hold_up_other_lanes(self):
         from catalog_pipeline.checkpoint_transport import CheckpointBusy
         def rpc(payload,timeout):

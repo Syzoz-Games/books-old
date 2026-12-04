@@ -14,6 +14,7 @@ class SerializedRPC:
         self.rpc = rpc
         self.condition = threading.Condition()
         self.waiters = deque()
+        self.drained = {}
 
     def __call__(self, payload, timeout):
         deadline = time.monotonic()+timeout
@@ -28,10 +29,18 @@ class SerializedRPC:
                     raise OSError('Host request waited for the local checkpoint queue')
                 self.condition.wait(left)
         try:
+            # Concurrent lanes often discover that this cycle's saved-game scan
+            # has ended together. Reuse that read briefly; never cache a lease.
+            key = (payload.get('cycle'),payload.get('provider')) if isinstance(payload,dict) and payload.get('action')=='claim' else None
+            if key is not None and self.drained.get(key,0)>time.monotonic():
+                return {'state':'drained'}
             left = deadline-time.monotonic()
             if left <= 0:
                 raise OSError('Host request budget exhausted in local checkpoint queue')
-            return self.rpc(payload, left)
+            result = self.rpc(payload, left)
+            if key is not None and result.get('state')=='drained':
+                self.drained[key]=time.monotonic()+3
+            return result
         finally:
             with self.condition:
                 assert self.waiters.popleft() is ticket
