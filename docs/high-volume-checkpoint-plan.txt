@@ -1,0 +1,47 @@
+Active goal: substantially improve sustained saves across all 60 workers, support
+large bursts (at least 2,000 game updates), and verify actual saved results. Do not
+mark achieved from queue acceptance alone. Live collector remains HTTPS / 60 jobs.
+
+2026-12-04 measured authoritative findings:
+- Current run 47292217491 was still in_progress at this goal turn's start.
+- Canonical 50-new-game writer profile: 2,005 prepared statement executions,
+  0.480457s elapsed, all rolled back. No global isolation/index changes deployed.
+- Main repeated work: per-game core/metric/media/history writes, plus release
+  resolution and earliest-observation reads performed twice per game.
+- New queue foundation: host/checkpoint-queue-schema.sql, checkpoint-queue.php,
+  checkpoint-queue-test.php. Uploaded only to catalog-validation-stage.
+- Test passed on server using a connection-local TEMPORARY queue table: 40 batch
+  payloads / 2,000 fixture games accepted in 0.024074s; committed enqueue/replay,
+  canonical key-order identity, conflicting-content rejection, lease expiry,
+  superseded-writer fencing and receipt transaction rollback checked.
+- No queue table installed in production, no endpoint/worker routing changed.
+- Test simulates lease expiry; it does not yet prove real process-crash recovery,
+  parallel intake, end-to-end catalog updates, or sustained rate.
+
+Next required integration, preserving invariants:
+1. Add production operational queue schema only after integration tests exist.
+2. Queue intake for action=submit: authenticate run, lock exact batch/token,
+   validate exact outcome coverage, enqueue and set batch state='queued' in ONE
+   transaction. Existing completed batch returns its original receipt. Queued
+   batches must never be reclaimed by the ordinary expired-lease allocator.
+3. Do not acknowledge queued as committed. Workers may continue fetching after
+   durable acceptance, reporting separate accepted/committed totals.
+4. Background PHP CLI drainer: singleton bounded process; poll FIFO; lease queue
+   work, apply canonical pipeline submit + queue completion in SAME transaction.
+   Preserve original batch payload hash/idempotency. Do not re-fetch data.
+5. Accepted jobs need durable authority after original GitHub run rotates; check
+   accepted queue identity, current cycle/provider and pause under transaction,
+   rather than depending on a still-current transient dispatch ticket. Never
+   accept an unvalidated request or allow paused/stale-cycle writes.
+6. Finalize/controller must wait for all queued/processing work and discovery;
+   preserve pending counts in portal. No premature cycle advancement.
+7. Background restart/kill, lost response, lease expiry, duplicate/reordered and
+   conflicting payload, pause/resume and run rotation integration tests required.
+8. GitHub parallel 60-producer >=2,000-game intake AND drain test, compare catalog
+   state/receipts and website latency. Benchmark steady throughput and backlog.
+   If arrival rate exceeds drain, add bounded backpressure; queue is not speed.
+9. Optimize bulk SQL where profiling warrants, then increase bounded per-worker
+   fetch/prefetch only after sustainable save throughput is established.
+
+Keep all unrelated pending website design edits untouched. No further subagents
+are authorized for this work; earlier 10-agent request concerned website polish.
