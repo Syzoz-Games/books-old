@@ -5,7 +5,7 @@ ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
 if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){http_response_code(405);header('Allow: POST');echo '{"error":"POST required"}';exit;}
 if((int)($_SERVER['CONTENT_LENGTH']??0)>6004096){http_response_code(413);echo '{"error":"Payload too large"}';exit;}
-$slot=null;$status=200;$reply=[];
+$slot=null;$connection=null;$status=200;$reply=[];
 try{
  $raw=file_get_contents('php://input',false,null,0,6004097);
  if($raw===false||strlen($raw)>6004096){http_response_code(413);echo '{"error":"Payload too large"}';exit;}
@@ -23,6 +23,10 @@ try{
   $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
   if($slot===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
  }
+ // Reads and durable queue intake also open PDO connections. Leave headroom
+ // below the account's 50-connection limit for the site, drainer and controller.
+ $connection=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',24,'connection');
+ if($connection===null){http_response_code(503);header('Retry-After: 2');echo '{"error":"Checkpoint busy"}';exit;}
  require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
  if(($request['action']??null)==='transport-health'){$reply=['transport'=>'https','protocol'=>'catalog-database-v2','write_capacity'=>1,'paused'=>(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn()];}
  elseif($queueSubmission){require '/home/syzondmr/catalog-migration/checkpoint-queue-integration.php';$reply=pipeline_accept_queued_play($request);if($reply['state']==='queued')$status=202;}
@@ -32,5 +36,5 @@ try{
 }catch(Throwable $e){
  $databaseCode=$e instanceof PDOException?' sqlstate='.preg_replace('/[^A-Z0-9]/','',(string)$e->getCode()).' driver='.(int)($e->errorInfo[1]??0):'';
  error_log('Catalog HTTPS unavailable: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine().$databaseCode);$status=503;header('Retry-After: 2');$reply=['error'=>'Catalog checkpoint unavailable'];
-}finally{if(is_resource($slot))checkpoint_release_slot($slot);}
+}finally{if(is_resource($connection))checkpoint_release_slot($connection);if(is_resource($slot))checkpoint_release_slot($slot);}
 http_response_code($status);echo json_encode($reply,JSON_THROW_ON_ERROR);
