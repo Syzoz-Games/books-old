@@ -36,7 +36,7 @@
       }
     }
   ],
-  "pipeline_completion": "Steam and host indexing remain unverified.",
+  "pipeline_completion": "Steam refresh/discovery saved; SteamSpy retired at user request. Replacement run finalization and production indexing remain to be verified.",
   "checkpoint_before_cancel": {
     "refresh_batches_done": 977,
     "refresh_batches_in_flight": 30,
@@ -90,7 +90,7 @@
   "current_validation": {
     "run": 47390335961,
     "sha": "18b6a677cabadde980306de2cec338d25fc0b4ac",
-    "status": "in_progress",
+    "status": "cancelled after 57 successful jobs, three failures and one blocked ownership worker",
     "dispatched_by": "host controller after normal cooldown",
     "all_fixes_included": true,
     "observed_at": "2026-12-04T18:23:45.315087+00:00",
@@ -124,7 +124,16 @@
       "cause": "bind-run waited behind catalog writer admission until its 90-second startup deadline",
       "fix": "6ded322",
       "host_fix_deployed": true,
-      "retry_not_yet_observed": true
+      "retry_not_yet_observed": false,
+      "live_retry_all_60_started": true
+    },
+    "cancelled_at": "2026-12-04T18:28:57Z",
+    "final_checkpoint": {
+      "batches_done": 4024,
+      "batches_leased": 38,
+      "scan_done": true,
+      "discovery_registered": 2024,
+      "discovery_done": 2016
     }
   },
   "ownership_source_failure": {
@@ -148,7 +157,102 @@
       "invalid_rows": 0,
       "worker_tests_passed": 47,
       "additional_requests_within_one_reservation": 0,
-      "http_429_handling_unchanged": true
-    }
+      "http_429_handling_unchanged": true,
+      "live_page_3_saved": true
+    },
+    "fix": "852d1f2"
+  },
+  "platform_recovery": {
+    "fix": "7cf3f5d",
+    "primary_missing_windows_appids": [
+      2836470,
+      5407280,
+      5653460
+    ],
+    "primary_platforms_mac_true": true,
+    "local_appdetails_confirms_windows_false": true,
+    "incomplete_confirmation_queued_for_later_cycle": true,
+    "unknown_game_not_imported": true,
+    "python_tests_passed": 114,
+    "isolated_replay_and_next_cycle_retry_passed": true
+  },
+  "latest_run": {
+    "run": 47399173944,
+    "sha": "387913deca3b763b6f8cec5f26ed3bbc676b6aa7",
+    "observed": {
+      "at": "2026-12-04T18:58:00.276587+00:00",
+      "run": "47399173944",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "jobs": {
+        "success": 60,
+        "cancelled": 2
+      },
+      "failed": [],
+      "cycle": {
+        "id": 47,
+        "state": "steam"
+      },
+      "stage": {
+        "ready": false,
+        "owners_done": false,
+        "deferred_observations": 32,
+        "deferred_discovery_observations": 16,
+        "discovery_retries_due": 0,
+        "release_search_pending": 0,
+        "release_search_due": 0,
+        "batches": {
+          "done": 4062,
+          "leased": 0
+        },
+        "pending": 0,
+        "scan_done": true,
+        "discovery_done": false,
+        "rankings_done": false,
+        "cursor_id": 1516782,
+        "max_game_id": 1516782
+      },
+      "owners": {
+        "state": "pending",
+        "next_page": 11,
+        "observed_rows": 9501,
+        "updated_rows": 8885,
+        "invalid_rows": 0
+      },
+      "discovery": {
+        "registered": 2036,
+        "done": "2036",
+        "remaining_ids": "0"
+      }
+    },
+    "startup_all_60_successful": true,
+    "lease_wait_fix": "387913d",
+    "abandoned_leases_recovered": 38,
+    "refresh_complete": true,
+    "discovery_chunks_complete": true,
+    "status": "cancelled at user request to remove SteamSpy ownership collection"
+  },
+  "steamspy_retirement": {
+    "requested_by_user": true,
+    "fix": "b668fc8",
+    "removed_from_active_github_workflow": true,
+    "host_completion_gate_removed": true,
+    "portal_metric_removed": true,
+    "saved_history_preserved": true,
+    "source_page_11": {
+      "canonical_http_status": 500,
+      "alternate_http_status": 500,
+      "canonical_cf_cache_status": "BYPASS",
+      "canonical_body_bytes": 0,
+      "adjacent_page_12_status": 200,
+      "adjacent_page_12_rows": 1000,
+      "diagnostics_obey_shared_source_reservations": true
+    },
+    "validation": {
+      "python_tests": 100,
+      "portal_status_and_ui_passed": true,
+      "isolated_cycle_with_pending_retired_ownership_passed": true
+    },
+    "deployment_backup": "/home/syzondmr/catalog-pipeline-release/remove-steamspy-1796410862"
   }
 }
