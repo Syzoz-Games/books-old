@@ -1,6 +1,6 @@
 {
   "run": 47383116747,
-  "status": "in_progress",
+  "status": "cancelled after fixes to restart ownership worker",
   "failures": [
     {
       "worker": 47,
@@ -30,5 +30,42 @@
       "live_recovery": "pending next worker 0 run"
     }
   ],
-  "pipeline_completion": "Steam and host indexing remain unverified."
+  "pipeline_completion": "Steam and host indexing remain unverified.",
+  "checkpoint_before_cancel": {
+    "refresh_batches_done": 977,
+    "refresh_batches_in_flight": 30,
+    "discovery_pages_registered": 1404,
+    "discovery_pages_completed": 1191,
+    "discovery_identities_processed": 124150
+  },
+  "supplemental_platform_verification": {
+    "fix": "6e78786",
+    "cause": "StoreBrowse omits Windows flag for some Mac/Linux listings; absence alone was unresolved.",
+    "policy": "Read identity-matched appdetails within original request deadline; only an explicit boolean supplies Windows support. Missing/error preserves unresolved state.",
+    "verified_non_windows_appids": [
+      842350,
+      1298770
+    ],
+    "python_tests_passed": 71,
+    "full_discovery_resolution_passed": true,
+    "database_writes_in_diagnostic": false,
+    "all_stalled_listing_audit": {
+      "checked": 51,
+      "confirmed_non_windows": 37,
+      "bulk_title_missing": 14,
+      "detail_title_recovered": 1,
+      "still_unnamed": 13
+    }
+  },
+  "title_recovery": {
+    "fix": "dad899b",
+    "tests_passed": 103,
+    "known_game_values_preserved": true,
+    "deferred_discovery_durable": true,
+    "retry_each_later_cycle_without_source_page": true,
+    "replay_safe": true,
+    "live_end_to_end_recovery": "pending workflow at new SHA"
+  },
+  "replacement_run": 47388670961,
+  "replacement_sha": "6e78786b8364758689ce4dac5a853d29399e71ff"
 }
