@@ -165,3 +165,28 @@ Live follow-up and encoding correction:
 - Still required: verify sustained real intake/draining after charset fix, then
   investigate remaining discovery/checkpoint delays. Queue currently covers
   Play refresh only; discovery and Steam still use the synchronous writer gate.
+
+Sustained-load follow-up:
+- After charset repair, production reached 159 done batches / 2,973 successful
+  game updates / 4,977 deferred observations, then 704 done / 13,941 updates /
+  21,259 deferred. All 60 jobs remained running with zero failed jobs. No fresh
+  HTTP insertion errors after 08:44:26 UTC; drainer reported zero retry errors.
+- Initial 55-second minute-cron design exposed real idle gaps: done count stayed
+  450 for 60 seconds while pending grew 54 -> 452; later no PHP drainer process
+  existed despite queued work and DB processlist had no blocking transactions.
+  Exact provider cron scheduling cause is unproven; the architectural error was
+  relying on prompt next-minute startup. Backlog max observed wait reached 207s.
+- Changed drainer to bounded one-hour singleton with minute cron as restart
+  watchdog; --seconds=N (5..3600) supports short tests. Idle poll 1s, 25ms yield
+  after saves, cleanup every minute. Atomic checkpoint-queue-status.json heartbeat
+  every 15s reports PID/start/progress/commits/errors; stopped state on normal exit.
+- Isolated real-process test passed running/stopped heartbeat, duplicate process
+  immediate exit, and bounded lifetime. Long drainer deployed atomically; short
+  version backed up beside rollout backup as checkpoint-queue-drain-short.php.
+- Resident saver PID 1572695 started at 1796374488. At 1796374503 heartbeat showed
+  47 committed / 0 errors; at 1796374512 queue had 1,100 done / 1 processing / 347
+  queued. Need observe backlog catch-up through a full worker refresh/discovery
+  round; do not claim sustained capacity from intake acceptance alone.
+- Long-running PHP holds loaded code until exit. Future runtime upgrades must
+  account for the resident process (heartbeat PID); safe termination rolls back
+  an in-flight transaction and the durable lease permits retry after 60 seconds.
