@@ -1,0 +1,246 @@
+{
+  "scope": "Google Play refresh durable save capacity; production cycle still in progress",
+  "github_capacity_run": "https://github.com/Syzoz-Games/books-old/actions/runs/47296942433",
+  "production_run": "https://github.com/Syzoz-Games/books-old/actions/runs/47299177605",
+  "github_burst": {
+    "parallel_clients": 100,
+    "games_submitted": 5000,
+    "intake_seconds": 1.8203091929999573,
+    "intake_retries": 0,
+    "website_before": {
+      "status": 200,
+      "seconds": 0.624
+    },
+    "end_to_end_seconds": 71.30494622399999,
+    "status": {
+      "states": {
+        "done": 100
+      },
+      "saved_games_verified": 5000,
+      "ready": true
+    },
+    "website_after": {
+      "status": 200,
+      "seconds": 0.527
+    },
+    "committed_replays_verified": 100
+  },
+  "live_resident_samples": [
+    {
+      "at": 1796374549,
+      "states": {
+        "done": 1186,
+        "processing": 1,
+        "queued": 312
+      },
+      "totals": {
+        "updated": 23118,
+        "deferred": 36182
+      },
+      "oldest_pending_seconds": "122",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374548,
+        "last_progress_at": 1796374548,
+        "committed": 153,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374569,
+      "states": {
+        "done": 1243,
+        "processing": 1,
+        "queued": 272
+      },
+      "totals": {
+        "updated": 24445,
+        "deferred": 37705
+      },
+      "oldest_pending_seconds": "130",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374563,
+        "last_progress_at": 1796374563,
+        "committed": 194,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374589,
+      "states": {
+        "done": 1321,
+        "processing": 1,
+        "queued": 197
+      },
+      "totals": {
+        "updated": 25814,
+        "deferred": 40236
+      },
+      "oldest_pending_seconds": "119",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374578,
+        "last_progress_at": 1796374578,
+        "committed": 236,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374609,
+      "states": {
+        "done": 1398,
+        "processing": 1,
+        "queued": 121
+      },
+      "totals": {
+        "updated": 27071,
+        "deferred": 42829
+      },
+      "oldest_pending_seconds": "117",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374608,
+        "last_progress_at": 1796374608,
+        "committed": 362,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374629,
+      "states": {
+        "done": 1472,
+        "processing": 1,
+        "queued": 47
+      },
+      "totals": {
+        "updated": 28557,
+        "deferred": 45043
+      },
+      "oldest_pending_seconds": "100",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374623,
+        "last_progress_at": 1796374623,
+        "committed": 415,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374650,
+      "states": {
+        "done": 1522
+      },
+      "totals": {
+        "updated": 29566,
+        "deferred": 46534
+      },
+      "oldest_pending_seconds": "0",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374638,
+        "last_progress_at": 1796374638,
+        "committed": 472,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374670,
+      "states": {
+        "done": 1544,
+        "queued": 2
+      },
+      "totals": {
+        "updated": 29868,
+        "deferred": 47332
+      },
+      "oldest_pending_seconds": "1",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374668,
+        "last_progress_at": 1796374667,
+        "committed": 507,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374690,
+      "states": {
+        "done": 1590,
+        "processing": 1,
+        "queued": 1
+      },
+      "totals": {
+        "updated": 30847,
+        "deferred": 48653
+      },
+      "oldest_pending_seconds": "2",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374683,
+        "last_progress_at": 1796374683,
+        "committed": 539,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374710,
+      "states": {
+        "done": 1638,
+        "processing": 1,
+        "queued": 8
+      },
+      "totals": {
+        "updated": 31820,
+        "deferred": 50080
+      },
+      "oldest_pending_seconds": "2",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374698,
+        "last_progress_at": 1796374698,
+        "committed": 575,
+        "retry_errors": 0
+      }
+    },
+    {
+      "at": 1796374730,
+      "states": {
+        "done": 1699,
+        "queued": 23
+      },
+      "totals": {
+        "updated": 32777,
+        "deferred": 52173
+      },
+      "oldest_pending_seconds": "4",
+      "heartbeat": {
+        "pid": 1572695,
+        "state": "running",
+        "started_at": 1796374488,
+        "checked_at": 1796374728,
+        "last_progress_at": 1796374728,
+        "committed": 656,
+        "retry_errors": 0
+      }
+    }
+  ]
+}

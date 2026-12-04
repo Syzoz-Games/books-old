@@ -190,3 +190,24 @@ Sustained-load follow-up:
 - Long-running PHP holds loaded code until exit. Future runtime upgrades must
   account for the resident process (heartbeat PID); safe termination rolls back
   an in-flight transaction and the durable lease permits retry after 60 seconds.
+
+Verified outcome at 1796374730 (2026-12-04 08:58:50 UTC):
+- Resident saver caught the entire accumulated backlog: at 1796374650 all 1,522
+  accepted batches were done, zero pending. Subsequent fresh arrivals continued
+  draining with oldest-pending age 1, 2, 2, then 4 seconds (not an ever-growing
+  backlog). At final sample: 1,699 done / 23 queued, 32,777 successful and 52,173
+  explicitly deferred observations. Do not count deferred observations as updates.
+- Resident saver heartbeat: 656 batches committed, zero retry errors, same PID
+  alive throughout. All 60 production jobs remained active, zero failed jobs.
+  Live run 47299177605 remains in progress; this is capacity verification, not
+  a claim that the complete Play -> Steam -> indexing cycle has finished.
+- Resource snapshot while running: CPU 8/400, EP 1/40, memory 33,202,176/2GiB,
+  processes 9/200. Error log had not advanced since the charset fix (08:44:26).
+- Current save-capacity solution is deployed and verified for Play refresh:
+  authenticated durable intake, one continuously running transactional saver,
+  idempotent recovery, bounded backlog and UTF-8 storage, with fewer history reads.
+  Burst acceptance proven at 100 simultaneous HTTPS clients / 5,000 updates;
+  complete save verified, not just acknowledgement. Current 60-job sustained load
+  caught up and continued saving. Upstream availability issues are still explicit
+  deferred outcomes. Discovery and Steam keep their existing synchronous paths;
+  broadening asynchronous intake to those paths is a separate extension.
