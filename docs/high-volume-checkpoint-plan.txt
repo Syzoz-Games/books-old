@@ -211,3 +211,11 @@ Verified outcome at 1796374730 (2026-12-04 08:58:50 UTC):
   caught up and continued saving. Upstream availability issues are still explicit
   deferred outcomes. Discovery and Steam keep their existing synchronous paths;
   broadening asynchronous intake to those paths is a separate extension.
+
+2026-12-04 21:06 UTC normal saver rollover under cycle 48 load:
+- Observed PID 614984 approach its bounded one-hour exit while the queue was
+  full. PID 905854 started automatically and committed 23 batches with zero
+  retry errors by the next observation. No manual process start or workflow
+  restart was used. All 60 GitHub workers remained active on the nearby poll.
+- Evidence: checkpoint-capacity-2026-12-04.json cycle48_hourly_rollover.
+  Full provider cycle completion remains unverified.

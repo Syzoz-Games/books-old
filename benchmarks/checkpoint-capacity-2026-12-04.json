@@ -242,5 +242,112 @@
         "retry_errors": 0
       }
     }
-  ]
+  ],
+  "cycle48_hourly_rollover": {
+    "run_id": 47420135589,
+    "intervention": "None; observed the normal bounded saver exit and automatic restart.",
+    "observations": [
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418113,
+        "last_progress_at": 1796418113,
+        "committed": 6657,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418126
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418143,
+        "last_progress_at": 1796418142,
+        "committed": 6714,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418157
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418173,
+        "last_progress_at": 1796418172,
+        "committed": 6754,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418189
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418218,
+        "last_progress_at": 1796418217,
+        "committed": 6825,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418220
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418248,
+        "last_progress_at": 1796418247,
+        "committed": 6876,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418251
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418278,
+        "last_progress_at": 1796418277,
+        "committed": 6944,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418281
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418308,
+        "last_progress_at": 1796418307,
+        "committed": 6991,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418312
+      },
+      {
+        "pid": 614984,
+        "state": "running",
+        "started_at": 1796414749,
+        "checked_at": 1796418338,
+        "last_progress_at": 1796418337,
+        "committed": 7032,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418343
+      },
+      {
+        "pid": 905854,
+        "state": "running",
+        "started_at": 1796418352,
+        "checked_at": 1796418367,
+        "last_progress_at": 1796418367,
+        "committed": 23,
+        "retry_errors": 0,
+        "process_alive": true,
+        "observed_at": 1796418376
+      }
+    ],
+    "result": "Replacement saver process committed 23 batches with zero retry errors.",
+    "limits": "Full cycle still running; sampled heartbeat observations do not measure exact inter-process downtime."
+  }
 }
