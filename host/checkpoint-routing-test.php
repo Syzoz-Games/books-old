@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);require __DIR__.'/checkpoint-routing.php';
 foreach(['google_play','steam'] as $provider){
-foreach(['discovery-current','discovery-pages-current','discovery-page-current','discovery-known','discovery-retry-current','status'] as $action){
+foreach(['discovery-current','discovery-pages-current','discovery-page-current','discovery-known','discovery-retry-current','release-current','status'] as $action){
  $request=['schema'=>2,'provider'=>$provider,'action'=>$action];
  if(!checkpoint_is_read_only($request))throw new LogicException('Read incorrectly serialized');
  foreach([['schema'=>1],['provider'=>'unknown'],['action'=>$action.'-write']] as $change)
   if(checkpoint_is_read_only(array_replace($request,$change)))throw new LogicException('Unrecognized operation bypasses writer slot');
 }
-foreach(['bind-run','claim','submit','discovery-plan','discovery-page','discovery-submit','discovery-finish','discovery-retry-submit','ranking-publish','owners-state','owners-reserve','owners-submit',null] as $action)
+foreach(['bind-run','claim','submit','release-submit','discovery-plan','discovery-page','discovery-submit','discovery-finish','discovery-retry-submit','ranking-publish','owners-state','owners-reserve','owners-submit',null] as $action)
  if(checkpoint_is_read_only(['schema'=>2,'provider'=>$provider,'action'=>$action]))throw new LogicException('Write bypasses writer slot');
 $binding=['schema'=>2,'provider'=>$provider,'action'=>'bind-run'];
 if(!checkpoint_is_run_binding($binding))throw new LogicException('Binding still waits on catalog writer');

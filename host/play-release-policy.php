@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/play-release-search.php';
 /** Capture before sample replacement: the earliest observation is durable provenance. */
 function v2_chart_first_observed(PDO $db,int $id,?int $incoming=null):?int {
  $q=$db->prepare('SELECT first_observed_at FROM install_history_state WHERE game_id=?');$q->execute([$id]);$saved=$q->fetchColumn();
@@ -18,6 +19,7 @@ function v2_resolve_play_release(PDO $db,int $id,?int $update=null):bool {
  if($row['first_observed_at']===null){$row['first_observed_at']=v2_chart_first_observed($db,$id);v2_save_chart_first_observed($db,$id,$row['first_observed_at']);}
  if($row['store_release_ts']!==null){$date=(int)$row['store_release_ts'];$basis='store';}
  elseif($row['release_basis']==='store'&&(int)$row['release_ts']>0){$date=(int)$row['release_ts'];$basis='store';}
+ elseif(play_release_search_pending($db,$id)){$date=null;$basis='unknown';}
  elseif($row['first_observed_at']!==null){$date=(int)$row['first_observed_at'];$basis='recorded';}
  else {
   if($update===null){$q=$db->prepare('SELECT updated_date FROM game_details WHERE game_id=? AND updated_source=?');$q->execute([$id,'google_play']);$label=$q->fetchColumn();$update=is_string($label)?strtotime($label):false;}

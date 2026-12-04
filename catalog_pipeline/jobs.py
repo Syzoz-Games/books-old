@@ -61,6 +61,8 @@ def prepare(cycle, provider):
     plan = {'cycle': cycle, 'provider': provider, 'github': provenance(), 'workers': WORKERS,
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
     plan['retry_discovery'] = True
+    if provider == 'google_play':
+        plan['release_search'] = True
     if provider == 'steam':
         plan['tags'] = tags()
         steam_rankings.plan(RANKS,deadline=deadline)
@@ -109,6 +111,12 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
     retry_done = lane != 0 or not plan.get('retry_discovery', False)
     rankings_done = provider != 'steam'
     owners_done = provider != 'steam' or slot != 0
+    release_search = None
+    release_done = True
+    if provider == 'google_play' and lane == 0 and plan.get('release_search'):
+        from .play_release_search import PlayReleaseSearch
+        release_search = PlayReleaseSearch(cycle, host_rpc)
+        release_done = False
     ranking_attempts = 0
     final_discovery_attempted = False
     with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
@@ -192,8 +200,23 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                     if not isinstance(error, (BudgetExhausted, steam_rankings.RankingBudgetExhausted)):errors['rankings'] = str(error)[:250]
                     print(json.dumps({'phase':'rankings_pending','error':str(error)[:250]}), flush=True)
             if pages and time.monotonic() < deadline-70:
-                alone = refresh_done and rankings_done and owners_done
+                alone = refresh_done and rankings_done and owners_done and release_search is None
                 discover(deadline-5 if alone else min(deadline-5,time.monotonic()+180))
+            if release_search is not None and time.monotonic() < deadline-70:
+                # This occupies lane zero, not an additional runner or fetch
+                # thread. Recheck after each round because discovery can add
+                # games. The host finalizer also fences any late queued work.
+                release_done = False
+                try:
+                    result = release_search.run(slot, min(deadline-5, time.monotonic()+180))
+                    if result.get('state') != 'drained':
+                        raise RuntimeError('Unexpected release search result')
+                    release_done = True
+                    errors.pop('release_search', None)
+                except (PendingWork, OSError) as error:
+                    if not isinstance(error, (BudgetExhausted, CheckpointWait)):
+                        errors['release_search'] = str(error)[:250]
+                    print(json.dumps({'phase': 'release_search_pending', 'error': str(error)[:250]}), flush=True)
             # 240 seconds permits the source's two one-minute-separated empty
             # end-page confirmations while still yielding back to saved games.
             if not owners_done and time.monotonic() < deadline-70:
@@ -208,7 +231,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                 except (PendingWork, OSError, ValueError) as error:
                     if not isinstance(error, BudgetExhausted):errors['owners'] = str(error)[:250]
                     print(json.dumps({'phase':'owners_pending','error':str(error)[:250]}), flush=True)
-            if refresh_done and retry_done and rankings_done and owners_done and not pages:
+            if refresh_done and retry_done and rankings_done and owners_done and release_done and not pages:
                 if exhausted_pages and not final_discovery_attempted and time.monotonic() < deadline-70:
                     # A legitimate slow page must not be trapped forever by the
                     # fairness quantum. Once all other work has drained, allow
@@ -223,7 +246,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
             elapsed = time.monotonic()-round_started
             if elapsed < 5 and time.monotonic() < deadline-70:
                 time.sleep(min(5-elapsed,max(0,deadline-time.monotonic()-70)))
-        pending_phases = [name for name,done in [('refresh',refresh_done),('rankings',rankings_done),('owners',owners_done),('discovery_retries',retry_done)] if not done]
+        pending_phases = [name for name,done in [('refresh',refresh_done),('rankings',rankings_done),('owners',owners_done),('discovery_retries',retry_done),('release_search',release_done)] if not done]
         if errors:
             raise PendingWork('Worker has unresolved failures: '+json.dumps(errors))
         return {'state':'checkpointed' if pages or exhausted_pages or pending_phases else 'complete',
@@ -306,7 +329,7 @@ def read_reports(cycle, provider):
             saved.get('run_id') != current['run_id'] or saved.get('sha') != current['sha'] or
             type(saved.get('attempt')) is not int or not 1 <= saved['attempt'] <= current['attempt']):
             raise ValueError('Invalid worker checkpoint provenance')
-        if type(report.get('discovery_pages')) is not int or report['discovery_pages']<0 or not isinstance(report.get('phases'),list) or any(x not in ('refresh','rankings','owners','discovery_retries') for x in report['phases']):
+        if type(report.get('discovery_pages')) is not int or report['discovery_pages']<0 or not isinstance(report.get('phases'),list) or any(x not in ('refresh','rankings','owners','discovery_retries','release_search') for x in report['phases']):
             raise ValueError('Invalid worker checkpoint state')
         pending = bool(report['discovery_pages'] or report['phases'])
         if pending != (report['state']=='checkpointed'):

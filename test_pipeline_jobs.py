@@ -14,6 +14,28 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_release_search_uses_existing_lane_zero_only(self):
+        plan={'discovery':{'pages':0},'tags':{},'release_search':True}
+        worker=Mock();worker.run.return_value={'state':'drained'}
+        search=Mock();search.run.return_value={'state':'drained'}
+        with patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search) as constructor,patch('builtins.print'):
+            for lane in (0,1,49):
+                result=jobs.work_lane(1,'google_play',5,900,lane=lane,lanes=50,plan=plan)
+                self.assertEqual(result['state'],'complete')
+        self.assertEqual(constructor.call_count,1)
+        self.assertEqual(search.run.call_count,1)
+        self.assertEqual(search.run.call_args.args[0],5)
+
+    def test_release_deadline_stays_checkpointed_not_complete(self):
+        plan={'discovery':{'pages':0},'tags':{},'release_search':True}
+        clock=FakeClock();worker=Mock();worker.run.return_value={'state':'drained'}
+        search=Mock()
+        def run(*args):clock.sleep(60);raise BudgetExhausted('bounded region search')
+        search.run.side_effect=run
+        with patch.object(jobs,'PlayDiscovery'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work_lane(1,'google_play',5,120,plan=plan)
+        self.assertEqual(result,{'state':'checkpointed','discovery_pages':0,'phases':['release_search']})
+
     def test_only_first_lane_drains_its_durable_discovery_retries(self):
         plan={'discovery':{'pages':0},'tags':{},'retry_discovery':True}
         worker=Mock();worker.run.return_value={'state':'drained'}

@@ -22,8 +22,9 @@ function pipeline_stage_status(int $cycle,string $provider):array {
  $q=$d->prepare('SELECT COUNT(*) FROM pipeline_observation_issues WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$deferred=(int)$q->fetchColumn();
  $discoveryDeferred=0;$discoveryDue=0;
  $q=$d->prepare("SELECT COUNT(*) total,COALESCE(SUM(last_cycle<?),0) due FROM pipeline_discovery_issues WHERE provider=?");$q->execute([$cycle,$provider]);$r=$q->fetch();$discoveryDeferred=(int)$r['total'];$discoveryDue=(int)$r['due'];
- $pending=array_sum($counts)-$counts['done'];$ready=(bool)$stage['scan_done']&&(bool)$stage['discovery_done']&&($provider!=='steam'||(bool)$stage['rankings_done'])&&$pending===0&&$ownersDone&&$discoveryDue===0;
- return ['ready'=>$ready,'owners_done'=>$ownersDone,'deferred_observations'=>$deferred,'deferred_discovery_observations'=>$discoveryDeferred,'discovery_retries_due'=>$discoveryDue,'batches'=>$counts,'pending'=>$pending,'scan_done'=>(bool)$stage['scan_done'],'discovery_done'=>(bool)$stage['discovery_done'],'rankings_done'=>(bool)$stage['rankings_done'],'cursor_id'=>(int)$stage['cursor_id'],'max_game_id'=>(int)$stage['max_game_id']];
+ $release=['pending'=>0,'due'=>0];if($provider==='google_play'){require_once __DIR__.'/play-release-search.php';$release=pipeline_release_status($cycle);}
+ $pending=array_sum($counts)-$counts['done'];$ready=(bool)$stage['scan_done']&&(bool)$stage['discovery_done']&&($provider!=='steam'||(bool)$stage['rankings_done'])&&$pending===0&&$ownersDone&&$discoveryDue===0&&$release['due']===0;
+ return ['ready'=>$ready,'owners_done'=>$ownersDone,'deferred_observations'=>$deferred,'deferred_discovery_observations'=>$discoveryDeferred,'discovery_retries_due'=>$discoveryDue,'release_search_pending'=>$release['pending'],'release_search_due'=>$release['due'],'batches'=>$counts,'pending'=>$pending,'scan_done'=>(bool)$stage['scan_done'],'discovery_done'=>(bool)$stage['discovery_done'],'rankings_done'=>(bool)$stage['rankings_done'],'cursor_id'=>(int)$stage['cursor_id'],'max_game_id'=>(int)$stage['max_game_id']];
 }
 /** Caller must have verified the exact current GitHub run completed successfully. */
 function pipeline_advance_provider(int $cycle,string $provider):array {
