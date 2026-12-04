@@ -1,0 +1,251 @@
+{
+  "cycle": 48,
+  "run_id": 47420135589,
+  "scope": "Bounded isolated writer profiling during the active 60-worker production run. No production writes or runtime changes.",
+  "live_database_sample": {
+    "at": 1796418613,
+    "samples": 30,
+    "state_samples": {
+      "Deleting from main table": 1,
+      "sleep": 52,
+      "Optimizing": 2,
+      "init": 2,
+      "Preparing": 2,
+      "Update": 3,
+      "starting": 6,
+      "Statistics": 2,
+      "Writing to net": 2,
+      "Opening tables": 5,
+      "Starting cleanup": 1,
+      "Sending data": 1
+    },
+    "peak_active_sessions": 5,
+    "mean_active_sessions": 0.9,
+    "max_observed_active_seconds": 0
+  },
+  "profiles": {
+    "new_games": {
+      "at": 1796418684,
+      "database": "syzondmr_capacity_test",
+      "rolled_back": true,
+      "records_per_trial": 26,
+      "seconds": [
+        0.434685697,
+        0.465068315,
+        0.414178468
+      ],
+      "prepared_executions": [
+        1044,
+        1044,
+        1044
+      ],
+      "prepared_execute_seconds": [
+        0.2402825850000001,
+        0.238322233,
+        0.20721456800000004
+      ],
+      "created_per_trial": [
+        26,
+        26,
+        26
+      ],
+      "saved_history_observations": [
+        26,
+        26,
+        26
+      ],
+      "representative_queries": [
+        {
+          "query": "UPDATE games SET `title`=?,`category`=?,`developer`=? WHERE id=?",
+          "count": 26,
+          "seconds": 0.012587670999999995
+        },
+        {
+          "query": "SELECT g.platform,g.availability,g.store_release_ts,g.release_ts,g.release_basis,h.first_observed_at FROM games g LEFT JOIN install_history_state h ON h.game_id=g.id WHERE g.id=? FOR UPDATE",
+          "count": 52,
+          "seconds": 0.011279719000000002
+        },
+        {
+          "query": "UPDATE game_details SET `url`=?,`version`=?,`updated_date`=?,`updated_source`=?,`icon`=?,`card_image`=? WHERE game_id=?",
+          "count": 25,
+          "seconds": 0.010796935
+        },
+        {
+          "query": "INSERT INTO games(package,platform,title,first_seen_at) VALUES(?,?,?,UTC_TIMESTAMP())",
+          "count": 26,
+          "seconds": 0.007813828
+        },
+        {
+          "query": "INSERT IGNORE INTO play_details(game_id,listing_only) VALUES(?,1)",
+          "count": 52,
+          "seconds": 0.007689323999999999
+        },
+        {
+          "query": "DELETE FROM game_categories WHERE game_id=?",
+          "count": 26,
+          "seconds": 0.007333561000000001
+        },
+        {
+          "query": "UPDATE games SET availability=?,availability_checked_at=?,availability_source='google_play' WHERE id=?",
+          "count": 26,
+          "seconds": 0.0064927840000000014
+        },
+        {
+          "query": "UPDATE games SET store_release_ts=?,store_release_checked_at=?,release_ts=?,release_basis='store' WHERE id=?",
+          "count": 23,
+          "seconds": 0.006327146
+        },
+        {
+          "query": "UPDATE games SET catalog_checked_at=? WHERE id=?",
+          "count": 26,
+          "seconds": 0.006159460000000001
+        },
+        {
+          "query": "UPDATE game_commerce SET `is_free`=?,`ads_supported`=?,`iap`=?,`price`=?,`iap_range`=? WHERE game_id=?",
+          "count": 26,
+          "seconds": 0.006125749
+        },
+        {
+          "query": "SELECT * FROM games WHERE id=? FOR UPDATE",
+          "count": 26,
+          "seconds": 0.00603298
+        },
+        {
+          "query": "SELECT id,platform,catalog_checked_at FROM games WHERE package=? FOR UPDATE",
+          "count": 26,
+          "seconds": 0.006006285
+        },
+        {
+          "query": "DELETE FROM game_media WHERE game_id=? AND source='play' AND kind=?",
+          "count": 33,
+          "seconds": 0.005957103000000001
+        },
+        {
+          "query": "UPDATE game_metrics SET installs=?,installs_checked_at=?,installs_source='google_play',installs_estimated=0,installs_max=NULL WHERE game_id=?",
+          "count": 26,
+          "seconds": 0.005889435
+        },
+        {
+          "query": "SELECT first_observed_at FROM install_history_state WHERE game_id=?",
+          "count": 26,
+          "seconds": 0.005205031000000001
+        }
+      ]
+    },
+    "existing_games": {
+      "at": 1796418827,
+      "database": "syzondmr_capacity_test",
+      "rolled_back": true,
+      "records_per_trial": 13,
+      "seconds": [
+        0.122086243,
+        0.16502876,
+        0.216946863
+      ],
+      "prepared_executions": [
+        471,
+        471,
+        471
+      ],
+      "prepared_execute_seconds": [
+        0.06401083800000001,
+        0.08975319699999998,
+        0.098691295
+      ],
+      "created_per_trial": [
+        0,
+        0,
+        0
+      ],
+      "saved_history_observations": [
+        13,
+        13,
+        13
+      ],
+      "representative_queries": [
+        {
+          "query": "SELECT g.platform,g.availability,g.store_release_ts,g.release_ts,g.release_basis,h.first_observed_at FROM games g LEFT JOIN install_history_state h ON h.game_id=g.id WHERE g.id=? FOR UPDATE",
+          "count": 26,
+          "seconds": 0.015056308
+        },
+        {
+          "query": "DELETE FROM game_categories WHERE game_id=?",
+          "count": 13,
+          "seconds": 0.00625814
+        },
+        {
+          "query": "INSERT IGNORE INTO play_details(game_id,listing_only) VALUES(?,1)",
+          "count": 26,
+          "seconds": 0.005733522
+        },
+        {
+          "query": "INSERT INTO game_categories (game_id,category) VALUES (?,?) ON DUPLICATE KEY UPDATE game_id=VALUES(game_id),category=VALUES(category)",
+          "count": 12,
+          "seconds": 0.004488786
+        },
+        {
+          "query": "SELECT contacts_checked_at FROM play_details WHERE game_id=? FOR UPDATE",
+          "count": 13,
+          "seconds": 0.004163676
+        },
+        {
+          "query": "INSERT INTO game_metrics(game_id) VALUES(?) ON DUPLICATE KEY UPDATE game_id=VALUES(game_id)",
+          "count": 13,
+          "seconds": 0.0040644750000000006
+        },
+        {
+          "query": "UPDATE game_metrics SET installs=?,installs_checked_at=?,installs_source='google_play',installs_estimated=0,installs_max=NULL WHERE game_id=?",
+          "count": 13,
+          "seconds": 0.0036351240000000004
+        },
+        {
+          "query": "UPDATE games SET availability=?,availability_checked_at=?,availability_source='google_play' WHERE id=?",
+          "count": 13,
+          "seconds": 0.0033165650000000005
+        },
+        {
+          "query": "SELECT * FROM games WHERE id=? FOR UPDATE",
+          "count": 13,
+          "seconds": 0.003152403
+        },
+        {
+          "query": "SELECT id,platform,catalog_checked_at FROM games WHERE package=? FOR UPDATE",
+          "count": 13,
+          "seconds": 0.0031044329999999998
+        },
+        {
+          "query": "UPDATE games SET catalog_checked_at=? WHERE id=?",
+          "count": 13,
+          "seconds": 0.003013874
+        },
+        {
+          "query": "UPDATE game_details SET `url`=?,`version`=?,`updated_date`=?,`updated_source`=?,`icon`=?,`card_image`=? WHERE game_id=?",
+          "count": 13,
+          "seconds": 0.0029418219999999998
+        },
+        {
+          "query": "DELETE FROM game_media WHERE game_id=? AND source='play' AND kind=?",
+          "count": 17,
+          "seconds": 0.002922861999999999
+        },
+        {
+          "query": "UPDATE games SET `title`=?,`category`=?,`developer`=? WHERE id=?",
+          "count": 13,
+          "seconds": 0.002771529
+        },
+        {
+          "query": "UPDATE game_metrics SET metrics_checked_at=GREATEST(COALESCE(metrics_checked_at,0),?) WHERE game_id=?",
+          "count": 13,
+          "seconds": 0.0027201739999999997
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Different queued batches supplied the new-game and existing-game samples; do not treat their timings as a direct controlled comparison.",
+    "The smaller isolated database and rolled-back transactions do not establish production commit throughput or exact writer-slot waiting time.",
+    "Thirty one-second process-list samples showed no query whose displayed runtime reached one second; short contention can occur between samples.",
+    "An initial isolated sample required pre-existing regional-rating rows and was rejected by the existing market-ownership guard. It was rolled back; this was an incomplete fixture, not evidence of a production failure.",
+    "The active full catalog cycle remains incomplete."
+  ]
+}
