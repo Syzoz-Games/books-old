@@ -37,3 +37,27 @@ idempotency. Work is acknowledged only after commit. Busy workers wait on GitHub
 the PHP endpoint never holds a process waiting for the writer slot. Existing
 run/cycle/SHA/attempt authorization and field validation remain enforced.
 This is bounded admission with client retries, not a separate durable upload queue.
+
+Production transport deployment: commit d3883ec on main/catalog-database-pipeline.
+Backup /home/syzondmr/catalog-pipeline-release/https-capacity-1796370173.
+Temporary write-test receiver hooks and permit were removed after testing.
+Authenticated health and missing-credential/run-identity rejection verified.
+GitHub production-endpoint health run 47291530216: 100/100 requests completed
+in 1.857s, zero network errors; website 0.589s before / 0.484s after.
+Previous collector 47283828077 confirmed cancelled before the server's retry.
+Preserved cycle 47 baseline: 30,305 completed batches, 4 pending leases,
+cursor 1,003,700 of snapshot maximum 1,522,448. Test records remaining: zero.
+
+Live verification:
+- Server dispatched https://github.com/Syzoz-Games/books-old/actions/runs/47292217491
+  at source d3883ec, retaining cycle 47. Preparation passed.
+- Two live observations showed all 60 workers in_progress and zero failed jobs.
+- Completed batches increased from 30,305 to 30,601: 296 real batches, 14,800
+  game outcomes processed (5,648 successful observations, 9,152 deferred).
+  Deferred observations preserve saved data; they are not newly verified games.
+- ResourceUsage snapshot with 60 workers active: CPU 15/400, entry processes 1/40,
+  process count 11/200, physical RAM 21,565,440 / 2,147,483,648 bytes.
+- Website returned HTTP 200. No cPanel security protections were disabled.
+- 52 targeted Python tests plus PHP admission-slot tests/lint passed.
+- This verifies startup and initial real progress, not completion of the entire
+  Play -> Steam -> indexing cycle or indefinite 100-client throughput.
