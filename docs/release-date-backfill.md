@@ -50,8 +50,9 @@ caches and preserve metrics, titles, availability, screenshots, and install hist
 bounded provider requests, source parsing, cooldown, interrupted-save replay,
 and existing checkpoint/discovery contracts.
 
-Four isolated PHP checks passed: the new backfill lifecycle, canonical worker
-patches/date freezing, AppStoreSpy source precedence, and existing metrics behavior.
+Five isolated PHP checks passed: the new backfill lifecycle, canonical worker
+patches/date freezing, retired protocol write rejection, AppStoreSpy source
+precedence, and existing metrics behavior.
 The backfill test covers removed games, malformed identities, unchanged unrelated
 fields, preserved dates on missing/throttled results, conflicting replays, expired
 leases, completed-pass reuse, and the pause guard. Production unauthenticated POST
@@ -59,3 +60,14 @@ returned HTTP 403. Existing runtime files matched their expected repository base
 before replacement and were backed up outside the web root.
 
 Deployment backup: `/home/syzondmr/catalog-pipeline-release/release-only-1796489314`.
+
+## Live start
+
+[Run 47544306556](https://github.com/Syzoz-Games/books-old/actions/runs/47544306556)
+started all 60 workers on commit `1dd9e97`, with no failed jobs at verification.
+Database backfill run 1 contains 1,354,794 items. The first live progress check
+confirmed 1,474 saved dates, 569 missing-source/date outcomes, 57 pending throttled
+checks, and one malformed identity excluded. Normal catalog cycle 51 remains paused.
+An EXPLAIN confirmed the claim uses `release_ready` and primary-key game lookups,
+without a filesort. Confirmed dates were saved for removed listings while their
+removed availability remained unchanged.
