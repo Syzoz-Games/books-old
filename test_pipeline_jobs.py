@@ -116,7 +116,7 @@ class JobsTests(unittest.TestCase):
         # Exercise the real regional parser/submit control flow; only provider
         # I/O is replaced. An empty last region completes the existing fallback.
         search=PlayReleaseSearch(48,rpc,fetch=lambda packages,region,timeout:{p:{'state':'absent'} for p in packages})
-        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'rpc',side_effect=rpc),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('builtins.print') as output:
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'rpc',side_effect=rpc),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('catalog_pipeline.play_release_search.fetch_appstorespy_releases',return_value={}),patch('builtins.print') as output:
             jobs.finalize(48,'google_play')
         self.assertEqual(set(slots),set(range(60)))
         self.assertEqual(len(saved),1)

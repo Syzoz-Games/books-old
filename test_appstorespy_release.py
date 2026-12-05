@@ -20,6 +20,38 @@ def page(package=PACKAGE, released='2018-11-01T00:00:00+00:00', **fields):
 
 
 class AppStoreSpyTests(unittest.TestCase):
+    def test_missing_and_transient_failures_have_distinct_durable_outcomes(self):
+        for code,state,reason in ((404,'missing','not_found'),(403,'retry','http_403'),(429,'retry','http_429'),(500,'retry','http_500')):
+            self.setUp()
+            with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,code,'error',{},None)):
+                result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+            self.assertEqual(result,{})
+            self.assertEqual(result.outcomes[PACKAGE]['state'],state)
+            self.assertEqual(result.outcomes[PACKAGE]['reason'],reason)
+        self.setUp()
+        with patch.object(spy,'urlopen',side_effect=TimeoutError()):
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        self.assertEqual(result.outcomes[PACKAGE]['reason'],'network')
+        result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()-1)
+        self.assertEqual(result.outcomes[PACKAGE]['state'],'retry')
+        self.assertEqual(result.outcomes[PACKAGE]['reason'],'budget')
+
+    def test_retry_is_not_negative_cached_and_success_can_follow(self):
+        with patch.object(spy,'urlopen',side_effect=TimeoutError()):
+            first=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        with patch.object(spy,'urlopen',return_value=io.BytesIO(page())):
+            second=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        self.assertEqual(first.outcomes[PACKAGE]['state'],'retry')
+        self.assertEqual(second.outcomes[PACKAGE]['state'],'found')
+
+    def test_bulk_worker_preserves_retry_evidence_alongside_google_fallback(self):
+        result=spy.ReleaseResults({PACKAGE:spy.outcome('retry','budget')})
+        with patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value=result),patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',()),patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(response(fixture()))):
+            records,errors=fetch_play([PACKAGE])
+        self.assertFalse(errors)
+        self.assertEqual(records[PACKAGE]['play']['appstorespy_check'],result.outcomes[PACKAGE])
+        self.assertIn('release_ts',records[PACKAGE]['play'])
+
     def setUp(self):
         with spy.LOCK:
             spy.CACHE.clear()

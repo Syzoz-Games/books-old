@@ -7,8 +7,9 @@ function getRow(PDO $d,int $id):array{$q=$d->prepare('SELECT g.*,rs.source store
 $make=function(int $at,string $title='First title')use($package){return ['metadata'=>['package_name'=>$package,'title'=>$title,'developer'=>'First developer','icon_url'=>'https://example.com/icon.png'],'categories'=>['GAME_PUZZLE'],'commerce'=>['is_free'=>1,'ads_supported'=>1,'iap'=>0],'play'=>['package'=>$package,'checked_at'=>$at,'source'=>'Google Play · US','install_count'=>100,'rating'=>4.2,'rating_count'=>11,'release_ts'=>1577836800,'category'=>'Puzzle','screenshots'=>['https://example.com/first.png'],'video'=>'https://example.com/first.mp4']];};
 $d->beginTransaction();
 try{
- $first=$make($now-200);$result=v2_apply_update_payload(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>[$package=>$first]]);check($result['created']===1,'New game not created');
+ $first=$make($now-200);$first['play']['appstorespy_check']=['state'=>'retry','reason'=>'budget','checked_at'=>$now-200];$result=v2_apply_update_payload(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>[$package=>$first]]);check($result['created']===1,'New game not created');
  $q=$d->prepare('SELECT id FROM games WHERE package=?');$q->execute([$package]);$id=(int)$q->fetchColumn();$g=getRow($d,$id);check($g['description']===null,'Worker invented description');
+ $q=$d->prepare('SELECT state,reason FROM play_appstorespy_checks WHERE game_id=?');$q->execute([$id]);check($q->fetch()===['state'=>'retry','reason'=>'budget'],'Bulk preferred-source failure not queued beside Google date');
  $detail=v2_detail($package);check(in_array('play',$detail['_refresh_parts']??[],true),'New game cannot fetch description on site');
  check($detail['play']['checked_at']===null,'Worker falsified description freshness');check($detail['play']['screenshots']===['https://example.com/first.png'],'New screenshots missing');
  $site=$first['play']+['description'=>'Original site description','release_date'=>'Jan 1, 2020','publisher_url'=>null,'install_display'=>'100+'];$site['checked_at']=$now-180;v2_save_play($id,$site,null,true);
@@ -28,10 +29,11 @@ try{
  v2_apply_play_catalog_batch([$package=>['availability'=>'removed','checked_at'=>$now-20]],null,false);$removed=getRow($d,$id);check($removed['availability']==='removed'&&$removed['installs']===$before['installs']&&$removed['rating']===$before['rating'],'Removal erased saved metrics');
  $relisted=$partial;$relisted['play']['checked_at']=$now-10;v2_apply_play_catalog_batch([$package=>$relisted],null,true);check(getRow($d,$id)['availability']==='live','Relisting failed');
  $bad=$make($now-5);$bad['play']['description']='Must not write';try{v2_apply_play_catalog_batch([$package=>$bad],null,true);throw new RuntimeException('Worker description accepted');}catch(InvalidArgumentException $expected){}
- $preferred=$make($now-3);$preferred['play']+=['release_source'=>'appstorespy'];$preferred['play']['release_ts']=1541030400;
+ $preferred=$make($now-3);$preferred['play']+=['release_source'=>'appstorespy','appstorespy_check'=>['state'=>'found','reason'=>'released','checked_at'=>$now-3]];$preferred['play']['release_ts']=1541030400;
  v2_apply_play_catalog_batch([$package=>$preferred],null,true);
  $g=getRow($d,$id);$detail=v2_detail($package);
  check((int)$g['release_ts']===1541030400&&$g['store_release_source']==='appstorespy'&&$detail['play']['release_source']==='appstorespy','Preferred source lost across envelope/writer/read');
+ $q=$d->prepare('SELECT state FROM play_appstorespy_checks WHERE game_id=?');$q->execute([$id]);check($q->fetchColumn()==='found','Successful bulk lookup left stale retry pending');
  $fallback=$make($now-1);v2_apply_play_catalog_batch([$package=>$fallback],null,true);
  check((int)getRow($d,$id)['release_ts']===1541030400,'Later Play fallback replaced preferred source');
  $q=$d->prepare('SELECT COUNT(*) FROM install_samples WHERE game_id=?');$q->execute([$id]);check((int)$q->fetchColumn()===1,'Duplicate daily observations');

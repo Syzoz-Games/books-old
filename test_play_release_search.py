@@ -16,6 +16,23 @@ def wire(values, fields=None, package=PACKAGE):
 
 
 class ReleaseSearchTests(unittest.TestCase):
+    def test_independent_spy_retry_does_not_depend_on_old_region_completion(self):
+        from catalog_pipeline.appstorespy import ReleaseResults, outcome
+        calls=[]
+        checks=ReleaseResults({PACKAGE:outcome('retry','network')})
+        self.spy.return_value=checks
+        def rpc(payload,timeout):
+            calls.append(copy.deepcopy(payload))
+            if payload['action']=='release-current':
+                return {'games':[{'package':PACKAGE}],'appstorespy_only':True} if len(calls)==1 else {'games':[]}
+            return {'state':'committed','retry':1}
+        fetch=unittest.mock.Mock(side_effect=AssertionError('Must not restart country scan'))
+        result=PlayReleaseSearch(50,rpc,fetch,clock=lambda:0).run(30,500)
+        self.assertEqual(result['state'],'drained')
+        self.assertEqual(calls[1]['action'],'appstorespy-submit')
+        self.assertEqual(calls[1]['results'][PACKAGE]['state'],'retry')
+        fetch.assert_not_called()
+
     def setUp(self):
         spy=patch('catalog_pipeline.play_release_search.fetch_appstorespy_releases',return_value={})
         self.spy=spy.start()

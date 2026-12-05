@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/appstorespy-checks.php';
 
 function play_release_regions():array {
  static $data=null;
@@ -31,6 +32,7 @@ function play_release_search_pending(PDO $d,int $id):bool {
 }
 function pipeline_release_current(int $cycle,int $slot,string $version):array {
  pipeline_validate_retry_slot($slot);play_release_validate_region_version($version);pipeline_require_active($cycle,'google_play');
+ $spy=spy_retry_current(catalog_v2_db(),$cycle,$slot);if($spy)return ['games'=>$spy,'appstorespy_only'=>true];
  $q=catalog_v2_db()->prepare("SELECT g.package,s.next_region,s.listing_revision FROM play_release_search s JOIN games g ON g.id=s.game_id WHERE s.worker_slot=? AND s.region_version=? AND s.completed_at IS NULL AND s.retry_after_cycle<? AND g.platform='mobile' AND g.availability='live' AND g.store_release_ts IS NULL AND g.release_basis!='store' ORDER BY s.next_region,g.package LIMIT 50");
  $q->execute([$slot,$version,$cycle]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
  if(!$rows)return ['games'=>[]];
@@ -39,7 +41,7 @@ function pipeline_release_current(int $cycle,int $slot,string $version):array {
 }
 function pipeline_release_status(int $cycle):array {
  $q=catalog_v2_db()->prepare("SELECT COUNT(*) pending,COALESCE(SUM(s.retry_after_cycle<?),0) due FROM play_release_search s JOIN games g ON g.id=s.game_id WHERE s.completed_at IS NULL AND g.platform='mobile' AND g.availability='live' AND g.store_release_ts IS NULL AND g.release_basis!='store'");
- $q->execute([$cycle]);$r=$q->fetch();return ['pending'=>(int)$r['pending'],'due'=>(int)$r['due']];
+ $q->execute([$cycle]);$r=$q->fetch();$spy=spy_retry_status(catalog_v2_db(),$cycle);return ['pending'=>(int)$r['pending']+(int)$spy['pending'],'due'=>(int)$r['due']+(int)$spy['due']];
 }
 function pipeline_release_submit(int $cycle,int $slot,string $version,int $start,int $at,array $results):array {
  // Standalone release checkpoints do not pass through the full catalog writer.

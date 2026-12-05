@@ -27,7 +27,7 @@ class SerializedRPC:
         deadline = time.monotonic()+timeout
         priority = 0
         if isinstance(payload, dict) and payload.get('provider') == 'google_play':
-            if payload.get('action') in ('release-current', 'release-submit'):priority = 2
+            if payload.get('action') in ('release-current', 'release-submit', 'appstorespy-submit'):priority = 2
             elif payload.get('action') == 'submit':priority = 1
         ticket = (object(), priority)
         with self.condition:

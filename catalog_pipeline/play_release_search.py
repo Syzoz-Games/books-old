@@ -91,6 +91,18 @@ class PlayReleaseSearch:
             games = batch['games']
             if not games:
                 return {'state': 'drained', 'phase': 'release_search'}
+            if batch.get('appstorespy_only'):
+                packages = [g['package'] for g in games]
+                request_body(packages)
+                lookup = fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(12,max(0,deadline-self.worker.clock()-30)))
+                results = getattr(lookup, 'outcomes', None)
+                if results is None or set(results) != set(packages):
+                    raise ValueError('Incomplete preferred-source outcomes')
+                receipt = self.worker.request({'schema':2,'cycle':self.worker.cycle,'provider':'google_play',
+                    'action':'appstorespy-submit','slot':slot,'results':results}, deadline)
+                if receipt.get('state') != 'committed':raise ValueError('Preferred-source retry not committed')
+                print(json.dumps({'phase':'appstorespy_retry',**receipt}),flush=True)
+                continue
             start = batch['next_region']
             if type(start) is not int or not 0 <= start < len(REGIONS) or not 1 <= len(games) <= 50:
                 raise ValueError('Invalid release search batch')
@@ -100,6 +112,11 @@ class PlayReleaseSearch:
             # Existing queued regional work also tries the preferred source
             # before continuing its saved country cursor.
             spy_releases=fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(12,max(0,deadline-self.worker.clock()-45)))
+            outcomes = getattr(spy_releases, 'outcomes', None)
+            if outcomes:
+                receipt = self.worker.request({'schema':2,'cycle':self.worker.cycle,'provider':'google_play',
+                    'action':'appstorespy-submit','slot':slot,'results':outcomes}, deadline)
+                if receipt.get('state') != 'committed':raise ValueError('Preferred-source evidence not committed')
             for package,release in spy_releases.items():
                 results[package].update(release_ts=release['release_ts'],release_source='appstorespy')
             active = [p for p in packages if p not in spy_releases]

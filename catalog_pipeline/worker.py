@@ -59,6 +59,8 @@ def fetch_play(packages, timeout=30, discovery=False):
     # Verify the game/metrics with Play, then choose its release date separately.
     # AppStoreSpy wins even when Play publishes a different production date.
     spy_releases=fetch_appstorespy_releases(candidates,deadline=deadline-2)
+    for package, check in getattr(spy_releases, 'outcomes', {}).items():
+        records[package]['play']['appstorespy_check'] = {k:check[k] for k in ('state','reason','checked_at')}
     for package,release in spy_releases.items():
         records[package]['play'].update(release)
         records[package]['play'].pop('release_fallback_ts',None)

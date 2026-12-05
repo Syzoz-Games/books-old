@@ -78,6 +78,19 @@ def parse_release(body, package, now=None):
             'release_source': 'appstorespy'}
 
 
+class ReleaseResults(dict):
+    """Date mapping plus an explicit outcome for every requested identity."""
+    def __init__(self, outcomes):
+        self.outcomes = outcomes
+        super().__init__((p, r['release']) for p, r in outcomes.items() if r['state'] == 'found')
+
+
+def outcome(state, reason, release=None):
+    result = {'state':state, 'reason':reason, 'checked_at':int(time.time())}
+    if release is not None:result['release'] = release
+    return result
+
+
 def _lookup(package, deadline):
     global COOLDOWN_UNTIL
     with LOCK:
@@ -86,41 +99,41 @@ def _lookup(package, deadline):
         if cached and cached[0] > now:
             CACHE.move_to_end(package)
             return cached[1]
-        if now >= deadline or now < COOLDOWN_UNTIL:
-            return None
-    request = Request(URL.format(package), headers={'User-Agent': 'Mozilla/5.0',
-                                                  'Accept': 'text/html'})
+        if now >= deadline:return outcome('retry', 'budget')
+        if now < COOLDOWN_UNTIL:return outcome('retry', 'cooldown')
+    request = Request(URL.format(package), headers={'User-Agent':'Mozilla/5.0', 'Accept':'text/html'})
     try:
         with urlopen(request, timeout=min(5, max(.1, deadline-time.monotonic()))) as response:
-            result = parse_release(response.read(MAX_BODY+1), package)
+            release = parse_release(response.read(MAX_BODY+1), package)
+        result = outcome('found', 'released', release) if release else outcome('missing', 'no_date')
     except HTTPError as error:
+        code = error.code
         error.close()
-        if error.code in (403, 429):
-            with LOCK:
-                COOLDOWN_UNTIL = time.monotonic()+60
-        if error.code != 404:
-            return None
-        result = None
-    except (OSError, ValueError, TypeError, KeyError, OverflowError, HTTPException):
-        return None
+        if code in (403, 429):
+            with LOCK:COOLDOWN_UNTIL = time.monotonic()+60
+        if code != 404:return outcome('retry', 'http_'+str(code))
+        result = outcome('missing', 'not_found')
+    except (OSError, HTTPException):
+        return outcome('retry', 'network')
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return outcome('retry', 'invalid_response')
     with LOCK:
-        CACHE[package] = (time.monotonic()+(21600 if result else 300), result)
+        CACHE[package] = (time.monotonic()+(21600 if result['state']=='found' else 300), result)
         CACHE.move_to_end(package)
-        while len(CACHE) > 4096:
-            CACHE.popitem(last=False)
+        while len(CACHE)>4096:CACHE.popitem(last=False)
     return result
 
 
 def fetch_releases(packages, *, deadline):
-    if any(not isinstance(p, str) or len(p) > 250 or not PACKAGE.fullmatch(p) for p in packages):
+    if any(not isinstance(p,str) or len(p)>250 or not PACKAGE.fullmatch(p) for p in packages):
         raise ValueError('Invalid package')
-    # Leave time for the existing Play storefront fallbacks. Cancel queued work
-    # when the batch budget expires; in-flight requests have a short timeout.
     deadline = min(deadline, time.monotonic()+12)
     if deadline <= time.monotonic():
-        return {}
-    futures = {POOL.submit(_lookup, p, deadline): p for p in dict.fromkeys(packages)}
-    done, pending = wait(futures, timeout=max(0, deadline-time.monotonic()))
+        return ReleaseResults({p:outcome('retry','budget') for p in packages})
+    futures = {POOL.submit(_lookup,p,deadline):p for p in dict.fromkeys(packages)}
+    done,pending = wait(futures,timeout=max(0,deadline-time.monotonic()))
+    results = {futures[f]:f.result() for f in done}
     for future in pending:
         future.cancel()
-    return {futures[f]: result for f in done if (result := f.result()) is not None}
+        results[futures[future]] = outcome('retry','budget')
+    return ReleaseResults(results)
