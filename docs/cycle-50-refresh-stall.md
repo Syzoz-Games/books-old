@@ -1,5 +1,40 @@
 # Cycle 50 refresh stall — 2026-12-05
 
+## Follow-up: expired upload leases killed discovery lanes
+
+By 13:06 UTC, all 27,093 saved-game batches were committed, the saved-game scan
+was drained, and 131,143 AppStoreSpy provenance rows existed. Discovery was only
+34,694 completed sitemaps. Run `47504703816` had failed all 60 worker jobs.
+The origin logged 2,630 ownership rejections at
+`checkpoint-queue-integration.php:13`; worker 0 lost 47 of its 50 lanes to HTTP
+422 and worker 1 lost 44. Completed batches and observations remained intact.
+
+The queue's approximately 2,000 accepted batches share one canonical DB writer.
+Ready uploads waiting outside that queue could wait longer than their ten-minute
+claim lease. Another lane reclaimed the batch; the stale upload was correctly
+rejected, but its worker treated the race as fatal and abandoned its remaining
+discovery partition. Retaining payloads across waits without renewing their
+leases did not handle this case.
+
+Fix `6849492`:
+- After run authorization, current lease ownership and complete payload coverage
+  validation, a full queue renews the owner's lease for 600 seconds. Renewal
+  commits before the retryable capacity exception is raised; no false queue
+  acceptance or catalog write occurs.
+- A reassigned lease returns an explicit origin-marked HTTP 409. The client
+  clears only that stale claim/payload and continues. Unknown 409s, malformed
+  payloads and authentication failures remain hard errors; stale data is never
+  applied and a stale owner cannot renew the new owner's lease.
+- 171 Python tests and isolated MariaDB lease/backpressure regressions passed.
+  Both deployed host files passed PHP lint and exact byte verification.
+
+Backup: `/home/syzondmr/catalog-pipeline-release/cycle50-lease-1796476222`.
+Resumed cycle 50 using
+https://github.com/Syzoz-Games/books-old/actions/runs/47523582764 .
+All completed saved-game work is retained; the resumed run covers outstanding
+discovery/release work. This fixes fatal lease races; it does not make the
+canonical database writer parallel or establish full-cycle completion.
+
 ## Confirmed root cause
 
 The fresh restart superseded cycle 49 while preserving **2,001 queued uploads**.
