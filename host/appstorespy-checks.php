@@ -33,7 +33,12 @@ function spy_apply_checks(PDO $d,array $results,int $cycle,int $slot):array {
   if(!is_string($package)||!is_array($check)||crc32($package)%60!==$slot)throw new InvalidArgumentException('Wrong preferred-source slot');
   spy_validate_check($check);if($check['state']==='found'&&!isset($check['release']))throw new InvalidArgumentException('Found outcome requires date');
   $q=$d->prepare("SELECT id FROM games WHERE package=? AND platform='mobile' AND availability='live' FOR UPDATE");$q->execute([$package]);$id=$q->fetchColumn();if($id===false)throw new InvalidArgumentException('Unknown live preferred-source game');$id=(int)$id;
-  if(!spy_record_check($d,$id,$package,$check,$cycle)){$out['stale']++;continue;}
+  if(!spy_record_check($d,$id,$package,$check,$cycle)){
+   // A cached result can predate a later budget failure. Preserve the newer
+   // evidence and retry next cycle instead of spinning on this same cache row.
+   $d->prepare("UPDATE play_appstorespy_checks SET retry_after_cycle=GREATEST(retry_after_cycle,?) WHERE game_id=? AND state='retry'")->execute([$cycle,$id]);
+   $out['stale']++;continue;
+  }
   if($check['state']==='found'){$r=v2_update_play_metrics($id,['checked_at'=>$check['checked_at'],'release_ts'=>$check['release']['release_ts'],'release_source'=>'appstorespy']);$changed=$changed||(bool)$r['applied'];}
   $out[$check['state']]++;
  }

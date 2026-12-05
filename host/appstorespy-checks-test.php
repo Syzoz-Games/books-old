@@ -15,6 +15,7 @@ try{
  $retry=['state'=>'retry','reason'=>'network','checked_at'=>$at-20];
  spy_record_check($d,1,$package,$retry);
  sc_assert(spy_retry_current($d,50,$slot)===[['package'=>$package]],'Completed country scan suppressed preferred-source retry');
+ sc_assert(spy_apply_checks($d,[$package=>$retry],50,$slot)['stale']===1&&!spy_retry_current($d,50,$slot)&&count(spy_retry_current($d,51,$slot))===1,'Repeated/cached evidence causes endless same-cycle retry');
  $retry['checked_at']=$at-10;$r=spy_apply_checks($d,[$package=>$retry],50,$slot);
  sc_assert($r['retry']===1&&!spy_retry_current($d,50,$slot)&&count(spy_retry_current($d,51,$slot))===1,'Transient retry not retained for next cycle');
  sc_assert($d->query('SELECT release_basis FROM games WHERE id=1')->fetchColumn()==='recorded','Failed check erased fallback');
