@@ -1,5 +1,25 @@
 # Cycle 50 refresh stall — 2026-12-05
 
+## Startup failures in workers 18 and 46
+
+Run `47523582764`, jobs `145685079719` and `145685079862`, failed before
+`parallel_start` during `bind_run`. Both exhausted the 90-second window with
+`Unmarked upstream HTTP 403`; this is distinct from an origin authentication
+rejection and from the previous lease conflict. The exact upstream issuer/rule
+is not established. cPanel UAPI could not run in this account's jailed environment
+(`/usr/local/cpanel/cpanel` unavailable); no security configuration was changed.
+
+Commit `11f3387` increases the bounded startup retry window to 300 seconds while
+preserving identical credentials, jitter/backoff and immediate origin rejection.
+59 scheduling, transport and parallelism tests passed, including recovery after
+150 seconds, bounded persistent failure and immediate origin-auth failure.
+This is a recovery improvement, not proof that the upstream block is eliminated.
+
+Left the other 58 workers running: at 13:24:21 UTC, 72,936 sitemaps were complete
+and all 27,093 saved-game batches remained done. The current run uses the prior
+commit; the host's next checkpointed retry will use the startup improvement and
+cover the failed partitions without repeating committed catalog writes.
+
 ## Follow-up: expired upload leases killed discovery lanes
 
 By 13:06 UTC, all 27,093 saved-game batches were committed, the saved-game scan
