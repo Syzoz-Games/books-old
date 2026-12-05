@@ -12,7 +12,7 @@ from urllib.request import urlopen
 
 from . import checkpoint_transport
 import steam_rankings
-from .worker import Worker, PendingWork, BudgetExhausted, CheckpointWait
+from .worker import Worker, PendingWork, BudgetExhausted, CheckpointWait, CheckpointUnavailable
 from .discovery import PlayDiscovery
 from .steam_discovery import SteamDiscovery
 from .steam_worker import SteamWorker
@@ -138,11 +138,16 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                     print(json.dumps(discovery.run_page(plan['discovery'], page, until)), flush=True)
                     errors.pop('page:'+str(page), None)
                 except (PendingWork, OSError) as error:
-                    if isinstance(error, CheckpointWait):
+                    if isinstance(error, (CheckpointWait, CheckpointUnavailable)):
                         # Admission delays do not spend the provider's finite
                         # failure allowance. The overall job deadline still wins.
                         page_attempts[page] -= 1
                         pages.append(page)
+                        if isinstance(error, CheckpointUnavailable):
+                            # A short host retry slice must not spend the page's
+                            # provider failure allowance. Keep trying within the
+                            # job budget, but retain real outages until an ack.
+                            errors['page:'+str(page)] = str(error)[:250]
                     else:
                         if not isinstance(error, BudgetExhausted):errors['page:'+str(page)] = str(error)[:250]
                         (exhausted_pages if final or page_attempts[page]>=2 else pages).append(page)
@@ -285,8 +290,24 @@ def finalize(cycle, provider, reports=None):
            and time.monotonic() < deadline - 15):
         time.sleep(5)
         status = call('status')
+    if (provider == 'google_play' and not status.get('ready')
+            and status.get('scan_done') and status.get('discovery_done')
+            and not status.get('pending')
+            and not status.get('batches', {}).get('queued', 0)
+            and not status.get('batches', {}).get('leased', 0)
+            and status.get('release_search_due', 0) > 0):
+        # Any discovery lane (or the async saver) can enqueue a game after its
+        # assigned release worker has drained. All producers have now finished;
+        # the finalizer can safely visit those same slots without racing workers.
+        from .play_release_search import PlayReleaseSearch
+        search = PlayReleaseSearch(cycle, rpc)
+        for slot in range(WORKERS):
+            result = search.run(slot, deadline-5)
+            if result.get('state') != 'drained':
+                raise RuntimeError('Unexpected final release search result')
+        status = call('status')
     if not status.get('ready'):
-        raise PendingWork('Database receipts show unfinished provider work')
+        raise PendingWork('Database receipts show unfinished provider work: '+json.dumps(status))
     print(json.dumps({'provider': provider, 'cycle': cycle, 'ready': True, 'status': status}))
 
 

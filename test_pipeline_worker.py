@@ -14,6 +14,18 @@ class WorkerTests(unittest.TestCase):
             with self.assertRaises(PendingWork) as caught:self.worker(rpc=rpc).request({'action':'claim'},10)
             self.assertEqual(isinstance(caught.exception,CheckpointWait),error_type is CheckpointCapacityBusy)
 
+    def test_interrupted_host_request_has_distinct_retryable_type(self):
+        from catalog_pipeline.worker import CheckpointUnavailable
+        def rpc(*args):raise OSError('connection interrupted')
+        with self.assertRaises(CheckpointUnavailable):
+            self.worker(rpc=rpc).request({'action':'discovery-submit'},10)
+
+    def test_rejected_host_payload_is_not_a_transport_retry(self):
+        def rpc(*args):raise RuntimeError('Catalog checkpoint rejected request (HTTP 422)')
+        with self.assertRaisesRegex(RuntimeError,'HTTP 422'):
+            self.worker(rpc=rpc).request({'action':'discovery-submit'},10)
+        self.assertEqual(self.now,0)
+
     def setUp(self):
         self.now = 0
         self.calls = []

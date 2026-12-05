@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 from catalog_pipeline import jobs
-from catalog_pipeline.worker import PendingWork, BudgetExhausted, CheckpointWait
+from catalog_pipeline.worker import PendingWork, BudgetExhausted, CheckpointWait, CheckpointUnavailable
 
 
 class FakeClock:
@@ -14,6 +14,98 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_host_interruptions_keep_retrying_page_past_three_attempts(self):
+        clock=FakeClock();discovery=Mock();worker=Mock()
+        worker.run.return_value={'state':'drained'}
+        def page(*args):
+            clock.sleep(20)
+            if discovery.run_page.call_count <= 4:
+                raise CheckpointUnavailable('checkpoint connection interrupted')
+            return {'page':0}
+        discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work_lane(1,'google_play',0,900)
+        self.assertEqual(discovery.run_page.call_count,5)
+        self.assertEqual(result,{'state':'complete','discovery_pages':0,'phases':[]})
+
+    def test_persistent_host_outage_still_fails_at_job_deadline(self):
+        clock=FakeClock();discovery=Mock();worker=Mock()
+        worker.run.return_value={'state':'drained'}
+        def page(*args):
+            clock.sleep(80)
+            raise CheckpointUnavailable('checkpoint connection interrupted')
+        discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':1}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'page:0.*connection interrupted'):
+                jobs.work_lane(1,'google_play',0,900)
+        self.assertGreater(discovery.run_page.call_count,3)
+        self.assertLessEqual(clock.now,1000)
+
+    def test_finalizer_drains_release_work_added_after_workers_finish(self):
+        worker=Mock();search=Mock();search.run.return_value={'state':'drained'}
+        pending={'ready':False,'scan_done':True,'discovery_done':True,'pending':0,
+                 'batches':{'done':26987,'leased':0},'release_search_due':1}
+        worker.request.side_effect=[{'state':'done'},pending,{'ready':True}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('builtins.print') as output:
+            jobs.finalize(48,'google_play',[{'state':'complete'}]*60)
+        self.assertEqual([c.args[0] for c in search.run.call_args_list],list(range(60)))
+        self.assertTrue(json.loads(output.call_args.args[0])['ready'])
+
+    def test_finalizer_waits_for_saver_before_draining_late_releases(self):
+        clock=FakeClock();worker=Mock();search=Mock();search.run.return_value={'state':'drained'}
+        queued={'ready':False,'scan_done':True,'discovery_done':True,'pending':1,
+                'batches':{'queued':1},'release_search_due':0}
+        drained={**queued,'pending':0,'batches':{'queued':0},'release_search_due':1}
+        worker.request.side_effect=[{'state':'done'},queued,drained,{'ready':True}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            jobs.finalize(48,'google_play')
+        self.assertEqual(clock.now,105)
+        self.assertEqual(search.run.call_count,60)
+
+    def test_finalizer_never_marks_remaining_regional_work_ready(self):
+        worker=Mock();search=Mock();search.run.return_value={'state':'drained'}
+        pending={'ready':False,'scan_done':True,'discovery_done':True,'pending':0,
+                 'batches':{},'release_search_due':1}
+        worker.request.side_effect=[{'state':'done'},pending,pending]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('builtins.print'):
+            with self.assertRaisesRegex(PendingWork,'unfinished provider work'):
+                jobs.finalize(48,'google_play')
+
+    def test_finalizer_replays_real_regional_worker_for_late_game(self):
+        from catalog_pipeline.play_release_search import PlayReleaseSearch
+        package='com.marimari90.befcasic';saved=[];slots=[]
+        def rpc(payload,timeout):
+            action=payload['action']
+            if action=='discovery-finish':return {'state':'done'}
+            if action=='status':
+                return {'ready':bool(saved),'scan_done':True,'discovery_done':True,
+                        'pending':0,'batches':{},'release_search_due':0 if saved else 1}
+            if action=='release-current':
+                slots.append(payload['slot'])
+                return {'games':[{'package':package,'listing_revision':'v1'}],'next_region':224} if payload['slot']==11 and not saved else {'games':[]}
+            if action=='release-submit':
+                saved.append(payload)
+                return {'state':'committed'}
+            self.fail(action)
+        # Exercise the real regional parser/submit control flow; only provider
+        # I/O is replaced. An empty last region completes the existing fallback.
+        search=PlayReleaseSearch(48,rpc,fetch=lambda packages,region,timeout:{p:{'state':'absent'} for p in packages})
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'rpc',side_effect=rpc),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search),patch('builtins.print') as output:
+            jobs.finalize(48,'google_play')
+        self.assertEqual(set(slots),set(range(60)))
+        self.assertEqual(len(saved),1)
+        self.assertEqual(saved[0]['slot'],11)
+        self.assertEqual(saved[0]['results'][package]['next_region'],225)
+        self.assertNotIn('release_ts',saved[0]['results'][package])
+        self.assertTrue(json.loads(output.call_args.args[0])['ready'])
+
+    def test_finalizer_regional_deadline_remains_checkpointed_not_complete(self):
+        worker=Mock();search=Mock();search.run.side_effect=BudgetExhausted('regional deadline')
+        worker.request.side_effect=[{'state':'done'},{'ready':False,'scan_done':True,
+            'discovery_done':True,'pending':0,'batches':{},'release_search_due':1}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan'),patch.object(jobs,'Worker',return_value=worker),patch('catalog_pipeline.play_release_search.PlayReleaseSearch',return_value=search):
+            with self.assertRaises(BudgetExhausted):jobs.finalize(48,'google_play')
+
     def test_release_search_uses_existing_lane_zero_only(self):
         plan={'discovery':{'pages':0},'tags':{},'release_search':True}
         worker=Mock();worker.run.return_value={'state':'drained'}

@@ -1,0 +1,48 @@
+Google Play cycle 48 failure investigation — 2026-12-05
+
+Requested run: https://github.com/Syzoz-Games/books-old/actions/runs/47420135589
+Inspected logs for all 33 failed jobs (108 failed lanes). Every failed job
+included an interrupted host checkpoint connection. Fourteen also included
+writer-slot capacity waits. Final failure diagnostics contained no HTTP 403
+or HTTP 422. These logs cannot distinguish the underlying network interruption
+from a connection deadline; they do prove the retry handling defect below.
+
+1. A 90-second host acknowledgement retry window consumed the sitemap's finite
+   provider retry allowance. After two normal attempts and a final attempt,
+   a lane could fail with substantial job runtime remaining. Introduced a
+   distinct CheckpointUnavailable exception and requeue those replay-safe
+   checkpoints within the overall job deadline. A persistent outage still
+   fails; only a successful acknowledgement clears its recorded error.
+   Explicit authentication/payload rejection remains an immediate failure.
+
+2. Continuation 47456098599 passed all 60 workers, then failed finalization.
+   Worker 11 reported complete at 00:41:13.558 UTC. The database recorded
+   com.marimari90.befcasic first_seen_at=2026-12-05 00:41:26, assigned to release
+   slot 11. The finalizer failed at 00:41:54 with one regional search due.
+   Other discovery workers can therefore enqueue regional work after its
+   assigned worker has exited. Once discovery and the saved-game queue are
+   finished, the finalizer now drains the existing regional slots and asks
+   the host to verify readiness again. It uses the same regional search and
+   receipt protocol, within the finalizer's existing time limit.
+
+Validation:
+- Both focused regressions fail against the previous implementation.
+- 95 tests passed across test_pipeline_jobs, test_pipeline_worker,
+  test_pipeline_parallel, test_checkpoint_batch, test_checkpoint_transport,
+  and test_play_release_search.
+- Covers recovery after more than three host interruptions, persistent outage,
+  explicit rejection, late discovery, waiting for queued saves, the actual
+  regional worker submit path, remaining work, and finalizer time limits.
+- git diff --check passed.
+
+Live recovery (before publishing this fix, not attributed to the new code):
+https://github.com/Syzoz-Games/books-old/actions/runs/47457308883
+The normal controller's next continuation succeeded with all 60 workers and
+finalization. Host Google Play status: ready=true, scan_done=true,
+discovery_done=true, done batches=26987, pending=0, leased=0,
+release_search_pending=0, release_search_due=0. Cycle 48 advanced to Steam.
+No extra Google Play workflow was manually dispatched and no catalog values,
+receipts, or pending work were cleared to force completion.
+
+The changes are GitHub worker code. They take effect on a new run using the
+published commit; an already-running job continues with its checkout.

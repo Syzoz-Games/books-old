@@ -27,6 +27,9 @@ class BudgetExhausted(PendingWork):
 class CheckpointWait(PendingWork):
     """Confirmed capacity wait; work remains pending within its overall budget."""
 
+class CheckpointUnavailable(PendingWork):
+    """A replay-safe host request has not been acknowledged after transport retries."""
+
 
 def fetch_play(packages, timeout=30, discovery=False):
     deadline=time.monotonic()+timeout
@@ -125,7 +128,7 @@ class Worker:
                 if getattr(error, 'retry_jitter', False):
                     delay = min(random.uniform(2, 4), max(0, deadline - self.clock()))
                 self.sleep(delay)
-        pending = CheckpointWait if last_error is not None and capacity_only else PendingWork
+        pending = CheckpointWait if last_error is not None and capacity_only else CheckpointUnavailable
         raise pending('Host checkpoint remains unacknowledged'+(' ('+last_error+')' if last_error else ''))
 
     def run(self, seconds=900):
