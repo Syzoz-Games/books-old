@@ -122,7 +122,9 @@ def _lookup(package, deadline):
         result = outcome('missing', 'not_found')
     except (OSError, HTTPException):
         return outcome('retry', 'network')
-    except (ValueError, TypeError, KeyError, OverflowError):
+    except (ValueError, TypeError, KeyError, OverflowError) as error:
+        print(json.dumps({'phase':'appstorespy_invalid_response','package':package,
+                          'error_class':type(error).__name__,'error':str(error)[:160]}),flush=True)
         return outcome('retry', 'invalid_response')
     with LOCK:
         CACHE[package] = (time.monotonic()+(21600 if result['state']=='found' else 300), result)
