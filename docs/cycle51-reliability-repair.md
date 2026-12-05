@@ -47,3 +47,7 @@ Responses were `cf-cache-status: DYNAMIC`; changing the page query did not recov
 The collector now recognizes this page-level rate limit as a retryable 429, opens the shared per-job circuit, and backs off for 60 seconds, then 120, 240, 480, up to 900 seconds if it persists. HTTP Retry-After is honored when supplied. A valid response resets backoff. No alternative IPs, accounts, or authenticated access are used to evade the limit.
 
 The release-only lane waits during cooldown without consuming and deferring the entire candidate list. Other Google Play lanes continue. The 172-test suite covers hidden HTTP-200 throttling, no immediate retry storm, adaptive backoff, Retry-After, and preservation of queued candidates during cooldown.
+
+Read-only run 47538726788 verified the final behavior across 60 workers: 378 dates, 152 source 404s, six recognized page-level 429s, one HTTP 403, and 63 requests prevented by cooldown. Zero malformed-response errors remained. Each throttled/denied worker made one request and then stopped requesting. Two strict known-date availability assertions failed because those workers could not access the source; this is reported explicitly rather than presented as universal source availability.
+
+Normal cycle 51 run [47538872913](https://github.com/Syzoz-Games/books-old/actions/runs/47538872913) was dispatched by the host scheduler on commit `5a84816`, with the pipeline unpaused. Retry-only checks deferred by the cancelled runs were made eligible again; valid checkpoints and found/missing outcomes were retained.
