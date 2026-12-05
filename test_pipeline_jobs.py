@@ -14,6 +14,32 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_startup_recovers_upstream_block_beyond_old_ninety_second_window(self):
+        from catalog_pipeline.worker import Worker
+        from catalog_pipeline.checkpoint_transport import CheckpointBusy
+        clock=FakeClock();requests=[]
+        def rpc(payload,timeout):
+            requests.append(dict(payload))
+            if clock.time()<250:raise CheckpointBusy('Unmarked upstream HTTP 403')
+            return {'state':'bound'}
+        def worker(cycle,rpc):return Worker(cycle,rpc,clock=clock.time,sleep=clock.sleep)
+        with patch.object(jobs,'Worker',side_effect=worker),patch.object(jobs,'rpc',rpc),patch('time.monotonic',side_effect=clock.time):
+            jobs.bind_run(50,'google_play')
+        self.assertGreaterEqual(clock.time(),250)
+        self.assertLess(clock.time(),400)
+        self.assertTrue(all(r=={'schema':2,'action':'bind-run','cycle':50,'provider':'google_play'} for r in requests))
+
+    def test_startup_block_is_bounded_and_origin_rejection_still_fails_immediately(self):
+        from catalog_pipeline.worker import Worker
+        from catalog_pipeline.checkpoint_transport import CheckpointBusy
+        for error in (CheckpointBusy('upstream blocked'),RuntimeError('Origin authorization rejected')):
+            clock=FakeClock()
+            def worker(cycle,rpc):return Worker(cycle,rpc,clock=clock.time,sleep=clock.sleep)
+            with patch.object(jobs,'Worker',side_effect=worker),patch.object(jobs,'rpc',side_effect=error),patch('time.monotonic',side_effect=clock.time):
+                with self.assertRaises(RuntimeError):jobs.bind_run(50,'google_play')
+            if isinstance(error,CheckpointBusy):self.assertLessEqual(clock.time(),400)
+            else:self.assertEqual(clock.time(),100)
+
     def test_host_interruptions_keep_retrying_page_past_three_attempts(self):
         clock=FakeClock();discovery=Mock();worker=Mock()
         worker.run.return_value={'state':'drained'}

@@ -51,7 +51,10 @@ def tags():
 
 def bind_run(cycle, provider):
     worker = Worker(cycle, rpc)
-    worker.request({'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}, time.monotonic()+90)
+    # A runner can hit a temporary upstream block before any lane starts. Keep
+    # the identical authenticated bind retryable for five minutes; the existing
+    # transport still fails origin authentication/validation errors immediately.
+    worker.request({'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}, time.monotonic()+300)
 
 
 def prepare(cycle, provider):
