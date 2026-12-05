@@ -25,7 +25,10 @@ class SerializedRPC:
 
     def __call__(self, payload, timeout):
         deadline = time.monotonic()+timeout
-        priority = isinstance(payload, dict) and payload.get('provider') == 'google_play' and payload.get('action') in ('release-current', 'release-submit')
+        priority = 0
+        if isinstance(payload, dict) and payload.get('provider') == 'google_play':
+            if payload.get('action') in ('release-current', 'release-submit'):priority = 2
+            elif payload.get('action') == 'submit':priority = 1
         ticket = (object(), priority)
         with self.condition:
             self.waiters.append(ticket)
@@ -52,11 +55,12 @@ class SerializedRPC:
         finally:
             with self.condition:
                 assert self.waiters.popleft() is ticket
-                # Select only after the active request releases its connection.
-                # At most one release request passes between ordinary requests,
-                # and order is retained within each class.
-                for waiting in self.waiters:
-                    if waiting[1] != priority:
+                # Round-robin release, durable saves and bulk requests. A save
+                # must not sit behind all 49 other lanes' allocation requests.
+                # FIFO within each class; no class can starve another.
+                for next_priority in ((priority-1)%3, (priority-2)%3, priority):
+                    waiting = next((w for w in self.waiters if w[1] == next_priority), None)
+                    if waiting is not None:
                         self.waiters.remove(waiting)
                         self.waiters.appendleft(waiting)
                         break

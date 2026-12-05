@@ -260,7 +260,7 @@ class JobsTests(unittest.TestCase):
         rankings.assert_called_once_with(jobs.RANKS,0,deadline=995)
         host.assert_not_called()
     def test_refresh_starts_first_and_interleaves_with_discovery(self):
-        clock=FakeClock();events=[];worker=Mock();discovery=Mock()
+        clock=FakeClock();events=[];worker=Mock(pending_payload=None);discovery=Mock()
         def refresh(seconds):
             events.append(('refresh',clock.time(),seconds))
             if worker.run.call_count==1:
@@ -286,7 +286,7 @@ class JobsTests(unittest.TestCase):
             with self.assertRaisesRegex(PendingWork,'page:0.*malformed listing'):jobs.work(1,'google_play',0,900)
         self.assertEqual(pages,[0,60,120,0,0]);self.assertEqual(events,['refresh'])
     def test_slow_discovery_page_can_borrow_remaining_budget_after_refresh_drains(self):
-        clock=FakeClock();deadlines=[];worker=Mock();discovery=Mock()
+        clock=FakeClock();deadlines=[];worker=Mock(pending_payload=None);discovery=Mock()
         def refresh(seconds):
             if worker.run.call_count==1:clock.sleep(115);raise PendingWork('slice ended')
             clock.sleep(3);return {'state':'drained'}

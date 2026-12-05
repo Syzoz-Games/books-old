@@ -9,6 +9,36 @@ from catalog_pipeline.worker import PendingWork
 
 
 class ParallelTests(unittest.TestCase):
+    def test_durable_save_passes_waiting_claims_without_overlapping_connections(self):
+        entered, release = threading.Event(), threading.Event()
+        seen = []
+        def rpc(payload, timeout):
+            seen.append(payload['id'])
+            if payload['id'] == 'active':
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return payload
+        serial = SerializedRPC(rpc)
+        payloads = [{'id':n,'action':'claim','provider':'google_play'} for n in range(10)]
+        payloads += [{'id':'saved','action':'submit','provider':'google_play'}]
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            first = pool.submit(serial, {'id':'active'}, 10)
+            self.assertTrue(entered.wait(5))
+            pending = []
+            try:
+                for count, payload in enumerate(payloads, 2):
+                    pending.append(pool.submit(serial, payload, 10))
+                    until = time.monotonic()+5
+                    while time.monotonic() < until:
+                        with serial.condition:queued = len(serial.waiters)
+                        if queued == count:break
+                        time.sleep(.001)
+                    self.assertEqual(queued, count)
+            finally:release.set()
+            first.result()
+            for future in pending:future.result()
+        self.assertEqual(seen, ['active', 'saved', *range(10)])
+
     def test_release_checkpoints_get_bounded_turns_without_starving_bulk_or_overlapping(self):
         entered = threading.Event()
         release = threading.Event()

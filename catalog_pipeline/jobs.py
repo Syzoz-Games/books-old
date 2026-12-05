@@ -173,6 +173,10 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                         # A slice deadline is not completion. Only the explicit
                         # host-drained response can clear this pending lane.
                         print(json.dumps({'phase':'refresh_pending','error':str(error)[:250]}), flush=True)
+                        # A fetched batch must reach durable intake before this
+                        # lane spends another slice on discovery/region work.
+                        if worker.pending_payload is not None:
+                            continue
             if not retry_done and time.monotonic() < deadline-70:
                 try:
                     result = discovery.retry_pending(slot, min(deadline-5, time.monotonic()+180))

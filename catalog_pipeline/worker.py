@@ -107,6 +107,8 @@ class Worker:
             raise ValueError('Invalid cycle')
         self.cycle, self.rpc, self.fetch = cycle, rpc, fetch
         self.clock, self.sleep = clock, sleep
+        self.pending_claim = None
+        self.pending_payload = None
 
     provider = 'google_play'
     wait_for_leases = False
@@ -141,7 +143,21 @@ class Worker:
                     delay = min(random.uniform(2, 4), max(0, deadline - self.clock()))
                 self.sleep(delay)
         pending = CheckpointWait if last_error is not None and capacity_only else CheckpointUnavailable
-        raise pending('Host checkpoint remains unacknowledged'+(' ('+last_error+')' if last_error else ''))
+        raise pending('Host checkpoint remains unacknowledged for '+str(payload.get('action'))+(' ('+last_error+')' if last_error else ''))
+
+    def submit_pending(self, deadline):
+        """Keep the exact payload across scheduling slices and ambiguous replies."""
+        payload = self.pending_payload
+        receipt = self.request(payload, min(deadline, self.clock()+90))
+        if receipt.get('state') not in ('committed', 'queued') or receipt.get('cycle') != self.cycle or receipt.get('batch') != payload['batch']:
+            raise RuntimeError('Invalid commit receipt')
+        if receipt['state'] == 'queued' and (self.provider != 'google_play' or type(receipt.get('queue_id')) is not int or receipt['queue_id'] < 1):
+            raise RuntimeError('Invalid durable acceptance receipt')
+        self.pending_payload = None
+        self.pending_claim = None
+        print(json.dumps({'phase':'refresh_receipt','batch':payload['batch'],
+                          'state':receipt['state']}),flush=True)
+        return receipt
 
     def run(self, seconds=900):
         if not 60 <= seconds <= 21000:
@@ -151,8 +167,17 @@ class Worker:
         queued = 0
         deferred_total = 0
         while self.clock() < deadline - 65:
-            claim = self.request({'schema': 2, 'action': 'claim', 'cycle': self.cycle,
-                                  'provider': self.provider, 'limit': 50}, min(deadline, self.clock() + 90))
+            if self.pending_payload is not None:
+                receipt = self.submit_pending(deadline)
+                if receipt['state'] == 'queued':queued += 1
+                else:
+                    submitted += 1
+                    deferred_total += receipt.get('result', {}).get('deferred_observations', 0)
+                continue
+            claim = self.pending_claim
+            if claim is None:
+                claim = self.request({'schema': 2, 'action': 'claim', 'cycle': self.cycle,
+                                      'provider': self.provider, 'limit': 50}, min(deadline, self.clock() + 90))
             state = claim.get('state')
             if state == 'drained':
                 if self.wait_for_leases:
@@ -177,6 +202,7 @@ class Worker:
             packages = [g['package'] for g in claim['games']]
             if not packages or len(packages)>50 or any(not isinstance(p,str) for p in packages) or len(set(packages))!=len(packages):
                 raise RuntimeError('Invalid claim identities')
+            self.pending_claim = claim
             invalid = {}
             for package in packages:
                 try:
@@ -224,12 +250,9 @@ class Worker:
             payload = {'schema': 2, 'action': 'submit', 'cycle': self.cycle,
                        'provider': self.provider, 'batch': claim['batch'],
                        'lease_token': claim['lease_token'], 'async_accept': self.provider == 'google_play', **self.submission_fields(records), 'deferred':deferred}
-            receipt = self.request(payload, min(deadline, self.clock() + 90))
-            if receipt.get('state') not in ('committed', 'queued') or receipt.get('cycle') != self.cycle or receipt.get('batch') != claim['batch']:
-                raise RuntimeError('Invalid commit receipt')
+            self.pending_payload = payload
+            receipt = self.submit_pending(deadline)
             if receipt['state'] == 'queued':
-                if self.provider != 'google_play' or type(receipt.get('queue_id')) is not int or receipt['queue_id'] < 1:
-                    raise RuntimeError('Invalid durable acceptance receipt')
                 queued += 1
                 # Host owns this batch now. Its result remains pending until the drainer commits.
                 continue

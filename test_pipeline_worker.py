@@ -123,6 +123,44 @@ class WorkerTests(unittest.TestCase):
         submits = [c for c in self.calls if c['action'] == 'submit']
         self.assertEqual(len(submits), 2)
         self.assertEqual(submits[0], submits[1])
+    def test_expired_slice_replays_saved_payload_before_claiming_or_fetching_again(self):
+        from catalog_pipeline.worker import CheckpointWait
+        from catalog_pipeline.checkpoint_transport import CheckpointCapacityBusy
+        blocked = True
+        fetches = []
+        def fetch(packages, timeout):
+            fetches.append(list(packages))
+            return self.fetch(packages, timeout)
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit' and blocked:
+                raise CheckpointCapacityBusy('intake busy')
+            return result
+        worker = self.worker(rpc=rpc, fetch=fetch)
+        with self.assertRaisesRegex(CheckpointWait, 'for submit'):
+            worker.run(180)
+        payload = copy.deepcopy(worker.pending_payload)
+        self.assertIsNotNone(payload)
+        blocked = False
+        result = worker.run(180)
+        self.assertEqual(result['batches_submitted'], 1)
+        self.assertEqual(len(fetches), 1)
+        submits = [c for c in self.calls if c['action'] == 'submit']
+        self.assertTrue(all(c == payload for c in submits))
+        self.assertIsNone(worker.pending_payload)
+        self.assertIsNone(worker.pending_claim)
+        self.assertEqual([c['action'] for c in self.calls].count('claim'), 2)
+
+    def test_claim_survives_provider_slice_deadline(self):
+        def fetch(packages, timeout):
+            self.now += 150
+            return {}, {p:'temporary' for p in packages}
+        worker = self.worker(fetch=fetch)
+        with self.assertRaises(PendingWork):worker.run(180)
+        self.assertEqual(worker.pending_claim['batch'], 12)
+        worker.fetch = self.fetch
+        self.assertEqual(worker.run(180)['batches_submitted'], 1)
+        self.assertEqual([c['action'] for c in self.calls], ['claim', 'submit', 'claim'])
     def test_partial_provider_retries_only_missing(self):
         reads = []
         def fetch(packages, timeout):
