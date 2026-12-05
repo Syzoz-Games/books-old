@@ -16,6 +16,7 @@ def main():
     Path('single-game-observation.json').write_text(json.dumps(envelope))
     play = records[package]['play']
     print(json.dumps({'package': package, 'release_date': play.get('release_date'),
+                     'release_source': play.get('release_source','google_play'),
                      'release_ts': play.get('release_ts'), 'release_fallback_ts': play.get('release_fallback_ts'),
                      'checked_at': play.get('checked_at')}))
 

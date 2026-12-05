@@ -3,7 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/play-catalog-write.php';require __DIR__.'/update-envelope.php';require __DIR__.'/detail-read.php';
 $d=catalog_v2_db();$package='com.pipeline.test'.bin2hex(random_bytes(8));$now=time();
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
-function getRow(PDO $d,int $id):array{$q=$d->prepare('SELECT g.*,x.description,x.icon,x.card_image,m.installs,m.rating,m.rating_count FROM games g JOIN game_details x ON x.game_id=g.id JOIN game_metrics m ON m.game_id=g.id WHERE g.id=?');$q->execute([$id]);return $q->fetch();}
+function getRow(PDO $d,int $id):array{$q=$d->prepare('SELECT g.*,rs.source store_release_source,x.description,x.icon,x.card_image,m.installs,m.rating,m.rating_count FROM games g JOIN game_details x ON x.game_id=g.id JOIN game_metrics m ON m.game_id=g.id LEFT JOIN play_release_sources rs ON rs.game_id=g.id WHERE g.id=?');$q->execute([$id]);return $q->fetch();}
 $make=function(int $at,string $title='First title')use($package){return ['metadata'=>['package_name'=>$package,'title'=>$title,'developer'=>'First developer','icon_url'=>'https://example.com/icon.png'],'categories'=>['GAME_PUZZLE'],'commerce'=>['is_free'=>1,'ads_supported'=>1,'iap'=>0],'play'=>['package'=>$package,'checked_at'=>$at,'source'=>'Google Play · US','install_count'=>100,'rating'=>4.2,'rating_count'=>11,'release_ts'=>1577836800,'category'=>'Puzzle','screenshots'=>['https://example.com/first.png'],'video'=>'https://example.com/first.mp4']];};
 $d->beginTransaction();
 try{
@@ -28,6 +28,12 @@ try{
  v2_apply_play_catalog_batch([$package=>['availability'=>'removed','checked_at'=>$now-20]],null,false);$removed=getRow($d,$id);check($removed['availability']==='removed'&&$removed['installs']===$before['installs']&&$removed['rating']===$before['rating'],'Removal erased saved metrics');
  $relisted=$partial;$relisted['play']['checked_at']=$now-10;v2_apply_play_catalog_batch([$package=>$relisted],null,true);check(getRow($d,$id)['availability']==='live','Relisting failed');
  $bad=$make($now-5);$bad['play']['description']='Must not write';try{v2_apply_play_catalog_batch([$package=>$bad],null,true);throw new RuntimeException('Worker description accepted');}catch(InvalidArgumentException $expected){}
+ $preferred=$make($now-3);$preferred['play']+=['release_source'=>'appstorespy'];$preferred['play']['release_ts']=1541030400;
+ v2_apply_play_catalog_batch([$package=>$preferred],null,true);
+ $g=getRow($d,$id);$detail=v2_detail($package);
+ check((int)$g['release_ts']===1541030400&&$g['store_release_source']==='appstorespy'&&$detail['play']['release_source']==='appstorespy','Preferred source lost across envelope/writer/read');
+ $fallback=$make($now-1);v2_apply_play_catalog_batch([$package=>$fallback],null,true);
+ check((int)getRow($d,$id)['release_ts']===1541030400,'Later Play fallback replaced preferred source');
  $q=$d->prepare('SELECT COUNT(*) FROM install_samples WHERE game_id=?');$q->execute([$id]);check((int)$q->fetchColumn()===1,'Duplicate daily observations');
  echo json_encode(['ok'=>true,'created'=>true,'description_preserved'=>true,'on_demand_description'=>true,'renames_and_media'=>true,'late_site_and_worker_protected'=>true,'replay'=>true,'missing_vs_empty'=>true,'removed_relisted'=>true,'daily_observation_unique'=>true,'writes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}

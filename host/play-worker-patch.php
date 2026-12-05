@@ -6,8 +6,9 @@ require_once __DIR__.'/play-contacts.php';
 function v2_validate_play_worker_patch(array $a,string $package):void {
  if(($a['package']??null)!==$package||!is_int($a['checked_at']??null)||$a['checked_at']<1||$a['checked_at']>time()+300)throw new InvalidArgumentException('Invalid worker Play observation');
  if(array_key_exists('description',$a))throw new InvalidArgumentException('Play descriptions are refreshed by the website');
- $allowed=['package','checked_at','source','install_count','install_floor','install_display','rating','rating_count','release_ts','release_fallback_ts','release_date','category','publisher_url','screenshots','video','header_image','contacts'];
+ $allowed=['package','checked_at','source','install_count','install_floor','install_display','rating','rating_count','release_ts','release_source','release_fallback_ts','release_date','category','publisher_url','screenshots','video','header_image','contacts'];
  if(array_diff(array_keys($a),$allowed))throw new InvalidArgumentException('Unknown worker Play field');
+ if(isset($a['release_source'])&&(!in_array($a['release_source'],['appstorespy','google_play'],true)||!isset($a['release_ts'])))throw new InvalidArgumentException('Invalid release source');
  if(array_key_exists('contacts',$a)){if(!is_array($a['contacts']))throw new InvalidArgumentException('Invalid worker contacts');v2_validate_play_contacts($a['contacts']);}
  if(isset($a['release_fallback_ts'])&&(!is_int($a['release_fallback_ts'])||$a['release_fallback_ts']<1||$a['release_fallback_ts']>time()+300||isset($a['release_ts'])))throw new InvalidArgumentException('Invalid update-date fallback');
  foreach(['source','install_display','release_date','category','publisher_url','video','header_image'] as $field)if(array_key_exists($field,$a)&&$a[$field]!==null&&(!is_string($a[$field])||!preg_match('//u',$a[$field])||strlen($a[$field])>8192))throw new InvalidArgumentException('Invalid '.$field);

@@ -38,7 +38,7 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
    $out['contacts_deferred']+=$record['contactsDeferred'];
    $r=v2_upsert_catalog_record($record['core']);$out['created']+=(int)$r['created'];$out['metadata_updated']+=(int)$r['applied'];
    if($r['applied']){$db->prepare('DELETE FROM game_categories WHERE game_id=?')->execute([$r['id']]);v2_upsert_rows($db,'game_categories',['game_id','category'],array_map(fn($cat)=>[$r['id'],$cat],$record['categories']));}
-   if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied']);}
+   if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts','release_source']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied']);}
    else $metrics=v2_apply_play_observation($package,$record['play']);
    if($workerPatch&&$r['applied']){
     if(!isset($record['play']['release_ts']))play_release_enqueue($db,(int)$r['id'],$package,(string)($record['core']['fields']['updated_date']??''));

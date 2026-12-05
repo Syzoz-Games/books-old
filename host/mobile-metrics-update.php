@@ -5,6 +5,7 @@ require_once __DIR__.'/bootstrap.php';require_once __DIR__.'/transactions.php';
 function v2_update_play_metrics(int $gameId,array $patch):array {
  $at=$patch['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid observation timestamp');
  foreach(['install_count','rating_count','release_ts'] as $field)if(array_key_exists($field,$patch)&&$patch[$field]!==null&&(!is_int($patch[$field])||$patch[$field]<0||$patch[$field]>9007199254740991))throw new InvalidArgumentException('Invalid '.$field);
+ if(isset($patch['release_source'])&&(!in_array($patch['release_source'],['appstorespy','google_play'],true)||!isset($patch['release_ts'])))throw new InvalidArgumentException('Invalid release source');
  if(array_key_exists('rating',$patch)&&$patch['rating']!==null&&(!is_int($patch['rating'])&&!is_float($patch['rating'])||!is_finite((float)$patch['rating'])||$patch['rating']<0||$patch['rating']>5))throw new InvalidArgumentException('Invalid rating');
  if(array_key_exists('rating',$patch)&&$patch['rating']!==null&&(float)$patch['rating']===0.0)$patch['rating']=null;
  if(($patch['rating_count']??null)===0&&isset($patch['rating'])&&$patch['rating']>0)throw new InvalidArgumentException('Zero ratings cannot have a positive score');
@@ -32,13 +33,17 @@ function v2_update_play_metrics(int $gameId,array $patch):array {
    else{$metricValues+=['rating'=>$patch['rating'],'rating_source'=>'google_play','rating_scope'=>'US','rating_markets'=>null,'rating_checked_at'=>$at];$applied[]='rating';}
   }
   if(array_key_exists('release_ts',$patch)&&$patch['release_ts']!==null){
-   if($at<=(int)($game['store_release_checked_at']??0))$skipped[]='release_ts';
+   $q=$d->prepare('SELECT source FROM play_release_sources WHERE game_id=?');$q->execute([$gameId]);$savedSource=$q->fetchColumn();
+   if($at<=(int)($game['store_release_checked_at']??0)||($savedSource==='appstorespy'&&($patch['release_source']??'google_play')!=='appstorespy'))$skipped[]='release_ts';
    else{
-    // A newly opened storefront can have a later regional release. Keep the
-    // earliest confirmed Play date across worker and website observations.
+    // AppStoreSpy is the preferred source. A missing/failed optional lookup or
+    // on-demand Play refresh must not replace its last successful observation.
+    // Among Google Play storefront observations, retain the earliest date.
+    $releaseSource=$patch['release_source']??'google_play';
     $release=$patch['release_ts'];$saved=$game['store_release_ts']??($game['release_basis']==='store'?$game['release_ts']:null);
-    if($saved!==null&&(int)$saved>0)$release=min($release,(int)$saved);
+    if($releaseSource==='google_play'&&$saved!==null&&(int)$saved>0)$release=min($release,(int)$saved);
     $gameValues+=['store_release_ts'=>$release,'store_release_checked_at'=>$at,'release_ts'=>$release,'release_basis'=>'store'];$applied[]='release_ts';
+    if($releaseSource==='appstorespy')$d->prepare('INSERT INTO play_release_sources(game_id,source) VALUES(?,?) ON DUPLICATE KEY UPDATE source=VALUES(source)')->execute([$gameId,$releaseSource]);
    }
   }
   if(isset($patch['availability'])){

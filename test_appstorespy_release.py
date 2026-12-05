@@ -1,0 +1,122 @@
+import copy
+import datetime as dt
+import io
+import json
+import time
+import unittest
+from urllib.error import HTTPError
+from unittest.mock import patch
+
+from catalog_pipeline import appstorespy as spy
+from catalog_pipeline.play import parse_response
+from catalog_pipeline.worker import fetch_play
+from test_play_database_contract import PACKAGE, NOW, fixture, response
+
+
+def page(package=PACKAGE, released='2018-11-01T00:00:00+00:00', **fields):
+    app = dict(id=package, released=released, updated='2026-12-04', **fields)
+    data = {'props': {'pageProps': {'data': {'app': app}}}}
+    return ('<script id="__NEXT_DATA__" type="application/json">'+json.dumps(data)+'</script>').encode()
+
+
+class AppStoreSpyTests(unittest.TestCase):
+    def setUp(self):
+        with spy.LOCK:
+            spy.CACHE.clear()
+            spy.COOLDOWN_UNTIL = 0
+
+    def test_actual_trial_and_beta_values(self):
+        for package, value, expected in (
+            ('com.mojang.minecrafttrialpe', '2018-11-01T00:00:00+00:00', '2018-11-01'),
+            ('com.aim.racing.motocross', '2026-02-18T14:49:32+00:00', '2026-02-18'),
+        ):
+            found = spy.parse_release(page(package, value), package, now=1796500000)
+            self.assertEqual(found['release_date'], expected)
+            self.assertEqual(found['release_source'], 'appstorespy')
+            self.assertEqual(dt.datetime.fromtimestamp(found['release_ts'], dt.timezone.utc).date().isoformat(), expected)
+
+    def test_only_released_for_matching_package_not_update_or_jsonld(self):
+        self.assertIsNone(spy.parse_release(page(released=None), PACKAGE))
+        self.assertIsNone(spy.parse_release(page(released=None, datePublished='2010-01-01'), PACKAGE))
+        with self.assertRaises(ValueError):
+            spy.parse_release(page('com.other.game'), PACKAGE)
+        with self.assertRaises(ValueError):
+            spy.parse_release(b'<script type="application/ld+json">{"datePublished":"2010-01-01"}</script>', PACKAGE)
+
+    def test_invalid_future_dates_and_ambiguous_page_rejected(self):
+        for value in ('tomorrow', '2026-02-30', '2999-01-01', True, 123, '', '2020-01-01T00:00:00'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                spy.parse_release(page(released=value), PACKAGE, now=1796500000)
+        with self.assertRaises(ValueError):
+            spy.parse_release(page()+page(), PACKAGE)
+        with self.assertRaises(ValueError):
+            spy.parse_release(b'x'*(spy.MAX_BODY+1), PACKAGE)
+
+    def test_calendar_day_not_shifted_by_offset(self):
+        found=spy.parse_release(page(released='2018-11-01T00:30:00+02:00'), PACKAGE)
+        self.assertEqual(found['release_ts'], 1541030400)
+
+    def test_lookup_cache_and_pool_return_only_dates(self):
+        with patch.object(spy,'urlopen',return_value=io.BytesIO(page())) as network:
+            first=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+            second=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        self.assertEqual(first,second)
+        self.assertEqual(network.call_count,1)
+        self.assertEqual(first[PACKAGE]['release_source'],'appstorespy')
+
+    def test_optional_http_and_parse_failures_allow_fallback(self):
+        for error in (404,403,429,500):
+            self.setUp()
+            with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,error,'provider error',{},None)):
+                self.assertEqual(spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5),{})
+        self.setUp()
+        for body in (b'<html>Sign in</html>',page('com.other.game'),b'bad json'):
+            with patch.object(spy,'urlopen',return_value=io.BytesIO(body)):
+                self.assertEqual(spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5),{})
+
+    def test_rate_limit_cooldown_does_not_block_google_fallback(self):
+        with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,429,'rate limited',{},None)) as network:
+            self.assertEqual(spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5),{})
+            self.assertEqual(spy.fetch_releases(['com.other.game'],deadline=time.monotonic()+5),{})
+        self.assertEqual(network.call_count,1)
+
+    def test_expired_budget_and_invalid_identity_make_no_request(self):
+        with patch.object(spy,'urlopen') as network:
+            self.assertEqual(spy.fetch_releases([PACKAGE],deadline=time.monotonic()-1),{})
+            with self.assertRaises(ValueError):
+                spy.fetch_releases(['../../other'],deadline=time.monotonic()+1)
+        network.assert_not_called()
+
+    def test_spy_priority_for_discovery_and_refresh_without_metric_changes(self):
+        raw=response(fixture())
+        for discovery in (False,True):
+            # Priority is by source, even if Play happens to give an earlier date.
+            for date in ('2018-11-01','2021-01-01'):
+                release=spy.parse_release(page(released=date),PACKAGE)
+                expected=parse_response(raw,[PACKAGE],NOW,discovery=discovery)[0][PACKAGE]
+                expected=copy.deepcopy(expected)
+                expected['play'].update(release)
+                expected['play'].pop('release_fallback_ts',None)
+                with patch('catalog_pipeline.worker.time.time',return_value=NOW), \
+                     patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value={PACKAGE:release}), \
+                     patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)) as network:
+                    records,errors=fetch_play([PACKAGE],discovery=discovery)
+                self.assertFalse(errors)
+                self.assertEqual(records[PACKAGE],expected)
+                self.assertEqual(network.call_count,1)  # No region lookups after success.
+
+    def test_missing_spy_keeps_existing_storefront_and_update_fallbacks(self):
+        for released in (True,False):
+            data=fixture()
+            if not released:data[1][2][10]=None
+            raw=response(data)
+            expected=parse_response(raw,[PACKAGE],NOW)
+            with patch('catalog_pipeline.worker.time.time',return_value=NOW), \
+                 patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value={}), \
+                 patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',()), \
+                 patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)):
+                self.assertEqual(fetch_play([PACKAGE]),expected)
+
+
+if __name__=='__main__':
+    unittest.main()

@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from .play import nested, request_body, release_calendar_timestamp
 from .worker import Worker, BudgetExhausted, PLAY_URL
+from .appstorespy import fetch_releases as fetch_appstorespy_releases
 
 REGION_DATA = json.loads((Path(__file__).resolve().parent.parent/'host/play-release-regions.json').read_text())
 PREFERRED = ('US', 'GB', 'BR', 'IN', 'ID', 'JP', 'KR', 'DE')
@@ -96,7 +97,12 @@ class PlayReleaseSearch:
             packages = [g['package'] for g in games]
             request_body(packages)
             results = {g['package']: {'next_region': start, 'listing_revision': g['listing_revision']} for g in games}
-            active = list(packages)
+            # Existing queued regional work also tries the preferred source
+            # before continuing its saved country cursor.
+            spy_releases=fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(12,max(0,deadline-self.worker.clock()-45)))
+            for package,release in spy_releases.items():
+                results[package].update(release_ts=release['release_ts'],release_source='appstorespy')
+            active = [p for p in packages if p not in spy_releases]
             # Save at most eight regions at once; interrupted work resumes from
             # the last acknowledged region rather than restarting at the US.
             for index in range(start, min(start+8, len(REGIONS))):
@@ -127,7 +133,7 @@ class PlayReleaseSearch:
                     else:
                         raise ValueError('Invalid release observation')
                 active = continuing
-            progressed = {p: r for p, r in results.items() if r['next_region'] > start or r.get('unavailable')}
+            progressed = {p: r for p, r in results.items() if r['next_region'] > start or r.get('unavailable') or 'release_ts' in r}
             if not progressed:
                 raise BudgetExhausted('Release search checkpointed before next region')
             receipt = self.call('release-submit', slot, deadline, start_region=start,

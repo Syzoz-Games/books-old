@@ -18,6 +18,8 @@ def wire(data, package=PACKAGE):
 
 class ReleaseStorefrontTests(unittest.TestCase):
     def setUp(self):
+        spy=patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value={})
+        spy.start();self.addCleanup(spy.stop)
         markets=patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',('GB',))
         markets.start();self.addCleanup(markets.stop)
 

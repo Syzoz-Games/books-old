@@ -2,6 +2,7 @@ import copy
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from catalog_pipeline.play_release_search import parse_observations, PlayReleaseSearch, REGIONS
 
@@ -15,6 +16,18 @@ def wire(values, fields=None, package=PACKAGE):
 
 
 class ReleaseSearchTests(unittest.TestCase):
+    def setUp(self):
+        spy=patch('catalog_pipeline.play_release_search.fetch_appstorespy_releases',return_value={})
+        self.spy=spy.start()
+        self.addCleanup(spy.stop)
+
+    def test_preferred_source_completes_existing_queue_without_advancing_region(self):
+        self.spy.return_value={PACKAGE:{'release_ts':1541030400,'release_source':'appstorespy'}}
+        fetch=unittest.mock.Mock(side_effect=AssertionError('Regions must not run'))
+        result=self.search(101,fetch)['results'][PACKAGE]
+        self.assertEqual(result,{'listing_revision':'v1','next_region':101,'release_ts':1541030400,'release_source':'appstorespy'})
+        fetch.assert_not_called()
+
     def test_recorded_projection_distinguishes_empty_from_found(self):
         empty = parse_observations((FIXTURES/'hey-duggee-us.json').read_bytes(), [PACKAGE])
         found = parse_observations((FIXTURES/'hey-duggee-gb.json').read_bytes(), [PACKAGE])

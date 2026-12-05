@@ -48,9 +48,11 @@ function pipeline_release_submit(int $cycle,int $slot,string $version,int $start
  pipeline_validate_retry_slot($slot);play_release_validate_region_version($version);$count=count(play_release_regions()['regions']);
  if($start<0||$start>=$count||$at<1||$at>time()+300||!$results||array_is_list($results)||count($results)>50)throw new InvalidArgumentException('Invalid release progress');
  foreach($results as $package=>$r){
-  if(!is_string($package)||strlen($package)>250||!preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D',$package)||!is_array($r)||array_diff(array_keys($r),['next_region','release_ts','unavailable','listing_revision'])||!is_string($r['listing_revision']??null)||strlen($r['listing_revision'])>100)throw new InvalidArgumentException('Invalid release result');
+  if(!is_string($package)||strlen($package)>250||!preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D',$package)||!is_array($r)||array_diff(array_keys($r),['next_region','release_ts','release_source','unavailable','listing_revision'])||!is_string($r['listing_revision']??null)||strlen($r['listing_revision'])>100)throw new InvalidArgumentException('Invalid release result');
   $next=$r['next_region']??null;$unavailable=$r['unavailable']??false;$release=$r['release_ts']??null;
-  if(!is_int($next)||$next<$start||$next>min($count,$start+8)||!is_bool($unavailable)||($next===$start&&!$unavailable)||($unavailable&&($release!==null||$next===$count))||($release!==null&&(!is_int($release)||$release<1||$release>253402300799||$next===$start)))throw new InvalidArgumentException('Invalid release result');
+  $spy=($r['release_source']??null)==='appstorespy';
+  if(isset($r['release_source'])&&(!$spy||$release===null))throw new InvalidArgumentException('Invalid release source');
+  if(!is_int($next)||$next<$start||$next>min($count,$start+8)||!is_bool($unavailable)||($next===$start&&!$unavailable&&!$spy)||($unavailable&&($release!==null||$next===$count))||($release!==null&&(!is_int($release)||$release<1||$release>time()+300||($next===$start&&!$spy))))throw new InvalidArgumentException('Invalid release result');
  }
  ksort($results,SORT_STRING);$hash=hash('sha256',json_encode([$slot,$version,$start,$at,$results],JSON_THROW_ON_ERROR));$d=catalog_v2_db();
  return v2_atomic($d,function()use($d,$cycle,$slot,$version,$start,$at,$results,$count,$hash){
@@ -61,7 +63,7 @@ function pipeline_release_submit(int $cycle,int $slot,string $version,int $start
    $q=$d->prepare('SELECT g.id,g.store_release_ts,g.release_basis,s.* FROM games g JOIN play_release_search s ON s.game_id=g.id WHERE g.package=? FOR UPDATE');$q->execute([$package]);$r=$q->fetch();
    if(!$r||(int)$r['worker_slot']!==$slot||$r['region_version']!==$version||$r['listing_revision']!==$result['listing_revision']||(int)$r['next_region']!==$start||$r['completed_at']!==null||(int)$r['retry_after_cycle']>=$cycle)throw new InvalidArgumentException('Stale or unowned release progress');
    $id=(int)$r['game_id'];$next=$result['next_region'];$found=isset($result['release_ts']);$exhausted=$next===$count&&!$found;$deferred=$result['unavailable']??false;
-   if($found){$metrics=v2_update_play_metrics($id,['checked_at'=>$at,'release_ts'=>$result['release_ts']]);$changed=$changed||(bool)$metrics['applied'];}
+   if($found){$metrics=v2_update_play_metrics($id,['checked_at'=>$at,'release_ts'=>$result['release_ts'],'release_source'=>$result['release_source']??'google_play']);$changed=$changed||(bool)$metrics['applied'];}
    $d->prepare('UPDATE play_release_search SET next_region=?,retry_after_cycle=?,completed_at=?,last_checked_at=? WHERE game_id=?')->execute([$next,$deferred?$cycle:0,($found||$exhausted)?$at:null,$at,$id]);
    $resolved=v2_resolve_play_release($d,$id);$changed=$changed||$resolved;
    $out['found']+=(int)$found;$out['exhausted']+=(int)$exhausted;$out['deferred']+=(int)$deferred;$out['progressed']+=(int)($next>$start);

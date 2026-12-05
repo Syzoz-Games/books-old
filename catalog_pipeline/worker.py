@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
+from .appstorespy import fetch_releases as fetch_appstorespy_releases
 from .checkpoint_transport import CheckpointCapacityBusy
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
@@ -53,6 +54,17 @@ def fetch_play(packages, timeout=30, discovery=False):
                 del records[package]
                 errors[package] = {'code': 'play_country_unconfirmed'}
     candidates=[p for p,row in records.items() if isinstance(row.get('play'),dict)]
+    if not candidates:
+        return records,errors
+    # Verify the game/metrics with Play, then choose its release date separately.
+    # AppStoreSpy wins even when Play publishes a different production date.
+    spy_releases=fetch_appstorespy_releases(candidates,deadline=deadline-2)
+    for package,release in spy_releases.items():
+        records[package]['play'].update(release)
+        records[package]['play'].pop('release_fallback_ts',None)
+    print(json.dumps({'phase':'appstorespy_release','requested':len(candidates),
+                      'selected':len(spy_releases),'fallback':len(candidates)-len(spy_releases)}),flush=True)
+    candidates=[p for p in candidates if p not in spy_releases]
     if not candidates:
         return records,errors
     observations=[]

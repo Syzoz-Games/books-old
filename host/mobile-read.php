@@ -5,8 +5,9 @@ function v2_play_read(int $id,string $package):?array{
  return v2_atomic(catalog_v2_db(),fn()=>v2_play_read_snapshot($id,$package));
 }
 function v2_play_read_snapshot(int $id,string $package):?array{
- $d=catalog_v2_db();$q=$d->prepare("SELECT p.*,g.release_ts,g.release_basis,s.release_label,s.checked_at FROM play_details p JOIN games g ON g.id=p.game_id JOIN store_details s ON s.game_id=p.game_id AND s.source='play' WHERE p.game_id=?");$q->execute([$id]);$r=$q->fetch();if(!$r)return null;
+ $d=catalog_v2_db();$q=$d->prepare("SELECT p.*,g.release_ts,g.release_basis,rs.source store_release_source,s.release_label,s.checked_at FROM play_details p JOIN games g ON g.id=p.game_id JOIN store_details s ON s.game_id=p.game_id AND s.source='play' LEFT JOIN play_release_sources rs ON rs.game_id=g.id WHERE p.game_id=?");$q->execute([$id]);$r=$q->fetch();if(!$r)return null;
  $out=['package'=>$package,'source'=>$r['source'],'checked_at'=>$r['checked_at']===null?null:(int)$r['checked_at'],'install_display'=>$r['install_display'],'release_date'=>$r['release_ts']===null?$r['release_label']:gmdate('M j, Y',(int)$r['release_ts']),'release_ts'=>$r['release_ts']===null?null:(int)$r['release_ts'],'release_basis'=>$r['release_basis'],'category'=>$r['category'],'publisher_url'=>$r['publisher_url'],'screenshots'=>[],'video'=>null];
+ $out['release_source']=$r['store_release_source']??($r['release_basis']==='store'?'google_play':null);
  $q=$d->prepare("SELECT kind,url,properties FROM game_media WHERE game_id=? AND source='play' ORDER BY kind,position");$q->execute([$id]);foreach($q as $media){if($media['kind']==='screenshot')$out['screenshots'][]=$media['url'];elseif($media['kind']==='video')$out['video']=$media['properties']===null?$media['url']:json_decode($media['properties'],true,64,JSON_THROW_ON_ERROR);}
  $out['screenshots']=array_values(array_unique($out['screenshots'],SORT_STRING));return $out;
 }
