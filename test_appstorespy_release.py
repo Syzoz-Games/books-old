@@ -49,7 +49,7 @@ class AppStoreSpyTests(unittest.TestCase):
     def test_bulk_worker_preserves_retry_evidence_alongside_google_fallback(self):
         result=spy.ReleaseResults({PACKAGE:spy.outcome('retry','budget')})
         with patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value=result),patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',()),patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(response(fixture()))):
-            records,errors=fetch_play([PACKAGE])
+            records,errors=fetch_play([PACKAGE],discovery=True)
         self.assertFalse(errors)
         self.assertEqual(records[PACKAGE]['play']['appstorespy_check'],result.outcomes[PACKAGE])
         self.assertIn('release_ts',records[PACKAGE]['play'])
@@ -221,9 +221,9 @@ class AppStoreSpyTests(unittest.TestCase):
                 spy.fetch_releases(['../../other'],deadline=time.monotonic()+1)
         network.assert_not_called()
 
-    def test_spy_priority_for_discovery_and_refresh_without_metric_changes(self):
+    def test_spy_priority_for_new_games_without_metric_changes(self):
         raw=response(fixture())
-        for discovery in (False,True):
+        for discovery in (True,):
             # Priority is by source, even if Play happens to give an earlier date.
             for date in ('2018-11-01','2021-01-01'):
                 release=spy.parse_release(page(released=date),PACKAGE)
@@ -249,7 +249,7 @@ class AppStoreSpyTests(unittest.TestCase):
                  patch('catalog_pipeline.worker.fetch_appstorespy_releases',return_value={}), \
                  patch('catalog_pipeline.worker.PLAY_RELEASE_MARKETS',()), \
                  patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)):
-                self.assertEqual(fetch_play([PACKAGE]),expected)
+                self.assertEqual(fetch_play([PACKAGE],discovery=True),expected)
 
 
 if __name__=='__main__':

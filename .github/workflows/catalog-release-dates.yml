@@ -1,0 +1,77 @@
+name: AppStoreSpy release dates
+run-name: AppStoreSpy release dates · 60 workers
+on:
+  workflow_dispatch:
+    inputs:
+      new_run:
+        description: Start a new full pass only after the previous pass has completed
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: catalog-database-google_play
+  cancel-in-progress: false
+env:
+  STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      run: ${{ steps.prepare.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: prepare
+        env:
+          NEW_RUN: ${{ inputs.new_run }}
+        run: |
+          if [ "$NEW_RUN" = true ]; then
+            python -m catalog_pipeline.release_backfill prepare --new-run
+          else
+            python -m catalog_pipeline.release_backfill prepare
+          fi
+  workers:
+    name: Release date worker ${{ matrix.slot }}
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Update release dates only
+        env:
+          RUN: ${{ needs.prepare.outputs.run }}
+          SLOT: ${{ matrix.slot }}
+        run: python -m catalog_pipeline.release_backfill work --run "$RUN" --slot "$SLOT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-progress-${{ matrix.slot }}
+          path: release-progress.json
+          if-no-files-found: warn
+          retention-days: 7
+  report:
+    needs: [prepare, workers]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Report durable progress
+        env:
+          RUN: ${{ needs.prepare.outputs.run }}
+        run: python -m catalog_pipeline.release_backfill finish --run "$RUN"

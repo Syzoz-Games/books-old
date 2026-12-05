@@ -6,7 +6,11 @@ from pathlib import Path
 from urllib.parse import parse_qs
 from unittest.mock import patch
 from catalog_pipeline.play import parse_release_response, request_body
-from catalog_pipeline.worker import fetch_play
+from catalog_pipeline.worker import fetch_play as _fetch_play
+
+# Storefront enrichment now runs only during new-game discovery.
+def fetch_play(packages, **kwargs):
+    return _fetch_play(packages, discovery=True, **kwargs)
 from test_play_database_contract import fixture, response, PACKAGE as SYNTHETIC_PACKAGE, NOW
 
 PACKAGE='com.bbc.heyduggeesandcastlebadgeapp'
@@ -31,7 +35,7 @@ class ReleaseStorefrontTests(unittest.TestCase):
     def test_single_market_not_found_is_deferred_not_removed(self):
         raw=json.dumps([['wrb.fr','Ws7gDc',None,None,None,[5],PACKAGE]]).encode()
         with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)):
-            records,errors=fetch_play([PACKAGE])
+            records,errors=_fetch_play([PACKAGE])
         self.assertEqual(records,{})
         self.assertEqual(errors,{PACKAGE:{'code':'play_country_unconfirmed'}})
 

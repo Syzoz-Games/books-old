@@ -65,7 +65,7 @@ def prepare(cycle, provider):
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
     plan['retry_discovery'] = True
     if provider == 'google_play':
-        plan['release_search'] = True
+        plan['release_search'] = False  # Existing dates belong to the standalone backfill.
     if provider == 'steam':
         plan['tags'] = tags()
         steam_rankings.plan(RANKS,deadline=deadline)

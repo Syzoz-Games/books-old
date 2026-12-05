@@ -54,6 +54,13 @@ def fetch_play(packages, timeout=30, discovery=False):
             else:
                 del records[package]
                 errors[package] = {'code': 'play_country_unconfirmed'}
+    # Saved-game refresh never reassigns original release dates. Discovery
+    # already excludes known database identities before fetching new games.
+    if not discovery:
+        for record in records.values():
+            for key in ('release_ts','release_date','release_source','release_fallback_ts','appstorespy_check'):
+                record.get('play',{}).pop(key,None)
+        return records,errors
     candidates=[p for p,row in records.items() if isinstance(row.get('play'),dict)]
     if not candidates:
         return records,errors

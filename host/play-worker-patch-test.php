@@ -32,10 +32,13 @@ try{
  $preferred=$make($now-3);$preferred['play']+=['release_source'=>'appstorespy','appstorespy_check'=>['state'=>'found','reason'=>'released','checked_at'=>$now-3]];$preferred['play']['release_ts']=1541030400;
  v2_apply_play_catalog_batch([$package=>$preferred],null,true);
  $g=getRow($d,$id);$detail=v2_detail($package);
- check((int)$g['release_ts']===1541030400&&$g['store_release_source']==='appstorespy'&&$detail['play']['release_source']==='appstorespy','Preferred source lost across envelope/writer/read');
- $q=$d->prepare('SELECT state FROM play_appstorespy_checks WHERE game_id=?');$q->execute([$id]);check($q->fetchColumn()==='found','Successful bulk lookup left stale retry pending');
+ check((int)$g['release_ts']===1577836800&&$g['store_release_source']===null,'Existing release changed through worker envelope');
+ $q=$d->prepare('SELECT state FROM play_appstorespy_checks WHERE game_id=?');$q->execute([$id]);check($q->fetchColumn()==='retry','Existing release evidence changed through worker envelope');
  $fallback=$make($now-1);v2_apply_play_catalog_batch([$package=>$fallback],null,true);
- check((int)getRow($d,$id)['release_ts']===1541030400,'Later Play fallback replaced preferred source');
+ check((int)getRow($d,$id)['release_ts']===1577836800,'Later worker changed frozen date');
+ $d->prepare("UPDATE games SET store_release_ts=NULL,release_ts=NULL,release_basis='unknown' WHERE id=?")->execute([$id]);
+ $missing=$make($now);v2_apply_play_catalog_batch([$package=>$missing],null,true);
+ check(getRow($d,$id)['release_ts']===null&&getRow($d,$id)['store_release_ts']===null,'Existing missing date was rewritten by worker/history');
  $q=$d->prepare('SELECT COUNT(*) FROM install_samples WHERE game_id=?');$q->execute([$id]);check((int)$q->fetchColumn()===1,'Duplicate daily observations');
  echo json_encode(['ok'=>true,'created'=>true,'description_preserved'=>true,'on_demand_description'=>true,'renames_and_media'=>true,'late_site_and_worker_protected'=>true,'replay'=>true,'missing_vs_empty'=>true,'removed_relisted'=>true,'daily_observation_unique'=>true,'writes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}

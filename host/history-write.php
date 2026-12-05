@@ -16,9 +16,9 @@ function v2_history_growth(int $id,int $now):void {
  $d->prepare('DELETE FROM growth_rates WHERE game_id=?'.($windows?' AND window_days NOT IN ('.implode(',',array_fill(0,count($windows),'?')).')':''))->execute(array_merge([$id],$windows));
  $d->prepare('UPDATE install_history_state SET growth_refresh_at=? WHERE game_id=?')->execute([$next,$id]);
 }
-function v2_history_receive(array $request,?int $now=null):array {
+function v2_history_receive(array $request,?int $now=null,array $preserveRelease=[]):array {
  $now??=time();$batch=history_validate($request,$now);$d=catalog_v2_db();
- return v2_atomic($d,function()use($d,$batch,$now){
+ return v2_atomic($d,function()use($d,$batch,$now,$preserveRelease){
   $packages=array_column($batch['games'],'package');$marks=implode(',',array_fill(0,count($packages),'?'));
   $q=$d->prepare('SELECT id,package FROM games WHERE package IN ('.$marks.') ORDER BY id FOR UPDATE');$q->execute($packages);$map=$q->fetchAll(PDO::FETCH_KEY_PAIR);$ids=array_flip($map);if(count($ids)!==count($packages))throw new InvalidArgumentException('Discover every game before uploading its history');
   $beforeGrowth=v2_trends_growth_fingerprint(array_keys($map));
@@ -42,7 +42,7 @@ function v2_history_receive(array $request,?int $now=null):array {
     $start=null;$end=null;foreach($game['points'] as $point){$day=intdiv($point['observed_at'],86400)*86400;if($start===null){$start=$day;$end=$day+86400;}elseif($day===$end)$end+=86400;else{$clearDays->execute([$id,$start,$end]);$start=$day;$end=$day+86400;}}if($start!==null)$clearDays->execute([$id,$start,$end]);
    }
    foreach(array_chunk($game['points'],200) as $chunk){$values=[];foreach($chunk as $point)array_push($values,$id,$point['observed_at'],$point['total_installs'],$point['period']);$d->prepare('INSERT INTO install_samples(game_id,observed_at,total_installs,period) VALUES '.implode(',',array_fill(0,count($chunk),'(?,?,?,?)')))->execute($values);}
-   $state->execute([$id,$game['revision'],$game['hash'],$now]);if($explicitClear)$d->prepare('UPDATE install_history_state SET first_observed_at=NULL WHERE game_id=?')->execute([$id]);else v2_save_chart_first_observed($d,$id,$earliest);v2_resolve_play_release($d,$id);v2_history_growth($id,$now);$saved++;$samples+=count($game['points']);
+   $state->execute([$id,$game['revision'],$game['hash'],$now]);if($explicitClear)$d->prepare('UPDATE install_history_state SET first_observed_at=NULL WHERE game_id=?')->execute([$id]);else v2_save_chart_first_observed($d,$id,$earliest);if(!isset($preserveRelease[$id]))v2_resolve_play_release($d,$id);v2_history_growth($id,$now);$saved++;$samples+=count($game['points']);
   }
   if($saved>0&&$beforeGrowth!==v2_trends_growth_fingerprint(array_keys($map)))v2_advance_trends_growth();
   return ['saved_games'=>$saved,'skipped_games'=>$skipped,'saved_observations'=>$samples,'mode'=>$batch['mode']];

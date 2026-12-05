@@ -21,12 +21,12 @@ class CheckpointLeaseSuperseded(RuntimeError):
     """The authenticated host confirms another owner now holds this batch."""
 
 
-def request(data, token, timeout):
+def request(data, token, timeout, *, url=None):
     wire = json.dumps({'token': token, 'request': data}, ensure_ascii=False,
                       separators=(',', ':'), allow_nan=False).encode()
     if len(wire) > MAX_BYTES:
         raise ValueError('Catalog checkpoint payload exceeds limit')
-    req = Request(URL, data=wire, headers={'Content-Type': 'application/json',
+    req = Request(URL if url is None else url, data=wire, headers={'Content-Type': 'application/json',
                   'Accept': 'application/json', 'User-Agent': 'SyzozCatalogWorker/2'})
     try:
         with build_opener(NoRedirect()).open(req, timeout=timeout) as response:

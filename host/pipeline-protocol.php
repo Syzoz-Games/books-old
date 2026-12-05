@@ -5,17 +5,10 @@ function pipeline_request(array $request):array {
  if(($request['schema']??null)!==2||!is_int($request['cycle']??null)||$request['cycle']<1)throw new InvalidArgumentException('Invalid pipeline request');
  $provider=$request['provider']??null;if(!is_string($provider))throw new InvalidArgumentException('Missing provider');pipeline_provider($provider);
  $cycle=$request['cycle'];$action=$request['action']??null;
- if($provider==='google_play'&&$action==='appstorespy-submit'){
-  require_once __DIR__.'/appstorespy-checks.php';pipeline_require_active($cycle,$provider);
-  if(!is_int($request['slot']??null)||!is_array($request['results']??null))throw new InvalidArgumentException('Invalid preferred-source retry');
-  return spy_apply_checks(catalog_v2_db(),$request['results'],$cycle,$request['slot']);
- }
- if($provider==='google_play'&&in_array($action,['release-current','release-submit'],true)){
-  require_once __DIR__.'/play-release-search.php';
-  if(!is_int($request['slot']??null)||!is_string($request['region_version']??null))throw new InvalidArgumentException('Invalid release request');
-  if($action==='release-current')return pipeline_release_current($cycle,$request['slot'],$request['region_version']);
-  if(!is_int($request['start_region']??null)||!is_int($request['checked_at']??null)||!is_array($request['results']??null))throw new InvalidArgumentException('Invalid release results');
-  return pipeline_release_submit($cycle,$request['slot'],$request['region_version'],$request['start_region'],$request['checked_at'],$request['results']);
+ if($provider==='google_play'&&in_array($action,['release-current','release-submit','appstorespy-submit'],true)){
+  pipeline_require_active($cycle,$provider);
+  if($action==='release-current')return ['games'=>[]];
+  throw new DomainException('Existing release dates require the dedicated release workflow');
  }
  if(is_string($action)&&str_starts_with($action,'discovery-')){
   pipeline_require_active($cycle,$provider);
