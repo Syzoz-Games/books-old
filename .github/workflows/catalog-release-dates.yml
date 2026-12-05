@@ -1,8 +1,12 @@
 name: AppStoreSpy release dates
-run-name: AppStoreSpy release dates · 60 workers
+run-name: AppStoreSpy release dates · ${{ inputs.worker_slot == 'all' && '60 workers' || format('worker {0} recovery', inputs.worker_slot) }}
 on:
   workflow_dispatch:
     inputs:
+      worker_slot:
+        description: all, or a failed worker number 0–59 to resume only that partition
+        type: string
+        default: all
       new_run:
         description: Start a new full pass only after the previous pass has completed
         type: boolean
@@ -10,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: catalog-database-google_play
+  group: ${{ inputs.worker_slot == 'all' && 'catalog-database-google_play' || format('catalog-release-recovery-{0}', inputs.worker_slot) }}
   cancel-in-progress: false
 env:
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
@@ -20,11 +24,28 @@ jobs:
     timeout-minutes: 20
     outputs:
       run: ${{ steps.prepare.outputs.run }}
+      matrix: ${{ steps.partition.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - id: partition
+        env:
+          SELECTED_SLOT: ${{ inputs.worker_slot }}
+          NEW_RUN: ${{ inputs.new_run }}
+        shell: python
+        run: |
+          import json,os
+          slot=os.environ['SELECTED_SLOT']
+          if slot=='all':
+              slots=list(range(60))
+          elif slot.isdigit() and 0<=int(slot)<60 and os.environ['NEW_RUN']!='true':
+              slots=[int(slot)]
+          else:
+              raise ValueError('Select all, or worker 0–59 with new_run=false')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps(slots)+'\n')
       - id: prepare
         env:
           NEW_RUN: ${{ inputs.new_run }}
@@ -43,7 +64,7 @@ jobs:
       fail-fast: false
       max-parallel: 60
       matrix:
-        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+        slot: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
