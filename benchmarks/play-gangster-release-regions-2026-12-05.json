@@ -1,0 +1,1368 @@
+{
+  "package": "com.ppfr.real.miami.gangster.boss.crime.game",
+  "started_at": "2026-12-05T00:07:38.742669+00:00",
+  "checked_at": "2026-12-05T00:08:07.138858+00:00",
+  "region_version": "2026/01",
+  "regions_total": 225,
+  "regions_checked": 225,
+  "states": {
+    "found": 176,
+    "absent": 49
+  },
+  "dates": {
+    "2026-11-21": 176
+  },
+  "observations": [
+    {
+      "region": "US",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GB",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ID",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "JP",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AD",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "AE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AF",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "AG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AI",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "AL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AQ",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "AR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "AZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BB",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BF",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BI",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BJ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BN",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BQ",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BS",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BT",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BV",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "BW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "BZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CC",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "CD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CF",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "CG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CK",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "CL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CV",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CW",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "CX",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "CY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "CZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DJ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "DZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "EC",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "EE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "EG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "EH",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "ER",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ES",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ET",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "FI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "FJ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "FK",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "FM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "FR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GG",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "GH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GQ",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "GR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GS",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "GT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "GY",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "HK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "HM",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "HN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "HR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "HT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "HU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IM",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "IO",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "IQ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IS",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "IT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "JE",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "JM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "JO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KI",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "KM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "KZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LB",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LC",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LS",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "LT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LV",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "LY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MC",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ME",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "MG",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "MK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ML",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MR",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "MS",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "MT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MV",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MW",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "MX",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "MZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NF",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "NG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NP",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "NR",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "NU",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "NZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "OM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PN",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "PS",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "PT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "PY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "QA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "RO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "RS",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "RU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "RW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SB",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SC",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SH",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "SI",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SK",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SL",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SS",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "ST",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "SV",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "SZ",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "TC",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TD",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TF",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "TG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TH",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TJ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TK",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "TL",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "TM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TN",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TO",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TR",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TT",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TV",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "TW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "TZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "UA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "UG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "UM",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "UY",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "UZ",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "VA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "VC",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "VE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "VG",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "VN",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "VU",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "WS",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "XK",
+      "state": "absent",
+      "evidence": "play_release_field_empty",
+      "attempts": 1
+    },
+    {
+      "region": "YE",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ZA",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ZM",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    },
+    {
+      "region": "ZW",
+      "state": "found",
+      "release_ts": 1795285089,
+      "attempts": 1
+    }
+  ],
+  "database_writes": false
+}
