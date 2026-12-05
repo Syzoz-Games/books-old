@@ -20,10 +20,10 @@ from .play import PACKAGE
 
 URL = 'https://appstorespy.com/android-google-play/{}-trends-revenue-statistics-downloads-ratings'
 MAX_BODY = 2_000_000
-# Independent provider budget: 60 GitHub jobs * 2 requests, not 60 * 50.
+# Independent provider budget: 60 GitHub jobs * 1 request, not 60 * 50.
 # Only admitted requests enter this executor; its internal queue never receives
 # thousands of short-deadline tasks from the fifty Play lanes.
-CONCURRENCY = 2
+CONCURRENCY = 1
 POOL = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix='appstorespy')
 LOCK = threading.Lock()
 CACHE = OrderedDict()
@@ -69,7 +69,7 @@ def parse_release(body, package, now=None):
     if value is None:
         return None
     if not isinstance(value, str) or not re.fullmatch(
-            r'\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?', value):
+            r'\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?', value):
         raise ValueError('Invalid AppStoreSpy release date')
     parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
     if parsed.tzinfo is None:

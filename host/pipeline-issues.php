@@ -27,8 +27,11 @@ function pipeline_validate_outcomes(string $provider,array $packages,array $succ
  }
 }
 function pipeline_save_outcomes(PDO $d,int $cycle,string $provider,array $games,array $success,array $deferred):array {
- $ids=array_column($games,'id','package');
- foreach($success as $p)$d->prepare('DELETE FROM pipeline_observation_issues WHERE provider=? AND game_id=?')->execute([$provider,$ids[$p]]);
- foreach($deferred as $p=>$r){$wire=json_encode($r,JSON_THROW_ON_ERROR);if(strlen($wire)>1024)throw new InvalidArgumentException('Observation evidence too large');$d->prepare('INSERT INTO pipeline_observation_issues(provider,game_id,cycle_id,code,first_seen,last_seen,evidence) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE cycle_id=VALUES(cycle_id),code=VALUES(code),last_seen=VALUES(last_seen),attempts=attempts+1,evidence=VALUES(evidence)')->execute([$provider,$ids[$p],$cycle,$r['code'],$r['checked_at'],$r['checked_at'],$wire]);}
+ $ids=array_column($games,'id','package');$rows=[];
+ // Validate every evidence payload before any mutation. One multi-row insert
+ // preserves per-game issue history without 50 prepare/execute round trips.
+ foreach($deferred as $p=>$r){$wire=json_encode($r,JSON_THROW_ON_ERROR);if(strlen($wire)>1024)throw new InvalidArgumentException('Observation evidence too large');$rows[]=[$provider,$ids[$p],$cycle,$r['code'],$r['checked_at'],$r['checked_at'],$wire];}
+ foreach(array_chunk($success,500) as $chunk){$d->prepare('DELETE FROM pipeline_observation_issues WHERE provider=? AND game_id IN ('.implode(',',array_fill(0,count($chunk),'?')).')')->execute([$provider,...array_map(fn($p)=>$ids[$p],$chunk)]);}
+ foreach(array_chunk($rows,500) as $chunk){$values=[];foreach($chunk as $row)array_push($values,...$row);$d->prepare('INSERT INTO pipeline_observation_issues(provider,game_id,cycle_id,code,first_seen,last_seen,evidence) VALUES '.implode(',',array_fill(0,count($chunk),'(?,?,?,?,?,?,?)')).' ON DUPLICATE KEY UPDATE cycle_id=VALUES(cycle_id),code=VALUES(code),last_seen=VALUES(last_seen),attempts=attempts+1,evidence=VALUES(evidence)')->execute($values);}
  return ['updated_observations'=>count($success),'deferred_observations'=>count($deferred)];
 }

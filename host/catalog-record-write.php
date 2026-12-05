@@ -39,16 +39,16 @@ function v2_replace_game_facets(PDO $db,int $id,string $kind,array $labels):bool
 }
 
 /** Missing keys preserve data; explicit null clears nullable fields; [] replaces a collection. */
-function v2_upsert_catalog_record(array $record):array {
- $v=v2_validate_catalog_record($record);$db=catalog_v2_db();return v2_atomic($db,function()use($db,$v){extract($v,EXTR_SKIP);
+function v2_upsert_catalog_record(array $record,array $existingChildren=[]):array {
+ $v=v2_validate_catalog_record($record);$db=catalog_v2_db();return v2_atomic($db,function()use($db,$v,$existingChildren){extract($v,EXTR_SKIP);
   $q=$db->prepare('SELECT id,platform,catalog_checked_at FROM games WHERE package=? FOR UPDATE');$q->execute([$package]);$game=$q->fetch();$created=false;
   if(!$game){if(!isset($normalized['games']['title']))throw new InvalidArgumentException('New game requires a title');$db->prepare('INSERT INTO games(package,platform,title,first_seen_at) VALUES(?,?,?,UTC_TIMESTAMP())')->execute([$package,$platform,$normalized['games']['title']]);$game=['id'=>(int)$db->lastInsertId(),'platform'=>$platform,'catalog_checked_at'=>null];$created=true;}
   if($game['platform']!==$platform)throw new InvalidArgumentException('Provider does not own this game');$id=(int)$game['id'];
   if($at<=(int)($game['catalog_checked_at']??0))return ['id'=>$id,'created'=>false,'applied'=>false];
-  foreach(['game_details','game_commerce','game_metrics'] as $table)$db->prepare("INSERT INTO $table(game_id) VALUES(?) ON DUPLICATE KEY UPDATE game_id=VALUES(game_id)")->execute([$id]);
+  if(!isset($existingChildren[$id]))foreach(['game_details','game_commerce','game_metrics'] as $table)$db->prepare("INSERT INTO $table(game_id) VALUES(?) ON DUPLICATE KEY UPDATE game_id=VALUES(game_id)")->execute([$id]);
+  $normalized['games']['catalog_checked_at']=$at;
   foreach($normalized as $table=>$fields){$set=implode(',',array_map(fn($k)=>"`$k`=?",array_keys($fields)));$db->prepare("UPDATE $table SET $set WHERE ".($table==='games'?'id':'game_id').'=?')->execute([...array_values($fields),$id]);}
   foreach(['tags'=>'tag','architectures'=>'engine'] as $field=>$kind)if($platform==='windows'&&array_key_exists($field,$normalized['game_details']??[]))v2_replace_game_facets($db,$id,$kind,json_decode($normalized['game_details'][$field]??'[]',true,64,JSON_THROW_ON_ERROR));
-  $db->prepare('UPDATE games SET catalog_checked_at=? WHERE id=?')->execute([$at,$id]);
   return ['id'=>$id,'created'=>$created,'applied'=>true];
  });
 }

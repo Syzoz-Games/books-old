@@ -103,7 +103,7 @@ class AppStoreSpyTests(unittest.TestCase):
             package=req.full_url.split('/')[-1].split('-trends-')[0]
             return io.BytesIO(page(package))
         with patch.object(spy,'urlopen',side_effect=request) as network, ThreadPoolExecutor(max_workers=1) as callers:
-            active=callers.submit(spy.fetch_releases,['com.test.a','com.test.b'],deadline=time.monotonic()+3)
+            active=callers.submit(spy.fetch_releases,['com.test.a'],deadline=time.monotonic()+3)
             self.assertTrue(entered.wait(1))
             time.sleep(.02)
             missed=spy.fetch_releases(['com.test.never'],deadline=time.monotonic()+.03)
@@ -111,7 +111,7 @@ class AppStoreSpyTests(unittest.TestCase):
             release.set()
             active.result()
             time.sleep(.03)
-        self.assertEqual(network.call_count,2)
+        self.assertEqual(network.call_count,1)
 
     def test_priority_retries_transient_but_not_404(self):
         with patch.object(spy,'urlopen',side_effect=[HTTPError(spy.URL,502,'bad gateway',{},None),io.BytesIO(page())]) as network, patch.object(spy.random,'uniform',return_value=0):
@@ -144,13 +144,19 @@ class AppStoreSpyTests(unittest.TestCase):
             spy.parse_release(b'<script type="application/ld+json">{"datePublished":"2010-01-01"}</script>', PACKAGE)
 
     def test_invalid_future_dates_and_ambiguous_page_rejected(self):
-        for value in ('tomorrow', '2026-02-30', '2999-01-01', True, 123, '', '2020-01-01T00:00:00'):
+        for value in ('tomorrow', '2026-02-30', '2999-01-01', True, 123, '', '2020-01-01T24:00:00'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 spy.parse_release(page(released=value), PACKAGE, now=1796500000)
         with self.assertRaises(ValueError):
             spy.parse_release(page()+page(), PACKAGE)
         with self.assertRaises(ValueError):
             spy.parse_release(b'x'*(spy.MAX_BODY+1), PACKAGE)
+
+    def test_timezone_less_provider_dates_preserve_calendar_day(self):
+        for value in ('2022-03-04T00:00:00', '2022-03-04T12:34:56.123456', '2022-03-04'):
+            result=spy.parse_release(page(released=value),PACKAGE)
+            self.assertEqual(result['release_date'],'2022-03-04')
+            self.assertEqual(dt.datetime.fromtimestamp(result['release_ts'],dt.timezone.utc).date().isoformat(),'2022-03-04')
 
     def test_calendar_day_not_shifted_by_offset(self):
         found=spy.parse_release(page(released='2018-11-01T00:30:00+02:00'), PACKAGE)

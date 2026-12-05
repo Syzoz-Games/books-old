@@ -14,7 +14,10 @@
     "com.PixelSunflower.SlowLane",
     "com.PixelRelic.truebffs",
     "com.PixelSeed.heartgear",
-    "com.PixelSeed.angelordevil"
+    "com.PixelSeed.angelordevil",
+    "com.amlcreation.tinyStory5",
+    "com.HyperstoneStudios.BlinkMaster",
+    "com.HyperstoneStudios.ShrunkMaster3D"
   ],
   "expected": {
     "com.bk_tic_tac_toe": {
@@ -72,6 +75,18 @@
     "com.PixelSeed.angelordevil": {
       "state": "found",
       "release_date": "2026-03-20"
+    },
+    "com.amlcreation.tinyStory5": {
+      "state": "found",
+      "release_date": "2022-03-04"
+    },
+    "com.HyperstoneStudios.BlinkMaster": {
+      "state": "found",
+      "release_date": "2022-02-25"
+    },
+    "com.HyperstoneStudios.ShrunkMaster3D": {
+      "state": "found",
+      "release_date": "2022-01-31"
     }
   }
 }

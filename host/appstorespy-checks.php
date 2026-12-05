@@ -19,7 +19,7 @@ function spy_record_check(PDO $d,int $id,string $package,array $check,int $defer
  return true;
 }
 function spy_retry_current(PDO $d,int $cycle,int $slot):array {
- $q=$d->prepare("SELECT g.package FROM play_appstorespy_checks s JOIN games g ON g.id=s.game_id WHERE s.state='retry' AND s.worker_slot=? AND s.retry_after_cycle<? AND g.platform='mobile' AND g.availability='live' ORDER BY s.game_id LIMIT 50");$q->execute([$slot,$cycle]);return $q->fetchAll(PDO::FETCH_ASSOC);
+ $q=$d->prepare("SELECT g.package FROM play_appstorespy_checks s JOIN games g ON g.id=s.game_id WHERE s.state='retry' AND s.worker_slot=? AND s.retry_after_cycle<? AND g.platform='mobile' AND g.availability='live' ORDER BY s.game_id LIMIT 10");$q->execute([$slot,$cycle]);return $q->fetchAll(PDO::FETCH_ASSOC);
 }
 function spy_retry_status(PDO $d,int $cycle):array {
  $q=$d->prepare("SELECT COUNT(*) pending,COALESCE(SUM(s.retry_after_cycle<?),0) due FROM play_appstorespy_checks s JOIN games g ON g.id=s.game_id WHERE s.state='retry' AND g.platform='mobile' AND g.availability='live'");$q->execute([$cycle]);return $q->fetch();
