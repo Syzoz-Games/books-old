@@ -62,6 +62,26 @@ class SchedulerTests(unittest.TestCase):
     def test_success_advances(self):
         self.bound()
         self.assertEqual(step(self.control,lambda *a:self.observed())['state'],'advance')
+    def test_provider_only_success_does_not_advance_to_steam(self):
+        self.bound()
+        result=step(self.control,lambda *a:self.observed(),only_provider='google_play')
+        self.assertEqual(result['state'],'provider_complete')
+        self.assertEqual([r['action'] for r in self.calls],['status'])
+    def test_provider_only_rejects_other_stages_without_dispatch(self):
+        for state in ('steam','index'):
+            self.state['cycle']['state']=state
+            self.state['provider']='steam' if state=='steam' else None
+            self.assertEqual(step(self.control,None,only_provider='google_play')['state'],'provider_restricted')
+    def test_provider_only_still_recovers_failed_play_run(self):
+        self.bound();calls=[]
+        def github(method,path,data=None):
+            calls.append((method,path,data))
+            return self.observed(conclusion='failure') if path.startswith('/actions/runs/') else {'sha':SHA}
+        self.assertEqual(step(self.control,github,now=500,only_provider='google_play')['state'],'dispatched')
+        self.assertIn('catalog-google-play.yml',calls[-1][1])
+    def test_invalid_provider_restriction_fails_closed(self):
+        with self.assertRaises(ValueError):step(self.control,None,only_provider='typo')
+        self.assertEqual(self.calls,[])
     def test_queued_run_with_ready_receipts_is_not_replaced(self):
         # GitHub can report queued while some matrix jobs are already running.
         self.bound()

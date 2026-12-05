@@ -77,7 +77,9 @@ def timestamp(value):
     except (AttributeError, TypeError, ValueError):return None
 
 
-def step(control, github, ref='main', now=None, outbox=None):
+def step(control, github, ref='main', now=None, outbox=None, only_provider=None):
+    if only_provider not in (None, 'google_play', 'steam'):
+        raise ValueError('Invalid provider restriction')
     now = time.time() if now is None else now
     outbox = outbox if outbox is not None else DispatchOutbox()
     state = control({'action': 'status'})
@@ -89,6 +91,8 @@ def step(control, github, ref='main', now=None, outbox=None):
             return started
         return {'state': 'started', 'cycle': started}
     cycle = int(state['active_cycle'])
+    if only_provider and state.get('provider') != only_provider:
+        return {'state':'provider_restricted','cycle':cycle,'only_provider':only_provider}
     if state['cycle']['state'] == 'index':
         return control({'action': 'index', 'cycle': cycle})
     provider = state['provider'];workflow = WORKFLOWS[provider]
@@ -160,6 +164,8 @@ def step(control, github, ref='main', now=None, outbox=None):
     if observed.get('status') != 'completed':
         return {'state': 'running', 'cycle': cycle, 'provider': provider, 'run_id': run['run_id']}
     if observed.get('head_sha') == run['expected_sha'] and attempt == int(run.get('run_attempt', 0)) and observed.get('conclusion') == 'success' and state['progress']['ready']:
+        if only_provider:
+            return {'state':'provider_complete','cycle':cycle,'provider':provider,'run_id':run['run_id']}
         return control({'action': 'advance', 'cycle': cycle, 'provider': provider,
                         'observed': {'run_id': str(run['run_id']), 'sha': observed['head_sha'],
                                      'attempt': attempt, 'dispatch_key': run['dispatch_key']}})
@@ -186,7 +192,7 @@ def main():
             result = subprocess.run(['/usr/local/bin/php', str(root/'pipeline-controller.php')], input=json.dumps(request).encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=50)
             if result.returncode:raise RuntimeError('Database cycle controller failed')
             return json.loads(result.stdout)
-        result = step(control, github.call, settings.get('ref', 'main'), outbox=DispatchOutbox(root/'pipeline-dispatch-private.json'))
+        result = step(control, github.call, settings.get('ref', 'main'), outbox=DispatchOutbox(root/'pipeline-dispatch-private.json'), only_provider=settings.get('only_provider'))
         print(json.dumps(result), flush=True)
 
 
