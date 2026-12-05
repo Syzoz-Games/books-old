@@ -1,0 +1,40 @@
+Interface polish and retained card artwork — 2026-12-05
+
+Ten delegated CSS reviews were completed. Published nineteen catalog stylesheets
+with content-hash entrypoint URLs: cards/table downloads, cart, notifications,
+charts/revenue, developer/similar views, account, loading/backdrop, navigation,
+tags/ad networks, niches, custom selects/date range/country ratings/country filter.
+The unused chatgpt-connect.css refinement remains local and was not published.
+
+Kept compact glass/glow design, screenshot proportions, nonmodal header menus,
+read-item deletion semantics, reduced-motion support and existing popup geometry.
+Country menu now closes on outside scrolling/resize instead of staying floating.
+
+Card icon bug: syncDetailCatalogRow rebuilt the card on asynchronous detail
+updates. Its replacement lazy image stayed pending behind the modal, exposing
+the letter fallback until close. Now matching, successfully loaded card/table
+artwork moves into the replacement node, preserving its URL, decoded image and
+loaded state. Changed sources/srcsets and failed/pending images keep their new
+loading lifecycle. No database or collection workflow changes in this release.
+
+Verification:
+- Nine cart/notification/popup/preview interaction suites passed before CSS release.
+- Chrome preview checked desktop and 390px cart, dark/light themes; notification
+  layout at 390px and Clear read preserving the unread sample in an isolated fixture.
+- Real Chrome reproduced the icon regression with pre-fix production function:
+  after refresh sameImage=false, loaded=false, src=null; icon returned on close.
+- The same fixture with the fix: sameImage=true, loaded=true, pending=null while
+  modal remained open and metadata advanced to version 2.
+- New grid/table artwork regression fails against old code and passes with fix.
+- Site lifecycle, request-race, visible-image and popup-runtime suites passed.
+- Live PUBG MOBILE FLASH opened and completed detail loading; background card
+  remained complete/is-loaded with hidden letter fallback, app hash 576ec6773b01.
+- Host release checksums verified after atomic per-file replacement, index last.
+
+Backups:
+/home/syzondmr/catalog-pipeline-release/interface-polish-1796427147
+/home/syzondmr/catalog-pipeline-release/card-icon-refresh-1796428742
+Country scroll backup: /home/syzondmr/catalog-pipeline-release/country-scroll-1796420628
+
+Validation limits: no blanket claim of auditing every popup, country menu internal
+scroll behavior, or every viewport. No measured FPS improvement claimed.

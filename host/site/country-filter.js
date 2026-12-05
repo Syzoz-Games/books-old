@@ -43,7 +43,7 @@
  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!trigger.contains(e.target))close();});
  document.addEventListener('focusin',e=>{if(menu&&!menu.hidden&&!menu.contains(e.target)&&!trigger.contains(e.target))close();});
  document.addEventListener('click',e=>{if(e.target.closest?.('.custom-select-trigger,#date-range-toggle'))close();});
- addEventListener('resize',position,{passive:true});addEventListener('scroll',e=>{if(menu&&!menu.contains(e.target))position();},{passive:true,capture:true});
+ addEventListener('resize',()=>close(),{passive:true});addEventListener('scroll',e=>{if(menu&&!menu.contains(e.target))close();},{passive:true,capture:true});
  window.catalogCountries={
   value:()=>selected===null?'':[...selected].sort().join(','),
   reset(){selected=null;sync();close();},

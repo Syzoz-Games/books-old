@@ -1,0 +1,57 @@
+.date-range-field{min-width:235px}.date-range-toggle{display:flex;align-items:center;gap:9px;width:100%;height:42px;padding:0 11px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:7px;font-size:12px;cursor:pointer}.date-range-toggle>svg{width:16px;height:16px;flex:0 0 16px;color:var(--muted)}.date-range-toggle .range-chevron{width:13px;height:13px;margin-left:auto;flex-basis:13px}.date-range-toggle.has-range{border-color:#88afde80}.date-range-toggle[aria-expanded=true]{border-color:var(--blue);box-shadow:0 0 0 3px #8cb9ff14}.date-range-popover{position:fixed;z-index:80;width:328px;max-height:calc(100dvh - 24px);overflow:auto;padding:16px;background:var(--panel);color:var(--text);border:1px solid #8aa5cc73;border-radius:14px;box-shadow:0 14px 50px #0007;box-sizing:border-box}.date-range-popover[hidden]{display:none}.range-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.range-heading strong{display:block;font-size:14px}.range-heading small{display:block;font-size:11px;color:var(--muted);margin-top:3px}.range-close,.range-month-nav>button{display:grid;place-items:center;width:29px;height:29px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--muted);cursor:pointer}.range-close svg,.range-month-nav svg{width:16px;height:16px}.range-month-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px}.range-month-nav>div{display:flex;align-items:center;justify-content:center;gap:4px}.range-month-nav select{border:0;background:transparent;height:30px;font-size:13px;padding:0 3px;max-width:125px;cursor:pointer}.range-month-nav #range-year{max-width:70px}.range-weekdays,.range-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.range-weekdays{margin-bottom:5px}.range-weekdays span{text-align:center;color:var(--muted);font-size:10px;padding:3px 0}.range-day{height:35px;border:0;padding:0;color:var(--text);background:transparent;font-size:12px;line-height:1;cursor:pointer;border-radius:6px;position:relative}.range-day.other-month{color:var(--muted);opacity:.4}.range-day:hover{background:#8cb9ff23;opacity:1}.range-day.in-range{background:#72a7f229;border-radius:0;color:#d3e5ff;opacity:1}.range-day.range-start,.range-day.range-end{background:#709ee9;color:#07172d;font-weight:750;opacity:1}.range-day.range-start{border-radius:6px 0 0 6px}.range-day.range-end{border-radius:0 6px 6px 0}.range-day.range-start.range-end,.range-day.range-start:not(.in-range){border-radius:6px}.range-day.is-today::after{content:"";width:3px;height:3px;background:currentColor;border-radius:50%;position:absolute;bottom:4px;left:calc(50% - 1.5px)}.range-day.is-preview{opacity:.75}.range-summary{font-size:11px;color:var(--muted);min-height:18px;margin:13px 0 11px}.range-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--line)}.range-footer button{border:0;border-radius:6px;padding:7px 10px;font-size:11px;background:transparent;color:var(--muted);cursor:pointer}.range-footer #range-apply{background:#537fc5;color:#fff;font-weight:600;min-width:65px}.range-footer button:disabled{opacity:.4;cursor:default}:root[data-theme=light] .range-day.in-range{background:#deebff;color:#25436c}:root[data-theme=light] .range-day.range-start,:root[data-theme=light] .range-day.range-end{background:#4d7bc3;color:#fff}@media(max-width:650px){.date-range-field{min-width:0;flex:1 1 100%}.date-range-toggle{font-size:12px}.date-range-popover{padding:14px}.range-day{height:36px}}
+
+.range-month-nav>div{flex:1;min-width:0}.range-month-nav #range-month{width:119px;max-width:119px}.range-month-nav #range-year{width:70px}
+
+/* Calendar surface and interaction hierarchy. */
+.date-range-popover{padding:20px;border-color:#53688180;border-radius:18px;background:linear-gradient(155deg,#202b3c 0%,#182130 55%,#141d2b 100%);box-shadow:0 24px 64px #0008,0 4px 14px #0004,inset 0 1px 0 #ffffff08;color:#edf3ff}
+.range-heading{margin-bottom:20px;gap:12px}.range-heading strong{font-size:16px;letter-spacing:-.3px;font-weight:700}.range-heading small{font-size:11px;margin-top:6px;color:#9cacc3;line-height:1.5}
+.range-close{border:0;background:#ffffff06;color:#9cacc3;border-radius:50%;width:30px;height:30px}.range-close:hover{background:#ffffff12;color:#fff}
+.range-month-nav{padding:6px;background:#0c142060;border:1px solid #ffffff09;border-radius:12px;margin-bottom:18px;gap:4px}.range-month-nav>button{width:30px;height:32px;border:0;background:transparent;border-radius:8px;color:#bccbe0}.range-month-nav>button:hover{background:#ffffff0d;color:#fff}.range-month-nav select{color:#edf3ff;font-weight:650}.range-month-nav #range-month{width:110px;max-width:110px}.range-month-nav #range-year{width:67px}
+.range-weekdays{margin-bottom:8px}.range-weekdays span{font-size:10px;font-weight:650;color:#8e9fb8;letter-spacing:.3px}.range-days{row-gap:4px}.range-day{height:36px;font-size:12px;font-weight:550;border-radius:9px;color:#e4ecf8;transition:background .12s,color .12s;outline-offset:-2px}.range-day.other-month{opacity:1;color:#526176}.range-day:hover{background:#8cb9ff18;color:#fff}.range-day.is-today{color:#97bfff;font-weight:750}.range-day.is-today::after{width:4px;height:4px;bottom:5px;left:calc(50% - 2px)}
+.range-day.in-range{background:#78a7ff1c;color:#d9e7ff}.range-day.range-start,.range-day.range-end{background:#8bb5ff;color:#102440;font-weight:800;box-shadow:inset 0 0 0 1px #c4daff55}.range-day.range-start{border-radius:9px 0 0 9px}.range-day.range-end{border-radius:0 9px 9px 0}.range-day.range-start.range-end,.range-day.range-start:not(.in-range){border-radius:9px}.range-day.is-preview{opacity:1}
+.range-summary{display:flex;align-items:center;justify-content:center;text-align:center;min-height:40px;box-sizing:border-box;padding:9px 10px;margin:18px 0 0;background:#0b14214d;border:1px solid #ffffff08;border-radius:9px;color:#b7c9e2;font-size:11px;font-variant-numeric:tabular-nums;line-height:1.5}.range-footer{margin-top:16px;padding-top:0;border:0;gap:12px}.range-footer button{min-height:36px;font-size:12px;border-radius:9px;padding:8px 12px}.range-footer #range-clear{color:#a9bad1}.range-footer #range-clear:hover{color:#fff;background:#ffffff08}.range-footer #range-apply{min-width:102px;background:#648ff0;color:#fff;box-shadow:0 3px 10px #0002;font-weight:650}.range-footer #range-apply:hover:not(:disabled){background:#79a2ff}.range-footer #range-apply:disabled{opacity:1;background:#29394e;color:#73859f;box-shadow:none}
+.date-range-popover button:focus-visible,.date-range-popover select:focus-visible{outline:2px solid #9fc5ff;outline-offset:2px}
+:root[data-theme=light] .date-range-popover{background:#fff;color:#203047;box-shadow:0 20px 60px #1d355333;border-color:#ccd7e6}:root[data-theme=light] .range-month-nav,:root[data-theme=light] .range-summary{background:#f2f6fc;border-color:#e4ebf5}:root[data-theme=light] .range-month-nav select,:root[data-theme=light] .range-day{color:#263d5b}:root[data-theme=light] .range-day.other-month{color:#a3afbf}:root[data-theme=light] .range-day.range-start,:root[data-theme=light] .range-day.range-end{background:#517fe0;color:white}:root[data-theme=light] .range-summary{color:#516780}
+@media(prefers-reduced-motion:reduce){.range-day{transition:none}}
+
+/* Compact calendar; today remains distinct from the selected date range. */
+.date-range-popover{padding:15px;border-radius:15px}
+.range-heading{margin-bottom:12px}.range-heading strong{font-size:14px}.range-heading small{margin-top:3px;font-size:10px}
+.range-month-nav{padding:4px;margin-bottom:10px}.range-month-nav>button{height:28px}.range-month-nav select{height:28px}
+.range-weekdays{margin-bottom:4px}.range-days{row-gap:2px}.range-day{height:32px}
+.range-day.is-today{background:#82b0ff20;box-shadow:inset 0 0 0 1px #94bcff66;color:#bdd6ff;font-weight:800;border-radius:8px}
+.range-day.is-today:hover{background:#82b0ff35}.range-day.is-today::after{bottom:3px;width:3px;height:3px;left:calc(50% - 1.5px)}
+.range-day.is-today.in-range{background:#78a7ff2e;border-radius:0}
+.range-day.is-today.range-start,.range-day.is-today.range-end{background:#8bb5ff;color:#102440;box-shadow:inset 0 0 0 1px #d9e7ff99}
+.range-day.is-today.range-start{border-radius:8px 0 0 8px}.range-day.is-today.range-end{border-radius:0 8px 8px 0}.range-day.is-today.range-start.range-end,.range-day.is-today.range-start:not(.in-range){border-radius:8px}
+.range-summary{min-height:32px;padding:6px 8px;margin-top:11px;font-size:10px}.range-footer{margin-top:10px}.range-footer button{min-height:32px;padding:6px 10px}.range-footer #range-apply{min-width:90px}
+:root[data-theme=light] .range-day.is-today{background:#e5efff;color:#245db4;box-shadow:inset 0 0 0 1px #a8c6f2}:root[data-theme=light] .range-day.is-today.range-start,:root[data-theme=light] .range-day.is-today.range-end{background:#517fe0;color:#fff}
+@media(max-width:650px){.range-day{height:36px}}
+
+/* Fade only: the calendar contains fixed-position month/year menus. */
+.date-range-popover{max-width:calc(100vw - 24px);overscroll-behavior:contain;scrollbar-width:thin}
+.date-range-popover:not([hidden]){animation:calendar-reveal .16s ease-out}
+.date-range-toggle{transition:border-color .16s ease,box-shadow .16s ease}
+.date-range-toggle:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.date-range-toggle .range-chevron{transition:transform .16s ease}
+.date-range-toggle[aria-expanded=true] .range-chevron{transform:rotate(180deg)}
+.range-close,.range-month-nav>button,.range-footer button{transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}
+.range-footer #range-apply:active:not(:disabled){box-shadow:inset 0 2px 4px #12274b38}
+@media(hover:hover){.date-range-toggle:hover{border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}}
+@media(max-width:380px){
+ .range-month-nav .custom-select[data-select-id=range-month]{width:100px;max-width:100px}
+ .range-month-nav .custom-select[data-select-id=range-year]{width:62px;max-width:62px}
+ .range-month-nav>button{flex:0 0 28px;width:28px}
+}
+@keyframes calendar-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ .date-range-popover:not([hidden]){animation:none}
+ .date-range-toggle,.date-range-toggle .range-chevron,.range-close,.range-month-nav>button,.range-footer button{transition:none}
+}
+
+/* Calendar labels stay legible across theme and compact viewport sizes. */
+.range-summary{overflow-wrap:anywhere}
+:root[data-theme=light] .range-weekdays span,:root[data-theme=light] .range-heading small{color:#52657f}
+:root[data-theme=light] .range-close:hover,:root[data-theme=light] .range-month-nav>button:hover{background:#e6eef9;color:#203b60}
+:root[data-theme=light] .range-footer #range-clear{color:#52657f}
+:root[data-theme=light] .range-footer #range-clear:hover{background:#e6eef9;color:#203b60}

@@ -1,0 +1,80 @@
+/* Menus are rendered by the site instead of the operating system. */
+.custom-select{position:relative;min-width:0;max-width:100%}.custom-select>select[hidden]{display:none!important}.custom-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:42px;padding:0 11px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:7px;font-size:13px;text-align:left;cursor:pointer;box-sizing:border-box}.custom-select-value{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.custom-select-chevron{width:14px;height:14px;flex:0 0 14px;color:var(--muted);transition:transform .15s}.custom-select-trigger[aria-expanded=true]{border-color:var(--blue);box-shadow:0 0 0 3px #8cb9ff12}.custom-select-trigger[aria-expanded=true] .custom-select-chevron{transform:rotate(180deg)}.custom-select-trigger:disabled{opacity:.45;cursor:default}.custom-select[data-select-id=platform],.custom-select[data-select-id=engine],.custom-select[data-select-id=category]{width:154px}.custom-select[data-select-id=order]{width:190px}.custom-select-menu{position:fixed;z-index:100;min-width:100px;max-width:calc(100vw - 24px);padding:6px;border:1px solid #8ba5c96b;border-radius:10px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--panel);color:var(--text);box-shadow:0 12px 35px #0006;font-size:12px}.custom-select-menu[hidden]{display:none}.custom-select-option{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:34px;padding:8px 9px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:12px;line-height:1.3;text-align:left;cursor:pointer}.custom-select-option>span:first-child{min-width:0;overflow-wrap:anywhere}.custom-select-option.is-active{background:#8cb9ff1c}.custom-select-option[aria-selected=true]{color:var(--blue);background:#8cb9ff10;font-weight:650}.custom-select-option[aria-selected=true].is-active{background:#8cb9ff23}.custom-select-check{display:flex;align-items:center;flex:0 0 15px;opacity:0}.custom-select-check svg{width:15px;height:15px}.custom-select-option[aria-selected=true] .custom-select-check{opacity:1}.custom-select-option:disabled{opacity:.35;cursor:default}.custom-select-group{font-size:9px;font-weight:650;letter-spacing:.65px;text-transform:uppercase;color:var(--muted);padding:9px 9px 5px}.custom-select-menu [role=group]+[role=group]{margin-top:5px;border-top:1px solid var(--line)}.range-month-nav .custom-select-trigger{height:30px;font-size:12px;border:0;background:transparent;padding:0 4px;gap:5px}.range-month-nav .custom-select[data-select-id=range-month]{width:126px;max-width:126px}.range-month-nav .custom-select[data-select-id=range-year]{width:70px;max-width:70px}.range-month-nav .custom-select-chevron{width:12px;height:12px;flex-basis:12px}.setting-row .custom-select{width:145px;flex:0 0 145px}.setting-row .custom-select-trigger{font-size:12px;height:35px}:root[data-theme=light] .custom-select-menu{border-color:#98a8bd99;box-shadow:0 10px 30px #23364b24}@media(max-width:650px){.custom-select-trigger{font-size:12px}.setting-row .custom-select{width:125px;flex-basis:125px}}@media(prefers-reduced-motion:reduce){.custom-select-chevron{transition:none}}
+
+.developer-filters .custom-select{width:10.5rem;max-width:100%}
+.developer-filters .custom-select-trigger{height:40px}
+
+/* Featured chart choices retain their color in the menu and selected control. */
+.custom-select-option[data-accent=purple],.custom-select-trigger[data-accent=purple]{
+ color:#fff;background:linear-gradient(135deg,#a759f5,#7038c5);font-weight:700;
+ border-color:#c08aff;box-shadow:inset 0 0 0 1px #d4adff70,0 2px 10px #8c45df30;
+}
+.custom-select-option[data-accent=gold],.custom-select-trigger[data-accent=gold]{
+ color:#342006;background:linear-gradient(135deg,#ffe68c,#f1b535);font-weight:750;
+ border-color:#ffdd77;box-shadow:inset 0 0 0 1px #fff2bba6,0 2px 10px #eeb83c2b;
+}
+.custom-select-option[data-accent=purple].is-active,.custom-select-trigger[data-accent=purple]:hover{
+ background:linear-gradient(135deg,#b76dff,#8845df);color:#fff;
+}
+.custom-select-option[data-accent=gold].is-active,.custom-select-trigger[data-accent=gold]:hover{
+ background:linear-gradient(135deg,#fff0af,#ffc74b);color:#342006;
+}
+.custom-select-trigger[data-accent=purple] .custom-select-chevron,.custom-select-trigger[data-accent=gold] .custom-select-chevron{color:inherit}
+
+.custom-select-option[data-accent=green],.custom-select-trigger[data-accent=green]{
+ color:#083b27;background:linear-gradient(135deg,#8cf5b3,#35d68b);font-weight:750;
+ border-color:#9af7bd;box-shadow:inset 0 0 0 1px #c5ffdaa6,0 2px 10px #35d68b2b;
+}
+.custom-select-option[data-accent=green].is-active,.custom-select-trigger[data-accent=green]:hover{
+ background:linear-gradient(135deg,#b4ffd0,#51e99e);color:#083b27;
+}
+.custom-select-trigger[data-accent=green] .custom-select-chevron{color:inherit}
+
+/* Featured options retain crisp edges without outer glow. */
+.custom-select-option[data-accent=purple],.custom-select-option[data-accent=gold],.custom-select-option[data-accent=green]{
+ margin:0;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff40;
+}
+/* Small, consistent line icons for the featured chart choices. */
+.custom-select-option-label,.custom-select-trigger .custom-select-value{display:flex;align-items:center;gap:7px;min-width:0}
+.custom-select-option-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 16px;width:16px;height:16px}
+.custom-select-option-icon>svg{display:block;width:16px;height:16px}
+.custom-select-label{min-width:0}
+.custom-select-trigger .custom-select-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Category menu: compact, color-coded line artwork, with a clear selection. */
+.custom-select-menu[data-select-id=category]{padding:7px;border-radius:13px;box-shadow:0 16px 42px #0005,inset 0 1px 0 #ffffff08}
+.custom-select-menu[data-select-id=category] .custom-select-option{min-height:40px;padding:6px 9px;gap:10px;border-radius:8px;margin:1px 0}
+.custom-select-menu[data-select-id=category] .custom-select-option-label{gap:10px}
+.category-option-label .custom-select-option-icon{width:27px;height:27px;flex-basis:27px;border-radius:7px;color:var(--category-color);background:color-mix(in srgb,var(--category-color) 11%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--category-color) 17%,transparent)}
+.category-option-label .custom-select-option-icon>svg{width:17px;height:17px}
+.custom-select-menu[data-select-id=category] .custom-select-option[aria-selected=true]{background:color-mix(in srgb,var(--blue) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 22%,transparent)}
+.custom-select-menu[data-select-id=category] .custom-select-option.is-active{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.custom-select-menu[data-select-id=category] .custom-select-option[aria-selected=true].is-active{background:color-mix(in srgb,var(--blue) 20%,transparent)}
+.custom-select[data-select-id=category] .custom-select-value{gap:8px}
+.custom-select[data-select-id=category] .custom-select-trigger{padding-left:8px}
+.custom-select[data-select-id=category] .custom-select-option-icon{width:24px;height:24px;flex-basis:24px;border-radius:6px}
+:root[data-theme=light] .category-option-label .custom-select-option-icon{color:color-mix(in srgb,var(--category-color) 58%,#172c46)}
+
+/* Quiet feedback keeps long menus easy to scan without moving their anchors. */
+.custom-select-trigger{transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}
+.custom-select-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.custom-select-menu{scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent;scroll-padding-block:7px}
+.custom-select-menu:not([hidden]){animation:select-menu-reveal .14s ease-out}
+.custom-select-option{transition:background-color .12s ease,color .12s ease}
+.custom-select-option:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(hover:hover){
+ .custom-select-trigger:hover:not(:disabled){border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
+ .custom-select-option:not(:disabled):not([aria-selected=true]):hover{background-color:color-mix(in srgb,var(--blue) 12%,transparent)}
+}
+@keyframes select-menu-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ .custom-select-menu:not([hidden]){animation:none}
+ .custom-select-trigger,.custom-select-option{transition:none}
+}
+
+/* Keep option text, icon and selection marker in stable columns. */
+.custom-select-option-label{flex:1;line-height:1.4}
+.custom-select-check{justify-content:center;color:inherit}
+.custom-select-group{line-height:1.5;letter-spacing:.08em}
+.custom-select-menu{scrollbar-gutter:stable}
+@media(pointer:coarse){.custom-select-menu .custom-select-option{min-height:40px}}

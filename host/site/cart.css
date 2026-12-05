@@ -38,11 +38,15 @@
 .cart-remove svg{display:block;width:18px;height:18px;margin:0;pointer-events:none}
 .cart-dialog button:disabled{opacity:.5;cursor:wait}
 .cart-game:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
-.cart-remove:focus-visible,.cart-footer button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* Keep a row action’s focus ring inside the scroll area so it cannot be clipped. */
+.cart-remove:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.cart-footer button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.cart-game:focus-visible strong{color:var(--blue)}
+.cart-game:focus-visible .cart-open-icon{color:var(--blue);opacity:1}
 .cart-game:active .cart-art{translate:0 1px;box-shadow:0 1px 3px #0003}
 .cart-remove:active:not(:disabled){translate:0 1px;box-shadow:inset 0 1px 0 #ffffff0c,inset 0 -1px 0 #0002}
 @media(hover:hover) and (pointer:fine){
- .cart-game:hover strong,.cart-game:focus-visible strong{color:var(--blue)}
+ .cart-game:hover strong{color:var(--blue)}
  .cart-game:hover .cart-art{box-shadow:0 4px 12px #0004,0 0 0 2px color-mix(in srgb,var(--blue) 20%,transparent)}
  .cart-game:hover .cart-open-icon{color:var(--blue);opacity:1;translate:2px 0}
  .cart-remove:hover:not(:disabled){color:var(--red);border-color:color-mix(in srgb,var(--red) 55%,var(--line));background-color:color-mix(in srgb,var(--red) 12%,var(--panel));box-shadow:inset 0 1px 0 #ffffff12,inset 0 -2px 0 #0002,0 3px 8px #0002}
@@ -50,10 +54,11 @@
 
 .cart-empty{padding:32px 16px;text-align:center}
 .cart-empty>svg{box-sizing:content-box;width:38px;height:38px;padding:16px;border-radius:20px;color:#dba34b;background:#dba34b0d;border:1px solid #dba34b26}
-.cart-empty h3{font-size:17px;margin:16px 0 8px;letter-spacing:-.2px}
-.cart-empty p{font-size:12px;line-height:1.7;color:var(--muted);max-width:320px;margin:auto}
+.cart-empty h3{font-size:17px;line-height:1.35;margin:16px 0 8px;letter-spacing:-.2px;text-wrap:balance}
+.cart-empty p{font-size:12px;line-height:1.7;color:var(--muted);max-width:320px;margin:auto;text-wrap:pretty}
 .cart-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:16px;row-gap:5px;flex-shrink:0;border-top:1px solid var(--line);padding-top:12px;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.5}
-.cart-footer button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--blue);font:inherit;font-weight:600;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease}
+.cart-footer>span{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.cart-footer button{flex:none;margin-inline-start:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--blue);font:inherit;font-weight:600;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease}
 .cart-footer button svg{display:block;width:13px;height:13px;flex:none}
 @media(hover:hover) and (pointer:fine){.cart-footer button:hover{border-color:var(--blue);background:var(--hover)}}
 .cart-error{font-size:12px;color:#ffa7b4;line-height:1.5;margin:0 0 10px}
@@ -72,9 +77,21 @@
  .cart-item{gap:7px}
  .cart-open-icon{display:none}
  .cart-remove{flex-basis:44px;width:44px;height:44px}
- .cart-footer{font-size:9px}
+ .cart-footer{font-size:10px;column-gap:10px;row-gap:8px}
  .cart-empty{padding:24px 12px}
 }
+/* Keep short landscape windows usable without expanding the dropdown. */
+@media(max-height:520px){
+ .cart-dialog{padding-block:16px}
+ .cart-description{margin:7px 0 12px}
+ .cart-content{max-height:none}
+ .cart-empty{padding:18px 12px}
+ .cart-empty>svg{width:28px;height:28px;padding:10px;border-radius:14px}
+ .cart-empty h3{margin-top:12px}
+ .cart-footer{padding-top:9px;margin-top:6px}
+}
+:root[data-theme=light] .cart-heading small,:root[data-theme=light] .cart-heading h2 span{color:#85550d}
+:root[data-theme=light] .cart-empty>svg{color:#956019;border-color:#bc843d40;background:#bc843d0a}
 @keyframes cart-menu-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){
  .cart-dialog[open]{animation:none}

@@ -1,0 +1,38 @@
+.account-wrap{position:relative}.account-toggle{display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:50%;background:linear-gradient(145deg,#416caa,#273d60);border:1px solid #a2c1f35c;color:#eaf2ff;cursor:pointer;box-shadow:0 2px 8px #0002}.account-toggle:hover,.account-toggle[aria-expanded=true]{border-color:#a9cbff;box-shadow:0 0 0 3px #92b8f31a}.account-toggle svg{width:21px;height:21px}.account-menu{position:absolute;top:calc(100% + 13px);right:0;width:256px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 18px 50px #0007;z-index:70}.account-menu.hidden{display:none}.account-summary{display:flex;align-items:center;gap:11px;padding:13px 9px 17px;margin-bottom:4px;border-bottom:1px solid var(--line)}.account-summary strong{display:block;font-size:14px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-summary small{display:block;color:var(--muted);font-size:11px;margin-top:2px}.account-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#7eabec20;color:var(--blue)}.account-avatar svg{width:20px;height:20px}.account-menu .button{width:100%;display:flex;align-items:center;gap:11px;text-align:left;background:transparent;border:0;border-radius:7px;font-size:12px;padding:11px 10px;box-shadow:none}.account-menu .button.hidden{display:none}.account-menu .button:hover{background:var(--hover)}.account-menu .button>span,.account-menu .button>svg{width:17px;height:17px;flex:0 0 17px;font-size:17px;line-height:17px;text-align:center;color:var(--muted)}.account-menu .button small{margin-left:auto;color:var(--muted);font-size:11px}.account-separator{height:1px;background:var(--line);margin:6px 3px}.account-menu .account-signout{color:#f5a8ad}.settings-dialog{width:min(490px,calc(100vw - 32px));max-height:calc(100dvh - 48px);box-sizing:border-box;padding:25px;border:1px solid var(--line);border-radius:18px;color:var(--text);background:var(--panel)}.settings-dialog::backdrop{background:#080f2099;backdrop-filter:blur(8px)}.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.settings-heading small{font-size:9px;letter-spacing:1.5px;color:var(--blue);font-weight:700}.settings-heading h2{margin:4px 0;font-size:23px;letter-spacing:-.6px}.settings-close{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border:1px solid var(--line);border-radius:50%;padding:0;background:var(--input);color:var(--text);cursor:pointer}.settings-close svg{width:17px;height:17px}.settings-note{font-size:12px;color:var(--muted);margin:8px 0 15px}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 0;border-top:1px solid var(--line)}.setting-row strong{display:block;font-size:13px;font-weight:650}.setting-row small{display:block;font-size:11px;color:var(--muted);margin-top:3px}.setting-row select{font-size:12px;padding:7px 28px 7px 9px;max-width:150px;min-width:100px}.setting-row input[type=checkbox]{width:19px;height:19px;accent-color:#7ea5f3;flex:0 0 19px;cursor:pointer}.settings-saved{font-size:11px;color:var(--muted);text-align:right;margin-top:10px}:root[data-density=compact] .grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+@media(max-width:650px){:root[data-density=compact] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.account-menu{right:0;width:245px}.settings-dialog{padding:20px}.setting-row{gap:10px}.setting-row small{max-width:180px}.header-actions{margin-left:auto}header{flex-wrap:nowrap!important}.brand-name{font-size:16px;white-space:nowrap}.explorer-mark{width:30px;height:30px}}
+
+@media(max-width:440px){header{padding-left:12px;padding-right:12px}.brand-name{display:none}.header-actions{gap:6px}}
+
+.account-error{font-size:11px;line-height:1.5;color:var(--red);margin:6px 8px;padding:7px 0}.account-error[hidden]{display:none}
+
+/* The current ChatGPT plugin is private to the catalog owner. */
+.account-menu #account-chatgpt,.account-menu #account-chatgpt-note{display:none}
+body[data-role] .account-menu #account-chatgpt{display:flex;box-sizing:border-box;text-decoration:none;margin-top:7px}
+body[data-role] .account-menu #account-chatgpt-note{display:block;margin:7px 8px 10px;color:var(--muted);font-size:11px;line-height:1.5}
+.account-menu #account-chatgpt:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Header popovers share a quiet entrance and crisp keyboard focus. */
+.account-menu{box-sizing:border-box;max-width:calc(100vw - 28px);max-height:calc(100dvh - 100px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;box-shadow:0 16px 40px #0005,inset 0 1px 0 #ffffff08;transform-origin:top right}
+.account-menu:not(.hidden){animation:account-menu-enter 180ms cubic-bezier(.2,.75,.25,1)}
+.account-avatar{flex-shrink:0;box-shadow:inset 0 0 0 1px #8aafe51a}
+.account-menu .button{transition:background-color 150ms ease,border-color 150ms ease;color:var(--text)}
+.account-menu .account-signout{color:#f5a8ad}
+.account-menu .button:focus-visible,.account-toggle:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.account-menu .button:focus-visible{background:var(--hover)}
+@keyframes account-menu-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.account-menu:not(.hidden){animation:none}.account-menu .button{transition:none}}
+
+/* Keep account actions aligned as labels wrap, without widening the menu. */
+.account-summary{min-width:0;gap:10px}
+.account-summary>div:last-child{min-width:0;flex:1}
+.account-summary small{line-height:1.5;overflow-wrap:anywhere}
+.account-menu .button{box-sizing:border-box;min-height:40px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start}
+.account-menu .button>svg{display:block;align-self:center}
+.account-menu .button small{line-height:1.35;text-align:right;overflow-wrap:anywhere}
+.account-menu .button:not(:disabled):active{filter:brightness(.94)}
+.account-menu .button:disabled,.account-menu .button[aria-disabled=true]{opacity:.5;cursor:default;filter:none;transform:none}
+.account-menu .button:disabled:hover,.account-menu .button[aria-disabled=true]:hover{background:transparent}
+body[data-role] .account-menu #account-chatgpt-note{padding-left:2px;overflow-wrap:anywhere}
+.account-separator{margin-block:8px}
+.account-error{overflow-wrap:anywhere}
+@media(max-width:360px){.account-menu{padding:7px}.account-summary{padding:10px 8px 13px}.account-menu .button{gap:9px;padding:10px 9px}}

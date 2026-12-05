@@ -1,0 +1,29 @@
+.game-eyebrow .game-tags{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin-left:10px;vertical-align:middle;letter-spacing:normal;text-transform:none}
+.game-eyebrow .game-tag-primary{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;color:var(--green);font-size:11px;font-weight:650;letter-spacing:.15px}
+.tag-overflow-trigger{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;height:24px;padding:0 6px 0 8px;border:1px solid #6ddbbf45;border-radius:7px;background:#56bda015;color:#9de9ca;font:inherit;font-size:11px;font-weight:700;letter-spacing:0;cursor:pointer}
+.tag-overflow-trigger svg{width:12px;height:12px;opacity:.8}.tag-overflow-trigger:hover,.tag-overflow-trigger[aria-expanded=true]{background:#56bda02b;border-color:#7de7bd8c;color:#c2ffe6}.tag-overflow-trigger:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.game-tags-popover{position:fixed;inset:auto;margin:0;padding:13px;width:300px;max-width:calc(100vw - 24px);max-height:min(290px,calc(100dvh - 24px));overflow:auto;box-sizing:border-box;border:1px solid #829ab74a;border-radius:12px;background:var(--panel);color:var(--text);box-shadow:0 14px 35px #0006;font-family:inherit;scrollbar-width:thin}
+.game-tags-popover[hidden]{display:none}.game-tags-popover::backdrop{background:transparent}.game-tags-popover-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:600}.game-tags-popover-head b{display:grid;place-items:center;min-width:22px;height:20px;padding:0 5px;border:1px solid var(--line);border-radius:6px;background:var(--input);font-size:10px;font-variant-numeric:tabular-nums}
+.game-tags-popover ul{display:flex;flex-wrap:wrap;gap:7px;list-style:none;margin:0;padding:0}.game-tags-popover li{padding:5px 8px;border:1px solid #829ab72b;border-radius:6px;background:var(--input);font-size:12px;line-height:1.35;font-weight:500;overflow-wrap:anywhere}
+:root[data-theme=light] .tag-overflow-trigger{color:#167052;background:#31a27b0d;border-color:#23836540}:root[data-theme=light] .game-tags-popover{box-shadow:0 12px 30px #28395426}
+@media(max-width:650px){.game-eyebrow .game-tags{margin-left:0;gap:5px}.game-eyebrow .game-tag-primary{max-width:150px}.game-tags-popover{width:270px}}
+
+/* Quiet metadata chips, with a brief entrance only when their list opens. */
+.game-eyebrow .game-tags{min-width:0}
+.tag-overflow-trigger{font-variant-numeric:tabular-nums;transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+.game-tags-popover{overscroll-behavior:contain;scrollbar-color:#829ab766 transparent;box-shadow:inset 0 1px 0 #ffffff0d,0 14px 35px #0006}
+.game-tags-popover:not([hidden]){animation:syzoz-tags-enter .16s ease-out}
+.game-tags-popover-head{letter-spacing:.02em}
+.game-tags-popover li{border-radius:8px;box-shadow:inset 0 1px 0 #ffffff05}
+@keyframes syzoz-tags-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:380px){.game-eyebrow .game-tag-primary{max-width:125px}}
+@media(prefers-reduced-motion:reduce){.tag-overflow-trigger{transition:none}.game-tags-popover:not([hidden]){animation:none}}
+
+.tag-overflow-trigger{touch-action:manipulation}
+.tag-overflow-trigger:active{background:#56bda03b;border-color:#9de9ca}
+.tag-overflow-trigger[aria-expanded=true] svg{opacity:1}
+.game-tags-popover-head>span{min-width:0;overflow-wrap:anywhere}
+.game-tags-popover-head b{flex:none}
+.game-tags-popover li{max-width:100%;box-sizing:border-box}
+:root[data-theme=light] .tag-overflow-trigger:hover,:root[data-theme=light] .tag-overflow-trigger[aria-expanded=true]{background:#31a27b1f;border-color:#23836580;color:#125e46}
+:root[data-theme=light] .tag-overflow-trigger:active{background:#31a27b30}

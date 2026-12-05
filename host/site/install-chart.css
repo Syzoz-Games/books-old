@@ -76,3 +76,43 @@ dialog.game-detail .game-heading>.interactive-install-chart .install-plot>svg>li
  dialog.game-detail .game-heading>.interactive-install-chart .install-plot>svg{height:104px}
  dialog.game-detail .game-heading>.interactive-install-chart .install-history-note{font-size:10px}
 }
+
+/* Quiet controls and a readable inspection layer; plotted data stays still. */
+.interactive-install-chart .chart-heading strong{letter-spacing:-.25px}
+.interactive-install-chart .chart-periods button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.interactive-install-chart .chart-periods button,.interactive-install-chart .chart-export{transition:color .16s ease,border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+.interactive-install-chart .chart-export:not(:disabled):hover{background:#89f0d80d}
+.interactive-install-chart .chart-summary strong,.interactive-install-chart .install-tooltip strong{font-variant-numeric:tabular-nums}
+.interactive-install-chart .install-tooltip{border-color:#9dcabd66;box-shadow:0 8px 24px #0004,inset 0 1px 0 #ffffff0d;line-height:1.55}
+.interactive-install-chart .install-tooltip time{font-weight:600;letter-spacing:.1px}
+.interactive-install-chart .install-tooltip small{line-height:1.5}
+.interactive-install-chart .install-history-empty{border-radius:0 0 8px 8px}
+@media(max-width:420px){
+ .interactive-install-chart .chart-summary{gap:4px 12px}
+ .interactive-install-chart .chart-heading strong{min-width:0;overflow-wrap:anywhere}
+ .interactive-install-chart .chart-export{flex:0 0 auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .interactive-install-chart .chart-periods button,.interactive-install-chart .chart-export,
+ .interactive-install-chart .chart-switch-track,.interactive-install-chart .chart-switch-track i{transition:none}
+}
+
+/* Compact chart tools: selected range remains legible beside its data summary. */
+.interactive-install-chart .chart-periods{align-content:flex-start;row-gap:6px}
+.interactive-install-chart .chart-periods button{flex:0 0 auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+body .interactive-install-chart .chart-periods button:is([aria-pressed=true],[aria-checked=true]){border-color:#85c7bb;box-shadow:inset 0 1px 0 #ffffff24,inset 0 -2px 0 #193e40,0 0 0 1px #89f0d818}
+.interactive-install-chart .chart-export{flex:0 0 auto;font-weight:600}
+.interactive-install-chart .chart-export:disabled{border-color:var(--line);background:transparent;color:var(--muted)}
+.interactive-install-chart .chart-summary>div{flex-wrap:wrap;column-gap:6px;row-gap:0}
+.interactive-install-chart .chart-summary small{line-height:1.5}
+.interactive-install-chart .chart-summary strong{white-space:nowrap;letter-spacing:-.1px}
+.interactive-install-chart .install-tooltip span{min-width:0;flex-wrap:wrap;row-gap:2px}
+.interactive-install-chart .install-tooltip i{flex:0 0 6px}
+.interactive-install-chart .install-tooltip strong{white-space:nowrap}
+:root[data-theme=light] body .interactive-install-chart .chart-periods button:is([aria-pressed=true],[aria-checked=true]){border-color:#358976;box-shadow:inset 0 1px 0 #ffffff70,inset 0 -2px 0 #276b5d33,0 0 0 1px #35897615}
+@media(max-width:650px){
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading{align-items:center}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-heading strong{flex:1 1 160px}
+ dialog.game-detail .game-heading>.interactive-install-chart .chart-periods{row-gap:6px}
+ .interactive-install-chart .chart-summary{column-gap:14px;row-gap:4px}
+}

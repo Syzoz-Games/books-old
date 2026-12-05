@@ -51,3 +51,61 @@
 .notice-item.is-unread .notice-kicker::before{content:"";display:inline-block;width:5px;height:5px;margin:0 5px 1px 0;border-radius:50%;background:#f0647c;box-shadow:0 0 6px #f0647c35}
 @media(max-width:450px){.notifications-tool-actions{margin-left:0;width:100%}.notifications-tools>[data-notice-status]{padding-top:0}.notice-actions{flex-direction:column}.notice-game{gap:10px}.notice-art{width:48px;height:48px;flex-basis:48px}.notice-item{gap:8px;padding-inline:4px}.notice-actions .notice-read,.notice-actions .notice-dismiss{width:44px;height:44px;flex-basis:44px}.notice-actions svg{width:18px;height:18px}.notice-actions{gap:6px}.notice-item{padding-block:12px}}
 @media(prefers-reduced-motion:reduce){.notice-actions .notice-read,.notice-actions .notice-dismiss,.notifications-tool-actions button{transition:none}}
+
+/* Give the inbox a clear reading order without changing its dropdown behavior. */
+.notifications-dialog .notifications-tabs{gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--input)}
+.notifications-dialog .notifications-tabs .button{flex:1 1 auto;justify-content:center;min-height:34px;padding:6px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);box-shadow:none;transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,box-shadow 150ms ease}
+.notifications-dialog .notifications-tabs .button.active{color:var(--text);border-color:color-mix(in srgb,var(--blue) 40%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 17%,var(--panel)),color-mix(in srgb,var(--blue) 7%,var(--panel)));box-shadow:inset 0 1px 0 #ffffff0c,0 1px 3px #0002}
+.notifications-tabs span{min-width:19px;line-height:1.5;text-align:center;border:1px solid transparent}
+.notifications-tabs .active span{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 18%,transparent);background:color-mix(in srgb,var(--blue) 11%,var(--panel))}
+.notifications-tools{gap:8px 12px;padding-bottom:14px}
+.notifications-tools>[data-notice-status]{font-variant-numeric:tabular-nums}
+.notifications-tool-actions button{min-height:34px;font-size:11px;gap:6px;padding-inline:9px;box-shadow:inset 0 1px 0 #ffffff06}
+.notifications-tool-actions button svg{width:14px;height:14px}
+.notifications-tool-actions .notice-count{min-width:18px;font-size:10px;padding:2px 5px}
+.notifications-dialog .notice-item{border-radius:12px;transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+.notifications-dialog .notice-item.is-unread{background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 11%,var(--panel)),color-mix(in srgb,var(--blue) 3%,var(--panel)));border-color:color-mix(in srgb,var(--blue) 24%,var(--line));box-shadow:inset 2px 0 0 color-mix(in srgb,var(--blue) 75%,transparent);margin-bottom:7px}
+.notice-item:not(.is-unread) .notice-kicker{color:var(--muted);font-weight:550}
+.notice-item:not(.is-unread) .notice-game strong{font-weight:650}
+.notice-item.is-unread .notice-game strong{font-weight:750}
+.notice-game strong{line-height:1.4;letter-spacing:-.1px}
+.notice-kicker{line-height:1.45;letter-spacing:.15px}
+.notice-game time{margin-top:6px;line-height:1.4;font-variant-numeric:tabular-nums}
+.notice-art{border:1px solid color-mix(in srgb,var(--line) 70%,transparent);box-shadow:0 2px 5px #0002,inset 0 1px 0 #ffffff12}
+.notice-actions .notice-read,.notice-actions .notice-dismiss{box-shadow:inset 0 1px 0 #ffffff07,0 1px 2px #0001}
+.notice-item.is-unread .notice-read{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 30%,var(--line))}
+.notifications-empty{gap:0}
+.notifications-empty>svg{width:30px;height:30px;padding:19px;border-radius:20px;background:radial-gradient(ellipse at top,color-mix(in srgb,var(--blue) 15%,var(--panel)),var(--panel));border-color:color-mix(in srgb,var(--blue) 25%,var(--line));box-shadow:inset 0 1px 0 #ffffff0b,0 5px 18px #0001}
+.notifications-empty h3{line-height:1.4;margin-bottom:7px}
+.notifications-empty p{max-width:300px;text-wrap:pretty}
+.notifications-error{padding:9px 11px;border:1px solid color-mix(in srgb,var(--red) 24%,var(--line));border-radius:9px;background:color-mix(in srgb,var(--red) 6%,var(--panel));color:var(--red)}
+.notifications-footer{font-size:11px;gap:6px 14px;padding-top:12px;margin-top:12px}
+.notifications-footer button{min-height:30px;padding:4px 7px;border-radius:7px}
+@media(hover:hover){
+ .notifications-dialog .notifications-tabs .button:not(.active):hover{color:var(--text);background:var(--hover)}
+ .notifications-dialog .notice-item:hover,.notifications-dialog .notice-item:focus-within{border-color:color-mix(in srgb,var(--blue) 34%,var(--line));background:var(--hover)}
+ .notifications-dialog .notice-item.is-unread:hover,.notifications-dialog .notice-item.is-unread:focus-within{background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 15%,var(--panel)),var(--hover))}
+ .notifications-footer button:hover{background:var(--hover);text-decoration:none}
+}
+@media(max-width:650px){
+ .notifications-dialog .notifications-tabs{gap:3px;padding:3px}
+ .notifications-dialog .notifications-tabs .button,.notifications-tool-actions button,.notifications-footer button,.notice-unfollow,.notice-more{min-height:44px}
+ .notifications-dialog .notifications-tabs .button{padding-inline:8px}
+ .notifications-tool-actions{gap:7px}
+ .notifications-tool-actions button{font-size:11px;padding-inline:10px}
+ .notice-actions .notice-read,.notice-actions .notice-dismiss{width:44px;height:44px;flex-basis:44px}
+ .notice-actions svg{width:18px;height:18px}
+ .notifications-tools>[data-notice-status]{padding-top:0}
+ .notifications-tools{align-items:center}
+ .notifications-footer{padding-top:8px;margin-top:10px}
+}
+@media(max-width:450px){
+ .notifications-tool-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .notifications-tool-actions button{min-width:0;white-space:normal;padding-inline:6px}
+ .notifications-dialog .notifications-tabs .button{font-size:11px;gap:5px}
+ .notifications-tools{padding-top:12px;padding-bottom:12px}
+ .notice-game time{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .notifications-dialog .notifications-tabs .button,.notifications-dialog .notice-item{transition:none}
+}

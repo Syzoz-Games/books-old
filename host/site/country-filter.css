@@ -22,3 +22,17 @@
 @media(max-width:650px){.country-toggle{width:100%;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.country-menu{animation:none}.country-toggle .country-chevron{transition:none}}
 .country-field[hidden]{display:none!important}
+
+/* Country choices share the quiet selected state of the category menu. */
+.country-menu{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent;scroll-padding-block:8px}
+.country-menu-heading{font-size:9px;letter-spacing:.08em;text-transform:uppercase;line-height:1.5}
+.country-choice{gap:10px;border-radius:8px;line-height:1.4;transition:background-color .14s ease,box-shadow .14s ease}
+.country-choice:has(input:checked){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 22%,transparent)}
+.country-choice:focus-within{outline:2px solid var(--blue);outline-offset:-2px}
+.country-choice-copy{overflow-wrap:anywhere}
+.country-flag{display:grid;place-items:center;width:27px;min-height:27px;border-radius:7px;background:color-mix(in srgb,var(--muted) 9%,transparent)}
+.country-toggle,.country-done{transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+.country-toggle:focus-visible,.country-done:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.country-done{min-height:36px;font-weight:650;background:color-mix(in srgb,var(--blue) 12%,var(--input));border-color:color-mix(in srgb,var(--blue) 28%,var(--line))}
+.country-done:active{box-shadow:inset 0 2px 4px #0002}
+@media(prefers-reduced-motion:reduce){.country-choice,.country-toggle,.country-done{transition:none}}

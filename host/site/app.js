@@ -376,7 +376,17 @@ function syncDetailCatalogRow(data){
   if((node.dataset.package||node.querySelector('.table-title')?.dataset.package)!==data.package)continue;
   const grid=node.matches('.game-card'),template=document.createElement('template');
   template.innerHTML=grid?gameCard(game,index):'<table><tbody>'+tableRow(game,index)+'</tbody></table>';
-  node.replaceWith(template.content.querySelector(grid?'.game-card':'tr'));
+  const replacement=template.content.querySelector(grid?'.game-card':'tr');
+  // A detail refresh can repaint this card behind an open modal. Preserve its
+  // decoded artwork: lazy loading correctly pauses new background requests.
+  const imageSelector=grid?'.art img':'.table-icon';
+  const saved=node.querySelector(imageSelector),fresh=replacement.querySelector(imageSelector);
+  if(saved&&fresh&&saved.complete&&saved.naturalWidth>0&&
+     (saved.dataset.lazySrc||saved.getAttribute('src'))===(fresh.dataset.lazySrc||fresh.getAttribute('src'))&&
+     (saved.dataset.lazySrcset||saved.getAttribute('srcset')||'')===(fresh.dataset.lazySrcset||fresh.getAttribute('srcset')||'')){
+   saved.alt=fresh.alt;fresh.replaceWith(saved);
+  }
+  node.replaceWith(replacement);
  }
  observeCardMetrics(out);
 }

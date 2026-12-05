@@ -1,0 +1,43 @@
+.market-rating{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:3px 2px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;white-space:nowrap;cursor:pointer;line-height:1.25}.market-rating .rating-star{color:#ffca70}.market-rating b{font-size:14px}.market-rating small{font-size:8px;color:var(--muted);letter-spacing:.3px}.market-rating:hover,.market-rating[aria-expanded=true]{background:#d4b56d18;box-shadow:0 0 0 1px #e7bc6345}.market-rating:focus-visible{outline:2px solid var(--blue);outline-offset:3px}.card-metrics .card-rating{gap:0}.card-metrics .market-rating{gap:3px}.card-metrics .market-rating b{font-size:13px}.card-metrics .market-rating small{font-size:7px}.game-stats .market-rating-large{padding:4px 7px 4px 0;justify-content:flex-start;margin:4px 0}.game-stats .market-rating-large b{font-size:30px;font-weight:750;letter-spacing:-1px}.game-stats .market-rating-large .rating-star{font-size:25px}.game-stats .market-rating-large small{font-size:10px;margin-left:4px}
+.country-ratings-panel{position:fixed;inset:auto;margin:0;padding:15px;color:var(--text);background:#182230f5;border:1px solid #8faac04f;border-radius:13px;box-shadow:0 12px 45px #0006;backdrop-filter:blur(14px);z-index:10000;box-sizing:border-box;font-family:inherit;max-height:calc(100dvh - 24px);overflow:auto}.country-ratings-panel[hidden]{display:none}.country-ratings-panel::backdrop{background:transparent}.ratings-panel-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}.ratings-panel-head small{font-size:9px;letter-spacing:1px;color:var(--muted)}.ratings-panel-head strong{display:block;font-size:26px;line-height:1.3;margin-top:5px}.ratings-panel-head strong span{font-size:20px;color:#ffca70}.ratings-panel-head p{margin:2px 0 0;font-size:11px;color:var(--muted)}.ratings-close{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;padding:0;background:#809bb619;color:var(--text);border:1px solid #8298b53d;border-radius:50%;cursor:pointer}.ratings-close svg{width:14px;height:14px}.country-rating-row{display:grid;grid-template-columns:112px 1fr 34px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #9eb1c216;font-size:11px}.country-rating-row>b{text-align:right;color:#f7dc9b;font-size:12px}.country-rating-bar{height:4px;background:#c2ccd918;border-radius:3px;overflow:hidden}.country-rating-bar i{display:block;height:100%;background:#d7b96d;border-radius:3px}.ratings-method{font-size:10px;line-height:1.5;margin:11px 0 0;color:var(--muted)}.ratings-pending{padding:12px 0;font-size:12px}.country-rating-rows>p{font-size:12px;color:var(--muted)}:root[data-theme=light] .country-ratings-panel{background:#f6f9fff7;box-shadow:0 10px 35px #20324c26}:root[data-theme=light] .country-rating-row>b{color:#825d12}
+
+.rating-score-line{display:inline-flex;align-items:center;gap:4px}.game-stats .market-rating-large{display:inline-flex;flex-direction:row;align-items:center;gap:12px}.rating-stars{display:flex;align-items:center;gap:3px}.rating-star-cell{display:block;position:relative;width:20px;height:20px}.rating-star-cell>svg{fill:#78879b35}.rating-star-cell svg{display:block;width:20px;height:20px}.rating-star-cell>span{position:absolute;top:0;left:0;height:20px;overflow:hidden}.rating-star-cell>span svg{fill:#ffca70}.market-rating-large:hover{background:transparent;box-shadow:none}.market-rating-large:hover .rating-stars{filter:brightness(1.15)}
+
+/* Keep the rating widget independent of the surrounding stat typography. */
+.game-stats .market-rating-large span{margin:0;color:inherit;font-size:inherit;line-height:1}.game-stats .market-rating-large .rating-score-line{display:inline-flex;align-items:center;gap:5px}.game-stats .market-rating-large small{display:inline-block;align-self:center;margin:0;font-size:9px;letter-spacing:.3px;line-height:1;color:var(--muted)}.game-stats .market-rating-large .rating-stars{display:inline-flex;align-items:center;flex-wrap:nowrap;gap:3px;flex:0 0 auto}.game-stats .market-rating-large .rating-star-cell{display:block;position:relative;width:20px;height:20px;flex:0 0 20px}.game-stats .market-rating-large .rating-star-cell>span{display:block;position:absolute;top:0;left:0;height:20px;overflow:hidden}
+
+/* One low-score treatment for every platform and rating size. */
+.market-rating.rating-negative{--rating-negative:#ff7c86}
+.market-rating.rating-negative .market-rating-value,.market-rating.rating-negative .rating-star{color:var(--rating-negative)}
+.market-rating.rating-negative .rating-star-cell>span svg{fill:var(--rating-negative)}
+.market-rating.rating-negative:hover,.market-rating.rating-negative[aria-expanded=true]{background:#ff708518;box-shadow:0 0 0 1px #ff708545}
+.market-rating.rating-negative.market-rating-large:hover{background:transparent;box-shadow:none}
+:root[data-theme=light] .market-rating.rating-negative{--rating-negative:#c42d42}
+
+/* Country comparison keeps its gold scale and uses motion only on entry. */
+.market-rating{transition:background-color .16s ease,box-shadow .16s ease}
+.country-ratings-panel{max-width:calc(100vw - 24px);overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8195ad66 transparent;box-shadow:0 16px 44px #0005,inset 0 1px 0 #ffffff0c;animation:country-ratings-enter .16s ease-out}
+.ratings-panel-head>div{min-width:0}
+.ratings-panel-head strong{font-variant-numeric:tabular-nums;letter-spacing:-.4px;overflow-wrap:anywhere}
+.ratings-panel-head strong span{letter-spacing:0}
+.ratings-panel-head p,.ratings-method{line-height:1.6}
+.ratings-close{transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+.ratings-close:hover{background:#809bb633;border-color:#8298b580}
+.ratings-close:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.country-rating-row{grid-template-columns:minmax(0,112px) minmax(24px,1fr) 34px}
+.country-rating-row>span:first-child{min-width:0;overflow-wrap:anywhere;line-height:1.4}
+.country-rating-row>b{font-variant-numeric:tabular-nums}
+.country-rating-bar{height:5px;box-shadow:inset 0 1px 1px #0001}
+.country-rating-bar i{background:linear-gradient(90deg,#c6a65f,#e1c77e)}
+.ratings-method{padding-top:10px;border-top:1px solid var(--line)}
+@keyframes country-ratings-enter{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:420px){.country-ratings-panel{padding:13px}.ratings-panel-head strong{font-size:23px}.ratings-panel-head strong span{font-size:16px}.country-rating-row{gap:8px}}
+@media(prefers-reduced-motion:reduce){.country-ratings-panel{animation:none}.market-rating,.ratings-close{transition:none}}
+
+/* Country comparison values remain aligned when labels wrap. */
+.country-rating-row{min-height:32px;box-sizing:border-box}
+.country-rating-row>b{white-space:nowrap}
+.ratings-panel-head small{line-height:1.5;font-weight:650}
+:root[data-theme=light] .country-rating-bar{background:#273e5b12}
+:root[data-theme=light] .ratings-close:hover{background:#dce7f5;border-color:#91a8c8}
+@media(max-width:360px){.country-rating-row{grid-template-columns:minmax(0,1fr) minmax(30px,.7fr) 30px;gap:6px}}

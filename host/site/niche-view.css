@@ -16,3 +16,28 @@
 
 /* Group cards use their own layout; preserve the saved grid/table preference. */
 #grid-view:disabled,#table-view:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.35);transform:none}
+
+/* Keep grouped results calm, readable and keyboard-accessible. */
+.catalog-niche-groups .tf-related{cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease}
+.catalog-niche-groups .tf-related:focus-visible{outline:2px solid var(--blue,#83b7ff);outline-offset:4px}
+.catalog-niche-groups .tf-related-head h3{letter-spacing:-.02em;text-wrap:balance}
+.catalog-niche-groups .tf-group-count{display:inline-block;vertical-align:middle;padding:2px 7px;border:1px solid hsl(var(--group-hue) 35% 65% / .22);border-radius:999px;background:hsl(var(--group-hue) 40% 60% / .09);font-size:11px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums;letter-spacing:0}
+.catalog-niche-groups .tf-group-scope{line-height:1.5;letter-spacing:.015em}
+.catalog-niche-groups .tf-tile-name{line-height:1.35}
+.catalog-niche-pages{gap:12px}
+.catalog-niche-pages span{font-variant-numeric:tabular-nums;text-align:center;line-height:1.5;padding:3px 7px}
+.catalog-niche-pages .button{min-height:36px;border-radius:10px;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+.catalog-niche-pages .button:focus-visible{outline:2px solid var(--blue,#83b7ff);outline-offset:3px}
+.catalog-niche-pages .button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+@media(hover:hover) and (pointer:fine){
+ .catalog-niche-groups .tf-related:hover{border-color:hsl(var(--group-hue) 55% 65% / .65);box-shadow:0 6px 20px #0000001a,inset 0 1px 0 #ffffff0c}
+}
+@media(max-width:420px){.catalog-niche-pages{gap:8px}.catalog-niche-pages span{order:-1;width:100%}.catalog-niche-pages .button{flex:1;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){.catalog-niche-groups .tf-related,.catalog-niche-pages .button{transition:none}}
+
+/* Group-only status surfaces retain the same density as catalog controls. */
+#niche-status{line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.catalog-niche-groups .tf-related-head>div{min-width:0;max-width:100%}
+.catalog-niche-groups>.empty{grid-column:1/-1;padding:24px 18px;border:1px dashed color-mix(in srgb,var(--muted,#a9b8cf) 25%,transparent);border-radius:14px;background:color-mix(in srgb,var(--panel,#1b2230) 65%,transparent);color:var(--muted,#a9b8cf);line-height:1.6;text-align:center}
+.niche-view-switch:has(input:focus-visible),#niche-all-control:has(input:focus-visible){outline:2px solid var(--blue,#83b7ff);outline-offset:3px;border-radius:10px}
+@media(max-width:650px){.niche-view-switch,#niche-all-control{max-width:100%;min-width:0}.catalog-niche-groups .tf-group-scope{overflow-wrap:anywhere}}

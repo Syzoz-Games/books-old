@@ -1,0 +1,43 @@
+/* Immediate structure while network requests fill in the content. */
+.skeleton{background:linear-gradient(100deg,#8aacc00c 20%,#9fbed31c 50%,#8aacc00c 80%);background-size:100% 100%;animation:skeleton-breathe 1.9s ease-in-out infinite;border-radius:6px}.skeleton-card{padding:9px;border:1px solid #7790ac25;border-radius:14px;background:#182435;pointer-events:none}.skeleton-art{height:auto;aspect-ratio:1;border-radius:9px;margin-bottom:15px}.skeleton-line{height:12px;margin:9px 4px}.skeleton-line.short{width:55%}.detail-pending .game-heading{margin-bottom:25px}.detail-pending .game-stats{margin-bottom:25px}.detail-pending-status{color:var(--muted);font-size:12px;margin-bottom:15px;display:flex;align-items:center;gap:8px}.detail-pending-status .detail-spinner{width:13px;height:13px;margin:0}.skeleton-shots{display:flex;gap:14px;overflow:hidden}.skeleton-shots>div{height:250px;width:140px;flex:0 0 140px}.pending-description{height:12px;margin-top:14px;width:90%}#results{transition:opacity .16s ease-out}#results[aria-busy=true]:not(:empty){opacity:.7}#count{display:flex;align-items:center;gap:8px}
+@keyframes skeleton-breathe{0%,100%{opacity:.72}50%{opacity:1}}@keyframes loading-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.skeleton,body.catalog-loading #count::before{animation:none}}
+.image-viewer .viewer-images{display:flex;align-items:center;justify-content:center;gap:18px;max-width:100%;height:calc(100dvh - 142px)}.image-viewer .viewer-images img{display:block;min-width:0;height:100%;max-height:100%;max-width:100%;width:auto;object-fit:contain}.image-viewer.portrait-pair .viewer-images img{max-width:calc(50% - 9px)}.image-viewer .viewer-frame{max-width:100%;height:auto}.image-viewer figure{gap:12px}.image-viewer .viewer-close{top:-16px;right:-16px}.image-viewer .viewer-prev,.image-viewer .viewer-next{top:calc(50% - 22px)}@media(max-width:650px){.image-viewer .viewer-images{height:calc(100dvh - 175px);gap:10px}.image-viewer.portrait-pair .viewer-images img{max-width:calc(50% - 5px)}.image-viewer .viewer-prev,.image-viewer .viewer-next{top:auto;bottom:-58px}.image-viewer .viewer-close{right:-3px;top:-44px}}
+
+.loading-dots{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;height:22px;vertical-align:middle}.loading-dots i{display:block;width:5px;height:5px;border-radius:50%;background:#9fc8ff;opacity:.4;animation:loading-dots 1.2s ease-in-out infinite}.loading-dots i:nth-child(2){animation-delay:.15s}.loading-dots i:nth-child(3){animation-delay:.3s}@keyframes loading-dots{0%,65%,100%{transform:scale(.65);opacity:.35}30%{transform:scale(1.3);opacity:1}}@media(prefers-reduced-motion:reduce){.loading-dots i{animation:none;opacity:.75}}
+
+.image-viewer .viewer-close{position:fixed;top:18px;right:22px;width:42px;height:42px;background:#1c2b42ed;border-color:#c3d7f299;box-shadow:0 3px 15px #0007;color:#fff;z-index:5}.image-viewer .viewer-close:hover{background:#344d70;border-color:#fff}.image-viewer .viewer-close svg{width:22px;height:22px}@media(max-width:650px){.image-viewer .viewer-close{top:12px;right:14px;width:36px;height:36px}}
+
+.image-viewer .viewer-frame,.image-viewer .viewer-images{pointer-events:none}.image-viewer .viewer-images img,.image-viewer button,.image-viewer figcaption{pointer-events:auto}.viewer-top-margin{position:fixed;top:0;left:0;width:calc(100% - 80px);height:48px;cursor:zoom-out;z-index:1}
+
+/* Keep placeholders opaque; only dim existing results during a refresh. */
+#results[aria-busy=true]:has(>.skeleton-card){opacity:1}
+.skeleton-card .skeleton{background-image:linear-gradient(100deg,#223247 20%,#2d4057 50%,#223247 80%)}
+
+/* The screenshot stage temporarily replaces the game popup, with one backdrop. */
+dialog.game-detail:has(>.image-viewer[open]){background:transparent;border-color:transparent;box-shadow:none}
+dialog.game-detail:has(>.image-viewer[open])>:not(.image-viewer){opacity:0;pointer-events:none}
+dialog.game-detail:has(>.image-viewer[open])::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+body:has(dialog.image-viewer[open]) .popup-scrollbar{opacity:0;pointer-events:none}
+
+/* Quiet loading feedback, without moving every placeholder background. */
+.detail-pending-status{line-height:1.5;letter-spacing:.01em}
+.loading-dots i{background:var(--blue,#9fc8ff)}
+.image-viewer .viewer-close{transition:background-color .16s ease,border-color .16s ease,transform .16s ease}
+.image-viewer .viewer-close:active{transform:scale(.94)}
+.image-viewer .viewer-close:focus-visible{outline:2px solid var(--blue,#9fc8ff);outline-offset:4px}
+@media(prefers-reduced-motion:reduce){
+  #results,.image-viewer .viewer-close{transition:none}
+  .image-viewer .viewer-close:active{transform:none}
+  .skeleton{opacity:1}
+  .detail-pending-status .detail-spinner{animation:none}
+}
+
+/* Keep loading and failure feedback readable within the existing surfaces. */
+#results>.empty{grid-column:1/-1;box-sizing:border-box;padding:32px 20px;border:1px dashed var(--line,#354055);border-radius:14px;background:color-mix(in srgb,var(--panel,#1a202c) 70%,transparent);color:var(--muted,#acb9cc);line-height:1.6;text-align:center;overflow-wrap:anywhere}
+#results>.empty.error-text{border-style:solid;border-color:color-mix(in srgb,var(--red,#ff9c9c) 30%,var(--line,#354055));color:var(--red,#ff9c9c)}
+.detail-pending-status .loading-dots{justify-content:flex-start}
+.pending-description:last-child{width:62%}
+:root[data-theme=light] .skeleton-card{background:var(--panel,#eef3f9);border-color:var(--line,#cad5e3)}
+:root[data-theme=light] .skeleton-card .skeleton{background-image:linear-gradient(100deg,#dce5ef 20%,#cbd8e7 50%,#dce5ef 80%)}
+.image-viewer :is(.viewer-prev,.viewer-next):focus-visible{outline:2px solid var(--blue,#9fc8ff);outline-offset:4px}
+.image-viewer figcaption{font-variant-numeric:tabular-nums;line-height:1.4;border:1px solid #c3d7f226;box-shadow:0 2px 8px #0002}

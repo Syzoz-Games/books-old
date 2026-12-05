@@ -23,3 +23,18 @@
 #results .game-card .card-title[data-card-title-scroll]::-webkit-scrollbar{display:none}
 #results .game-card .card-title.is-title-scrolled{text-overflow:clip}
 #results .game-card .card-title[data-card-title-scroll]:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:3px}
+
+/* Navigation feedback stays local; the glass header never shifts on hover. */
+.back-to-top{transition:background-color .16s ease,border-color .16s ease,transform .18s ease;bottom:max(22px,env(safe-area-inset-bottom))}
+.back-to-top svg{transition:transform .18s ease}
+@media(hover:hover) and (pointer:fine){.back-to-top:hover svg{transform:translateY(-2px)}}
+.back-to-top:active{transform:scale(.96)}
+.explorer-page>header .header-actions>.button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+@media(max-width:650px){.back-to-top{bottom:max(14px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.back-to-top,.back-to-top svg{transition:none}.back-to-top:active,.back-to-top:hover svg{transform:none}}
+
+/* Keep navigation feedback visible without moving the sticky header. */
+.explorer-page>header .header-actions>.button:active{background:#8cb9ff26;border-color:#a7caff80}
+.back-to-top{touch-action:manipulation}
+:root[data-theme=light] .back-to-top{background:#e0ebfc;color:#274f83;border-color:#7b9fcd;box-shadow:0 5px 18px #27384b1c}
+:root[data-theme=light] .back-to-top:hover{background:#d3e3fa}

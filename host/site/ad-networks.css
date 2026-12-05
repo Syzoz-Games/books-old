@@ -163,3 +163,26 @@ dialog.game-detail .revenue-locked-preview{overflow:hidden;border-radius:inherit
  dialog.game-detail .game-stats{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
  dialog.game-detail .game-stats>div{padding-inline:8px}
 }
+
+/* Clear status hierarchy and restrained feedback on external network links. */
+.ad-networks-status{font-variant-numeric:tabular-nums;line-height:1.4}
+.ad-network-counts span{font-variant-numeric:tabular-nums;line-height:1.4}
+.ad-network-link-arrow{transition:opacity .16s ease,transform .16s ease}
+.ad-networks-grid{scroll-padding-inline:2px}
+.ad-networks-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+.ad-networks-footer a{text-underline-offset:3px;text-decoration-thickness:1px}
+.ad-networks-footer a:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:3px}
+@media(hover:hover) and (pointer:fine){a.ad-network-card:hover .ad-network-link-arrow{transform:translate(1px,-1px)}}
+@media(max-width:650px){.ad-networks-heading{min-width:0}.ad-networks-heading>div{min-width:0}.ad-networks-heading p{overflow-wrap:anywhere}.ad-networks-status{max-width:100%;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){.ad-network-link-arrow{transition:none}a.ad-network-card:hover .ad-network-link-arrow{transform:none}}
+
+/* The horizontal shelf is keyboard-scrollable as well as draggable. */
+.ad-networks-grid:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:8px}
+a.ad-network-card:focus-visible .ad-network-link-arrow{opacity:1}
+a.ad-network-card:active{box-shadow:inset 0 1px 6px #0003;border-color:#dce9ff9c}
+.ad-network-declared{line-height:1.4}
+.ad-network-declared:before{flex:none}
+.ad-networks-heading>div{min-width:0}
+.ad-networks-footer time{font-variant-numeric:tabular-nums}
+.ad-networks-footer .button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+@media(forced-colors:active){.ad-network-declared:before{background:CanvasText}.ad-network-card{border-color:ButtonText}.ad-network-link-arrow{color:LinkText}}

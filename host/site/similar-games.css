@@ -68,3 +68,17 @@
 /* Play is an intentionally inactive placeholder, with the same raised glass finish. */
 .game-action-tile.play-action{--face:#a33f78;--light:#db7bb1;--edge:#69294e;--rim:#f2b0d6}
 
+
+/* Disabled dock actions remain visible while their game data is loading. */
+.game-action-tile:disabled{opacity:.62;filter:saturate(.45);cursor:default;transform:none;text-shadow:none}
+.game-action-tile:disabled::before{opacity:.45}
+.game-action-tile[aria-busy=true]{cursor:progress}
+@media(hover:none){.game-action-tile:hover:not(:disabled){transform:none;filter:none}}
+@media(prefers-reduced-motion:reduce){.game-action-tile:hover:not(:disabled),.game-action-tile:active:not(:disabled),#detail>.close:active{transform:none}}
+
+/* Keep the action text and keyboard ring clear at every dock size. */
+.game-action-tile{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.game-action-tile>span{position:relative;z-index:1;max-width:100%;text-wrap:balance}
+.game-action-tile:focus-visible{outline:2px solid #fff;outline-offset:4px;box-shadow:inset 0 1px 1px #ffffff30,inset 0 -4px 0 var(--edge),0 0 0 7px #111722b3,0 10px 20px #0005}
+.game-action-tile[aria-busy=true]>span{opacity:.8}
+@media(max-width:600px){.game-action-dock.is-below .game-action-tile:focus-visible{outline-offset:2px}}
