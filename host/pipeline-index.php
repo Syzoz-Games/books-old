@@ -13,7 +13,9 @@ function pipeline_index_step(int $cycle):array {
  $lock=v2_maintenance_lock();if($lock===null)return ['state'=>'busy'];
  try{
   $run=pipeline_capture_index($cycle);if($run['state']==='ready')return ['state'=>'ready','cycle'=>$cycle];
-  $search=v2_search_sync(10,$cycle);$deadline=microtime(true)+5;$growth=0;do{$n=v2_growth_maintain(200,(int)$run['captured_at']);$growth+=$n;}while($n>0&&microtime(true)<$deadline);
+  // Keep the combined search/growth pass below the controller's 50-second
+  // request limit, while giving the captured growth backlog useful CPU time.
+  $search=v2_search_sync(10,$cycle);$deadline=microtime(true)+20;$growth=0;do{$n=v2_growth_maintain(200,(int)$run['captured_at']);$growth+=$n;}while($n>0&&microtime(true)<$deadline);
   $d=catalog_v2_db();$q=$d->prepare('SELECT COUNT(*) FROM install_history_state WHERE growth_refresh_at<=?');$q->execute([$run['captured_at']]);$pendingGrowth=(int)$q->fetchColumn();
   $ready=$search['state']==='ready'&&$pendingGrowth===0;
   if($ready)$d->prepare("UPDATE pipeline_index_runs SET state='ready',completed_at=? WHERE cycle_id=?")->execute([time(),$cycle]);

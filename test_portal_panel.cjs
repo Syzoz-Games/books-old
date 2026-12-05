@@ -6,6 +6,8 @@ assert.equal(safeRunUrl('https://github.com.evil.test/Syzoz-Games/books-old/acti
 assert.equal(safeRunUrl('https://x:y@github.com/Syzoz-Games/books-old/actions/runs/1'),null);
 assert.equal(safeRunUrl('https://github.com/Syzoz-Games/books-old/actions/runs/47'),'https://github.com/Syzoz-Games/books-old/actions/runs/47');
 assert.equal(stageState({state:'running'},true),'paused');assert.equal(stageState({state:'done'},true),'complete');
+assert.deepEqual(stageModel('index',{state:'running',pending_items:134842,search_pending:0,growth_pending:134842},false).metrics,[['Pending index items','134,842'],['Stage','Updating install growth']]);
+assert.equal(stageModel('index',{state:'running',search_pending:2,growth_pending:5},false).metrics[1][1],'Updating search');
 assert.equal(stageModel('google_play',{state:'pending',discovery:{pages_total:null,pages_done:0}},false).progress,null);
 assert.equal(stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.find(r=>r[0]==='Saved-game scan')[1],'In progress');
 assert(!stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.some(r=>r[1]==='100,000'));

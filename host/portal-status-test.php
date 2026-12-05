@@ -19,7 +19,8 @@ foreach([
  'pipeline_ranking_receipts'=>'cycle_id INT',
  'pipeline_owner_runs'=>'cycle_id INT,state TEXT,next_page INT,observed_rows INT,updated_rows INT',
  'pipeline_index_runs'=>'cycle_id INT,state TEXT,captured_at INT,completed_at INT',
- 'pipeline_index_items'=>'cycle_id INT'
+ 'pipeline_index_items'=>'cycle_id INT',
+ 'install_history_state'=>'game_id INT,growth_refresh_at INT'
 ] as $table=>$columns)$d->exec("CREATE TABLE $table($columns)");
 $d->exec('INSERT INTO pipeline_control VALUES(1,NULL,1)');$r=management_pipeline_status($d);check_portal($r['paused']&&$r['cycle']===null&&$r['stages']['google_play']['state']==='pending','Idle state');
 $d->exec("INSERT INTO pipeline_cycles VALUES(47,'play',1000,NULL); UPDATE pipeline_control SET active_cycle=47,paused=0; INSERT INTO pipeline_stages VALUES(47,'google_play',0,100000,1500000); INSERT INTO pipeline_discovery_plans VALUES(47,'google_play',88105); INSERT INTO pipeline_discovery_pages VALUES(47,'google_play',39,39),(47,'google_play',25,50); INSERT INTO pipeline_batches VALUES(47,'google_play','done'),(47,'google_play','done'),(47,'google_play','leased'); INSERT INTO pipeline_observation_issues VALUES(47,'google_play'); INSERT INTO pipeline_runs VALUES(47,'google_play','fixture-sha','47161592168',1,1000)");
@@ -29,6 +30,8 @@ $pending=management_pipeline_status($d,['state'=>'retry_backoff','run_conclusion
 $d->exec("UPDATE pipeline_control SET paused=1; UPDATE pipeline_runs SET run_id='javascript:alert(1)'");$r=management_pipeline_status($d);check_portal($r['paused']&&$r['stages']['google_play']['state']==='running'&&$r['stages']['google_play']['run']['url']===null,'Paused state retains stage; invalid link suppressed');
 $d->exec("UPDATE pipeline_control SET paused=0; UPDATE pipeline_cycles SET state='steam'; INSERT INTO pipeline_ranking_receipts VALUES(47),(47),(47); INSERT INTO pipeline_owner_runs VALUES(47,'done',55,50000,45000)");$r=management_pipeline_status($d);check_portal($r['stages']['google_play']['state']==='done'&&$r['stages']['steam']['state']==='running'&&$r['stages']['steam']['rankings']['completed']===3,'Steam stage');
 $d->exec("UPDATE pipeline_cycles SET state='index'; INSERT INTO pipeline_index_runs VALUES(47,'pending',2000,NULL); INSERT INTO pipeline_index_items VALUES(47),(47)");$r=management_pipeline_status($d);check_portal($r['stages']['index']['pending_items']===2&&$r['stages']['index']['state']==='running','Index pending');
+$d->exec('DELETE FROM pipeline_index_items; INSERT INTO install_history_state VALUES(1,1999),(2,2000),(3,2001)');
+$r=management_pipeline_status($d);check_portal($r['stages']['index']['pending_items']===2&&$r['stages']['index']['search_pending']===0&&$r['stages']['index']['growth_pending']===2,'Growth backlog hidden or newer work counted');
 $d->exec("UPDATE pipeline_cycles SET state='done',completed_at=3000; UPDATE pipeline_control SET active_cycle=NULL; UPDATE pipeline_index_runs SET state='ready',completed_at=3000; DELETE FROM pipeline_index_items");$r=management_pipeline_status($d);check_portal($r['active_cycle']===null&&$r['cycle']['id']===47&&$r['stages']['index']['state']==='done','Latest completed cycle');
 check_portal(!isset($r['stages']['steam']['owners']),'Retired ownership lane displayed');
 foreach($d->reads as $sql){check_portal(!str_contains($sql,'pipeline_owner_runs'),'Retired ownership state queried');check_portal(!str_contains($sql,'SELECT *'),'No wildcard document reads');check_portal(!preg_match('/\bFROM (games|catalog_cards|store_details)\b/',$sql),'No game document reads');}

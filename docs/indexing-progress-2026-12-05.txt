@@ -1,0 +1,38 @@
+Cycle 48 indexing delay — 2026-12-05
+
+Confirmed live: search_pending=0, growth_pending=134842. The pipeline was
+progressing, not deadlocked. Its finite indexing snapshot was captured at
+1796437212; install-history growth calculations at/before that cutoff still
+had to finish before starting the next cycle.
+
+Two defects in operation/reporting:
+- The portal's "Pending index items" counted only pipeline_index_items,
+  omitting install_history_state rows due at the captured cutoff.
+- The scheduler ran once every five minutes and the index step allowed only
+  five seconds for growth work, roughly 4000–4600 rows per scheduled pass.
+
+Changes deployed:
+- Portal pending_items now sums search_pending and growth_pending. The query
+  uses the same captured cutoff as the worker and excludes newly due work.
+  Completed snapshots remain complete. The stage label identifies search,
+  install-growth processing, or completion checking.
+- Growth receives 20 seconds per pass, in the existing 200-row transactions.
+  Search retains its 10-second limit; the controller retains its 50-second
+  subprocess timeout, maintenance lock and scheduler lock.
+- Only the pipeline_scheduler.py crontab entry now runs every minute. Other
+  cron entries are unchanged. No progress reset or full rebuild was performed.
+- One observed new pass processed 19200 growth rows, reducing pending work
+  to 111642. Further progress is owned by the normal scheduler.
+
+Backup:
+/home/syzondmr/catalog-pipeline-release/index-cadence-20261205/backup
+Includes all four replaced files and the previous crontab.
+
+Validation:
+- PHP portal status regression reproduces search=0/growth>0 and verifies the
+  finite cutoff; passes with read-only queries against in-memory SQLite.
+- Node portal tests pass, including the visible growth count/stage label.
+- 26 scheduler tests pass; 8 unrelated portal authentication tests require
+  an explicit production-guard fixture and were skipped (auth code unchanged).
+- PHP lint, git diff --check, live file hashes, public JS hash, deployed status
+  projection, and installed cron cadence verified.

@@ -19,7 +19,8 @@
     const model = {state, label:{complete:'Completed',paused:'Paused',running:provider === 'index' ? 'Indexing' : 'Active stage',waiting:'Waiting'}[state],metrics:[],progress:null,run:null,deferred:0};
     if (provider === 'index') {
       model.metrics.push(['Pending index items',number(stage.pending_items)]);
-      model.metrics.push(['Stage',stage.state === 'done' ? 'Complete' : stage.state === 'running' ? 'Processing saved changes' : 'After Google Play and Steam']);
+      const work = count(stage.search_pending) > 0 ? 'Updating search' : count(stage.growth_pending) > 0 ? 'Updating install growth' : 'Checking completion';
+      model.metrics.push(['Stage',stage.state === 'done' ? 'Complete' : stage.state === 'running' ? work : 'After Google Play and Steam']);
       return model;
     }
     const discovery = stage.discovery || {}, refresh = stage.refresh || {};

@@ -29,7 +29,7 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
         $result['stages'][$provider]=['state'=>'pending','workers'=>60,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
     }
     $result['stages']['steam']['rankings']=['completed'=>0,'total'=>3];
-    $result['stages']['index']=['state'=>'pending','pending_items'=>null,'captured_at'=>null,'completed_at'=>null];
+    $result['stages']['index']=['state'=>'pending','pending_items'=>null,'search_pending'=>null,'growth_pending'=>null,'captured_at'=>null,'completed_at'=>null];
     if(!$cycle)return $result;
     $id=$cycle['id'];$position=array_search($cycle['state'],['play','steam','index','done'],true);
     foreach(['google_play','steam','index'] as $i=>$provider)$result['stages'][$provider]['state']=$position>$i?'done':($position===$i?'running':'pending');
@@ -54,7 +54,16 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     }
     $result['stages']['steam']['rankings']['completed']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_ranking_receipts WHERE cycle_id=?',[$id])[0]['n']??0);
     $index=$fetch('SELECT state,captured_at,completed_at FROM pipeline_index_runs WHERE cycle_id=?',[$id])[0]??null;
-    if($index){$result['stages']['index']['pending_items']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_index_items WHERE cycle_id=?',[$id])[0]['n']??0);foreach(['captured_at','completed_at'] as $key)$result['stages']['index'][$key]=$index[$key]===null?null:(int)$index[$key];if($index['state']==='ready')$result['stages']['index']['state']='done';}
+    if($index){
+        $stage=&$result['stages']['index'];
+        $stage['search_pending']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_index_items WHERE cycle_id=?',[$id])[0]['n']??0);
+        // Match the finite cutoff used by the worker, not newly due work.
+        $stage['growth_pending']=$index['state']==='ready'?0:(int)($fetch('SELECT COUNT(*) n FROM install_history_state WHERE growth_refresh_at<=?',[(int)$index['captured_at']])[0]['n']??0);
+        $stage['pending_items']=$stage['search_pending']+$stage['growth_pending'];
+        foreach(['captured_at','completed_at'] as $key)$stage[$key]=$index[$key]===null?null:(int)$index[$key];
+        if($index['state']==='ready')$stage['state']='done';
+        unset($stage);
+    }
     // A new dispatch supersedes the previous run's retry report immediately.
     $provider=match($cycle['state']){'play'=>'google_play','steam'=>'steam',default=>null};
     $run=$provider===null?null:$result['stages'][$provider]['run'];
