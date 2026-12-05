@@ -1,5 +1,44 @@
 # Cycle 50 refresh stall — 2026-12-05
 
+## Confirmed root cause
+
+The fresh restart superseded cycle 49 while preserving **2,001 queued uploads**.
+Intake counted all cycles against a global 2,000-item high-water limit, whereas
+the drainer processes only the active cycle. Thus cycle 50's empty queue was
+permanently reported full. Preserving the old uploads without scoping capacity
+caused the stall; the user correctly suspected old server batches.
+
+Temporary, authenticated server tracing confirmed 2,849 of 3,000 sampled
+requests were async submissions rejected with 503 after entering the handler;
+they were not merely waiting for the writer lock. `CheckpointQueueFull` maps to
+the same busy response as admission contention, hiding the distinction in the
+original worker log. No credentials or game payloads were traced.
+
+Fix `0b4e782`: count pending intake only for the authorized active cycle/provider,
+matching the drainer's scope and existing queue index. Keep every old payload.
+The isolated MariaDB regression reproduced failure with the old code and passed
+with the fix: old payloads unchanged, fresh-cycle acceptance and replay succeed,
+and a genuinely full active queue still applies backpressure.
+
+Deployed the host fix without restarting the replacement run. Within 17 seconds,
+23 batches completed, 1,629 queue entries were pending, and AppStoreSpy source
+rows increased from 2 to 29. Drainer retry errors remained zero. This immediate
+recovery confirms the queue-capacity diagnosis. Host backup:
+`/home/syzondmr/catalog-pipeline-release/cycle50-queue-1796463466`.
+
+Follow-up at 09:39:04 UTC: 119 batches committed, 2,000 active queue entries
+(one processing), 63 AppStoreSpy source rows, all 60 GitHub workers running and
+no jobs marked failed. Queue capacity now represents real active work and drains
+continuously; completed batches increased by 96 in the intervening 61 seconds.
+
+Replacement run: https://github.com/Syzoz-Games/books-old/actions/runs/47504703816
+uses client fix `6b80cac`; the live host uses the subsequent queue-capacity fix.
+Cycle 50 checkpoints and normal loop are retained. Temporary trace instrumentation
+was removed and the public endpoint restored byte-for-byte after diagnosis;
+the private trace remains at `catalog-migration/checkpoint-trace.ndjson`.
+
+## Investigation and contributing retry defect
+
 Run `47501556098` had 60 running workers, progressing sitemap receipts, but no
 completed saved-game refresh batches after 23 minutes. The server showed 7,094
 leased batches, 6,556 reclaimed batches and no cycle-50 durable queue entries.
@@ -35,4 +74,5 @@ queued claims. Production remains 60 runners with 50 fetch lanes each.
 
 The change does not bypass server authentication, lease ownership, connection
 limits or canonical writer serialization. Existing checkpoints are preserved.
-Live verification of the replacement run is required before declaring recovery.
+The retry changes alone did not unblock intake; the subsequent capacity fix
+above was necessary. Initial successful writes are verified, not full-cycle completion.
