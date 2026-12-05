@@ -27,9 +27,13 @@ function pipeline_accept_queued_play(array $request):array {
   if(count($packages)!==count($ids))throw new RuntimeException('Claim identity changed');
   pipeline_validate_outcomes('google_play',$packages,array_keys($request['records']),$request['deferred']??[]);
   if($request['records'])pipeline_validate_play_coverage($request['records'],array_keys($request['records']));
-  // High-water backpressure bounds storage if fetching outpaces draining.
+  // Bound the queue this drainer can process. Superseded-cycle payloads are
+  // preserved for recovery, but cannot consume the active cycle's capacity.
   // Concurrent admissions may overshoot by at most the number of intake requests.
-  if($batch['state']==='leased'&&(int)$d->query("SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE state IN ('queued','processing')")->fetchColumn()>=2000)throw new CheckpointQueueFull('Queue backlog at high water');
+  if($batch['state']==='leased'){
+   $q=$d->prepare("SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE cycle_id=? AND provider=? AND state IN ('queued','processing')");$q->execute([$request['cycle'],$request['provider']]);
+   if((int)$q->fetchColumn()>=2000)throw new CheckpointQueueFull('Queue backlog at high water');
+  }
   $accepted=checkpoint_queue_enqueue($d,$request);
   $d->prepare("UPDATE pipeline_batches SET state='queued' WHERE id=?")->execute([$request['batch']]);
   return ['state'=>'queued','cycle'=>$request['cycle'],'batch'=>$request['batch'],'queue_id'=>$accepted['queue_id']];

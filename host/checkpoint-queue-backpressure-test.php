@@ -17,6 +17,19 @@ try{
  pressure_check($receipt['state']==='queued','Capacity recovery failed');
  pressure_check(pipeline_accept_queued_play($request)===$receipt,'High water rejected already accepted retry');
  pressure_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue')->fetchColumn()===2000,'Retry duplicated backlog');
+ // Reproduce a fresh-cycle restart with 2,001 preserved old uploads. The old
+ // global count rejected every active-cycle upload even though its queue was empty.
+ $d->exec("UPDATE pipeline_checkpoint_queue SET cycle_id=8999999,state='queued'");
+ $d->exec("UPDATE pipeline_batches SET state='leased' WHERE id=1");
+ $d->prepare("INSERT INTO pipeline_cycles(id,state,created_at,completed_at) VALUES(8999999,'superseded',?,?)")->execute([time()-60,time()]);
+ $d->exec("UPDATE pipeline_checkpoint_queue SET request_key=UNHEX(SHA2(CONCAT('old-',id),256))");
+ $d->exec("INSERT INTO pipeline_checkpoint_queue(request_key,payload_hash,cycle_id,provider,payload,accepted_at) VALUES(UNHEX(SHA2('old-extra',256)),UNHEX(REPEAT('a',64)),8999999,'google_play','{}',UNIX_TIMESTAMP())");
+ $beforeOld=$d->query("SELECT id,payload,payload_hash,state FROM pipeline_checkpoint_queue WHERE cycle_id=8999999 ORDER BY id")->fetchAll();
+ $fresh=pipeline_accept_queued_play($request);
+ pressure_check($fresh['state']==='queued','Superseded backlog blocked active cycle');
+ pressure_check(pipeline_accept_queued_play($request)===$fresh,'Fresh-cycle acceptance replay duplicated');
+ pressure_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE cycle_id=9000001')->fetchColumn()===1,'Fresh-cycle queue was not isolated');
+ pressure_check($d->query("SELECT id,payload,payload_hash,state FROM pipeline_checkpoint_queue WHERE cycle_id=8999999 ORDER BY id")->fetchAll()===$beforeOld,'Old payloads were changed or lost');
  $d->exec('DELETE FROM pipeline_checkpoint_queue');$old=time()-8*86400;
  $d->prepare("INSERT INTO pipeline_cycles(id,state,created_at,completed_at) VALUES(9000002,'done',?,?)")->execute([$old,$old]);
  $put=$d->prepare("INSERT INTO pipeline_checkpoint_queue(request_key,payload_hash,cycle_id,provider,payload,state,accepted_at,completed_at) VALUES(UNHEX(?),UNHEX(?),?,'google_play','',?,?,?)");
@@ -27,5 +40,5 @@ try{
  pressure_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue')->fetchColumn()===3,'Cleanup removed pending, active-cycle or recent receipts');
  $put->execute([hash('sha256','orphan-receipt'),str_repeat('b',64),9000003,'done',$old,$old]);
  pressure_check(checkpoint_queue_cleanup($d,time())===1,'Cycle cleanup orphaned a retained receipt permanently');
- echo json_encode(['high_water_retry'=>true,'no_false_acknowledgement'=>true,'capacity_recovery'=>true,'accepted_retry_allowed'=>true,'bounded_cleanup_preserves_pending_active_recent'=>true,'all_changes_rolled_back'=>true]),PHP_EOL;
+ echo json_encode(['high_water_retry'=>true,'superseded_backlog_does_not_block'=>true,'old_payloads_preserved'=>true,'no_false_acknowledgement'=>true,'capacity_recovery'=>true,'accepted_retry_allowed'=>true,'bounded_cleanup_preserves_pending_active_recent'=>true,'all_changes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}
