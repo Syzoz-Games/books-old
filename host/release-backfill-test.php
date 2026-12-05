@@ -38,6 +38,22 @@ try{
  rb_assert(release_backfill_request($finish)['state']==='committed','Recovered lease not saved');
  rb_assert(release_backfill_request(['action'=>'finish','run'=>$id])['state']==='completed','Finished run not complete');
  rb_assert(release_backfill_request(['action'=>'prepare'])['run']===$id,'Default rerun refetched completed pass');
+ // A full 50-game batch must mix retries and fresh work without losing either.
+ $bulk=[];for($i=0;count($bulk)<60;$i++){$p='com.release.bulk'.$i;if(crc32($p)%60===4)$bulk[]=$p;}
+ foreach($bulk as $i=>$p){
+  $game=100+$i;$state=$i<20?'retry':'pending';
+  $d->prepare("INSERT INTO games(id,package,platform,title) VALUES(?,?,'mobile','Bulk test')")->execute([$game,$p]);
+  $d->prepare('INSERT INTO release_backfill_items(run_id,game_id,worker_slot,state) VALUES(?,?,4,?)')->execute([$id,$game,$state]);
+ }
+ $large=release_backfill_request(['action'=>'claim','run'=>$id,'slot'=>4,'batch_size'=>50]);
+ rb_assert(count($large['packages'])===50,'Large batch was truncated');
+ rb_assert(count(array_intersect($large['packages'],array_slice($bulk,20)))===40,'Retries starved fresh work');
+ $bulkResults=[];foreach($large['packages'] as $p)$bulkResults[$p]=['state'=>'retry','reason'=>'network','checked_at'=>time()];
+ $bulkSubmit=['action'=>'submit','run'=>$id,'slot'=>4,'lease_token'=>$large['lease_token'],'results'=>$bulkResults,'retry_after'=>15];
+ rb_assert(release_backfill_request($bulkSubmit)['counts']['retry']===50,'Large submission lost outcomes');
+ rb_assert(release_backfill_request($bulkSubmit)['replayed']===true,'Large replay not idempotent');
+ $next=release_backfill_request(['action'=>'claim','run'=>$id,'slot'=>4,'batch_size'=>50]);
+ rb_assert(count($next['packages'])===10,'Remaining retries lost');
  $d->exec('UPDATE pipeline_control SET paused=0 WHERE id=1');$rejected=false;try{release_backfill_request(['action'=>'claim','run'=>$id,'slot'=>3]);}catch(DomainException $e){$rejected=true;}rb_assert($rejected,'Backfill allowed while normal loop active');
  echo json_encode(['ok'=>true,'only_release_fields'=>true,'removed_included'=>true,'steam_excluded'=>true,'missing_preserved'=>true,'throttles_retry'=>true,'idempotent'=>true,'lease_recovery'=>true,'resume_without_refetch'=>true,'pause_guard'=>true]),"\n";
 }finally{$d->rollBack();}

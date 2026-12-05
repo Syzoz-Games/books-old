@@ -3,6 +3,14 @@ run-name: AppStoreSpy release dates · ${{ inputs.worker_slot == 'all' && '60 wo
 on:
   workflow_dispatch:
     inputs:
+      parallel_requests:
+        description: Simultaneous AppStoreSpy requests per worker
+        type: number
+        default: 5
+      auto_continue:
+        description: Resume unfinished work in another run after the time limit or worker failure
+        type: boolean
+        default: true
       worker_slot:
         description: all, or a failed worker number 0–59 to resume only that partition
         type: string
@@ -18,6 +26,9 @@ concurrency:
   cancel-in-progress: false
 env:
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+  APPSTORESPY_CONCURRENCY: ${{ inputs.parallel_requests }}
+  APPSTORESPY_BACKOFF_MIN: '15'
+  APPSTORESPY_BACKOFF_MAX: '30'
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -79,20 +90,36 @@ jobs:
         if: always()
         with:
           name: release-progress-${{ matrix.slot }}
-          path: release-progress.json
+          path: |
+            release-progress.json
+            release-pending.json
           if-no-files-found: warn
           retention-days: 7
   report:
     needs: [prepare, workers]
-    if: ${{ always() && needs.prepare.result == 'success' }}
+    if: ${{ always() && !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Report durable progress
+        id: progress
         env:
           RUN: ${{ needs.prepare.outputs.run }}
         run: python -m catalog_pipeline.release_backfill finish --run "$RUN"
+      - name: Continue unfinished release checks
+        if: ${{ inputs.auto_continue && steps.progress.outputs.pending != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARALLEL: ${{ inputs.parallel_requests }}
+          REF: ${{ github.ref_name }}
+        run: |
+          gh workflow run catalog-release-dates.yml --ref "$REF" \
+            -f worker_slot=all -f new_run=false -f auto_continue=true \
+            -f parallel_requests="$PARALLEL"

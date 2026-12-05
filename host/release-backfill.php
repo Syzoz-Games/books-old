@@ -49,25 +49,35 @@ function release_backfill_request(array $request):array {
   return $s;
  });
  $slot=$request['slot']??null;if(!is_int($slot)||$slot<0||$slot>=60)throw new InvalidArgumentException('Invalid release slot');
- if($action==='claim')return v2_atomic($d,function()use($d,$run,$slot){
+ $batch=$request['batch_size']??10;
+ if(!is_int($batch)||$batch<1||$batch>50)throw new InvalidArgumentException('Invalid release batch size');
+ if($action==='claim')return v2_atomic($d,function()use($d,$run,$slot,$batch){
   release_backfill_paused($d);$q=$d->prepare('SELECT state FROM release_backfill_runs WHERE id=?');$q->execute([$run]);if($q->fetchColumn()===false)throw new InvalidArgumentException('Unknown release run');
   $now=time();
   $d->prepare("UPDATE release_backfill_items SET state='retry',next_at=? WHERE run_id=? AND worker_slot=? AND state='leased' AND lease_until<=?")->execute([$now,$run,$slot,$now]);
   // Equality on state lets release_ready satisfy both due-time filtering and
-  // ordering, instead of sorting every remaining game for each ten-row claim.
-  $q=$d->prepare("SELECT i.game_id,g.package FROM release_backfill_items i JOIN games g ON g.id=i.game_id WHERE i.run_id=? AND i.worker_slot=? AND i.state=? AND i.next_at<=? ORDER BY i.next_at,i.game_id LIMIT 10 FOR UPDATE");
-  $rows=[];foreach(['retry','pending'] as $state){$q->execute([$run,$slot,$state,$now]);$rows=$q->fetchAll();if($rows)break;}
+  // ordering. Reserve room for fresh work so permanent transient errors cannot
+  // starve the rest of this partition; retries remain durable without a cap.
+  $take=function(string $state,int $limit)use($d,$run,$slot,$now):array{
+   if($limit<1)return [];
+   $q=$d->prepare("SELECT i.game_id,g.package FROM release_backfill_items i JOIN games g ON g.id=i.game_id WHERE i.run_id=? AND i.worker_slot=? AND i.state=? AND i.next_at<=? ORDER BY i.next_at,i.game_id LIMIT ".$limit." FOR UPDATE");
+   $q->execute([$run,$slot,$state,$now]);return $q->fetchAll();
+  };
+  $retries=$take('retry',$batch);$rows=array_slice($retries,0,max(1,intdiv($batch,5)));
+  $rows=array_merge($rows,$take('pending',$batch-count($rows)));
+  $seen=array_flip(array_column($rows,'game_id'));
+  foreach($retries as $row){if(count($rows)>=$batch)break;if(!isset($seen[$row['game_id']]))$rows[]=$row;}
   if(!$rows){
    $q=$d->prepare("SELECT COUNT(*) n,MIN(IF(state='leased',lease_until,next_at)) next_at FROM release_backfill_items WHERE run_id=? AND worker_slot=? AND state IN ('pending','retry','leased')");$q->execute([$run,$slot]);$pending=$q->fetch();
-   return ['state'=>(int)$pending['n']?'waiting':'done','wait_seconds'=>max(1,min(60,(int)($pending['next_at']??$now+30)-$now))];
+   return ['state'=>(int)$pending['n']?'waiting':'done','wait_seconds'=>max(1,min(30,(int)($pending['next_at']??$now+30)-$now))];
   }
   $token=bin2hex(random_bytes(32));$ids=array_column($rows,'game_id');
   $d->prepare("UPDATE release_backfill_items SET state='leased',lease_token=?,lease_until=?,result_hash=NULL,attempts=attempts+1 WHERE run_id=? AND game_id IN (".implode(',',array_fill(0,count($ids),'?')).')')->execute([$token,$now+600,$run,...$ids]);
   return ['state'=>'leased','lease_token'=>$token,'packages'=>array_column($rows,'package')];
  });
  if($action!=='submit')throw new InvalidArgumentException('Unknown release operation');
- $token=$request['lease_token']??null;$results=$request['results']??null;$delay=$request['retry_after']??60;
- if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token)||!is_array($results)||!$results||array_is_list($results)||count($results)>10||!is_int($delay)||$delay<1||$delay>86400)throw new InvalidArgumentException('Invalid release submission');
+ $token=$request['lease_token']??null;$results=$request['results']??null;$delay=$request['retry_after']??15;
+ if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token)||!is_array($results)||!$results||array_is_list($results)||count($results)>50||!is_int($delay)||$delay<1||$delay>86400)throw new InvalidArgumentException('Invalid release submission');
  foreach($results as $p=>$check){if(!is_string($p)||!is_array($check))throw new InvalidArgumentException('Invalid release result');spy_validate_check($check);if($check['state']==='found'&&!isset($check['release']))throw new InvalidArgumentException('Missing verified date');}
  ksort($results,SORT_STRING);$hash=hash('sha256',json_encode([$delay,$results],JSON_THROW_ON_ERROR));
  return v2_atomic($d,function()use($d,$run,$slot,$token,$results,$delay,$hash){

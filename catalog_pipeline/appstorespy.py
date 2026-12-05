@@ -10,6 +10,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from http.client import HTTPException
 import json
+import os
 import re
 import random
 import threading
@@ -21,10 +22,14 @@ from .play import PACKAGE
 
 URL = 'https://appstorespy.com/android-google-play/{}-trends-revenue-statistics-downloads-ratings'
 MAX_BODY = 2_000_000
-# Independent provider budget: 60 GitHub jobs * 1 request, not 60 * 50.
+# Ordinary catalog jobs default to one request; release-only jobs configure five.
 # Only admitted requests enter this executor; its internal queue never receives
 # thousands of short-deadline tasks from the fifty Play lanes.
-CONCURRENCY = 1
+CONCURRENCY = int(os.environ.get('APPSTORESPY_CONCURRENCY', '1'))
+BACKOFF_MIN = int(os.environ.get('APPSTORESPY_BACKOFF_MIN', '60'))
+BACKOFF_MAX = int(os.environ.get('APPSTORESPY_BACKOFF_MAX', '900'))
+if CONCURRENCY < 1 or not 1 <= BACKOFF_MIN <= BACKOFF_MAX:
+    raise ValueError('Invalid AppStoreSpy concurrency/backoff configuration')
 POOL = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix='appstorespy')
 LOCK = threading.Lock()
 CACHE = OrderedDict()
@@ -75,7 +80,7 @@ def _pause_provider(retry_after=None):
         except (TypeError, ValueError, OverflowError):
             pass
     with LOCK:
-        BACKOFF_SECONDS = min(900, max(60, BACKOFF_SECONDS*2))
+        BACKOFF_SECONDS = min(BACKOFF_MAX, max(BACKOFF_MIN, BACKOFF_SECONDS*2))
         COOLDOWN_UNTIL = max(COOLDOWN_UNTIL, time.monotonic()+max(BACKOFF_SECONDS,provider_delay))
 
 
@@ -161,7 +166,7 @@ def _lookup(package, deadline):
                           'error_class':type(error).__name__,'error':str(error)[:160]}),flush=True)
         return outcome('retry', 'invalid_response')
     with LOCK:
-        BACKOFF_SECONDS = 0
+        if time.monotonic() >= COOLDOWN_UNTIL:BACKOFF_SECONDS = 0
         CACHE[package] = (time.monotonic()+(21600 if result['state']=='found' else 300), result)
         CACHE.move_to_end(package)
         while len(CACHE)>4096:CACHE.popitem(last=False)
