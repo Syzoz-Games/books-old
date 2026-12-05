@@ -75,6 +75,7 @@ function mcp_analytics_diagnostics(array $game,array $history,int $now,int $stal
  if(($s['largest_interval_days']??0)>1.5)$add('history_gaps','Some intervals exceed a day; interval averages are not measured daily counts.',['largest_interval_days'=>$s['largest_interval_days']]);
  if($s['observed_days']!==null&&$s['observed_days']<$s['requested_days'])$add('partial_window_coverage','Observed duration is shorter than the requested window.',['observed_days'=>$s['observed_days'],'requested_days'=>$s['requested_days']]);
  if(($game['release_basis']??null)==='update')$add('release_date_update_fallback','Update date is used because the original release date is unavailable.',['release_ts'=>$game['release_ts']??null]);
+ if(in_array($game['release_basis']??null,['recorded','catalog','first_build'],true))$add('release_date_fallback','Saved date is a first-recorded, catalog or first-build fallback, not a reported original release date.',['release_basis'=>$game['release_basis'],'release_ts'=>$game['release_ts']??null]);
  if(($game['first_build_date']??false)||($game['catalog_date']??false))$add('release_date_proxy','Saved date is a first-build or catalog date, not a verified original release date.',['release_ts'=>$game['release_ts']??null,'first_build_date'=>(bool)($game['first_build_date']??false),'catalog_date'=>(bool)($game['catalog_date']??false)]);
  if(($history['estimated']??false))$add('estimated_metric','This count is an ownership/install estimate, not exact installs.',['source'=>$history['source']]);
  return $out;

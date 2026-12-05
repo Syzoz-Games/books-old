@@ -56,7 +56,7 @@ function mcp_tool_registry(): array {
     static $registry;
     if ($registry !== null) return $registry;
     $registry = [];
-    foreach (['catalog', 'analytics', 'discovery'] as $module) {
+    foreach (['catalog', 'analytics', 'discovery', 'research'] as $module) {
         require_once __DIR__.'/mcp-'.$module.'-tools.php';
         $definitions = 'mcp_'.$module.'_tool_definitions';
         foreach ($definitions() as $tool) {

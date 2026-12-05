@@ -118,6 +118,32 @@ function ai_limit($key,$count,$seconds) {return $key!=='tools:B';}
                 if key in ('limit', 'page_size'):
                     self.assertLessEqual(schema['maximum'], 100)
 
+    def test_research_tools_and_filters_are_discoverable(self):
+        definitions = {t['name']: t for t in self.rpc('tools/list')[2]['result']['tools']}
+        expected = {'research_guide', 'top_rated_games', 'country_rankings',
+                    'release_date_evidence', 'collection_diagnostics', 'game_monetization',
+                    'developer_overview', 'category_profile', 'compare_categories',
+                    'breakout_candidates', 'growth_acceleration', 'launch_cohort_report',
+                    'watchlist_report'}
+        self.assertTrue(expected <= definitions.keys())
+        filters = definitions['search_games']['inputSchema']['properties']
+        for key in ('countries', 'min_installs', 'max_installs', 'min_rating',
+                    'max_rating', 'min_rating_count', 'max_rating_count', 'is_free',
+                    'has_ads', 'has_iap', 'metrics_within_days', 'release_basis'):
+            self.assertIn(key, filters)
+        self.assertIn('countries', definitions['filter_options']['inputSchema']['properties']['kind']['enum'])
+        for name, args in [('search_games', {'min_installs': -1}),
+                           ('search_games', {'has_ads': 'false'}),
+                           ('search_games', {'min_rating': 5.1}),
+                           ('search_games', {'metrics_within_days': 0}),
+                           ('top_rated_games', {'min_rating_count': 0}),
+                           ('watchlist_report', {'packages': ['steam:570'] * 2}),
+                           ('country_rankings', {'country': 'USA'}),
+                           ('growth_acceleration', {'package':'steam:570','window_days':31})]:
+            with self.subTest(name=name, args=args):
+                response = self.rpc('tools/call', {'name': name, 'arguments': args}, token='A' * 43)[2]
+                self.assertEqual(response['error']['code'], -32602)
+
     def test_authentication_precedes_data_access(self):
         for token in [None, 'invalid', 'C' * 43]:
             _, headers, data = self.rpc('tools/call', {'name': 'game_details', 'arguments': {'package': 'steam:570'}}, token=token)
@@ -232,6 +258,11 @@ echo 'ok';
 
     def test_candidate_pool_semantics(self):
         result = subprocess.run([shutil.which('php') or 'php', str(SOURCE.parent/'mcp-pool-test.php')], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(result.stdout)['ok'])
+
+    def test_research_evidence_and_rankings(self):
+        result = subprocess.run([shutil.which('php') or 'php', str(SOURCE.parent/'mcp-research-test.php')], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(json.loads(result.stdout)['ok'])
 

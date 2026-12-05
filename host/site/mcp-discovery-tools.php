@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/mcp-country-filter.php';
+require_once __DIR__.'/mcp-research-filters.php';
 
 /** Read-only discovery tools. Loading definitions never opens the database. */
 function mcp_discovery_tool_definitions():array {
@@ -84,6 +85,7 @@ function mcp_discovery_bounded_search(array $params,int $pageSize=100,?string $e
   if(!$ids)return ['games'=>[],'total'=>0,'page'=>$page,'pages'=>1,'page_size'=>$pageSize,'collection'=>$collection];
   // Global metric pagination hints are inappropriate for a small explicit candidate pool.
   $base=str_replace([' FORCE INDEX(most_rated) STRAIGHT_JOIN',' FORCE INDEX(most_installed) STRAIGHT_JOIN'],' JOIN',$base);
+  $base=mcp_research_filter_sql($base,$values,$params['research_filters']??[]);
   $tail=(str_contains($base,' WHERE ')?' AND ':' WHERE ').'g.id IN ('.implode(',',array_fill(0,count($ids),'?')).')';$bindings=[...$values,...$ids];
   if($excludePackage!==null){$tail.=' AND g.package<>?';$bindings[]=$excludePackage;}
   $tail.=' AND (g.title REGEXP BINARY ? OR g.package REGEXP BINARY ? OR g.developer REGEXP BINARY ?)';$pattern=v2_literal_search($query);array_push($bindings,$pattern,$pattern,$pattern);
@@ -97,7 +99,7 @@ function mcp_discovery_bounded_search(array $params,int $pageSize=100,?string $e
   return ['games'=>$games,'total'=>$matched,'page'=>$page,'pages'=>max(1,(int)ceil($matched/$pageSize)),'page_size'=>$pageSize,'collection'=>$collection];
  });
  $complete=!$pool['indexed_truncated']&&!$pool['pending_truncated'];
- return $result+['total_scope'=>'retrieved_candidate_pool','coverage'=>$pool+['complete_for_saved_literal_query'=>$complete,'candidate_limit'=>2000,'ranking_scope'=>'Saved metrics within the retrieved candidate pool only.','filter_scope'=>'Platform, category, availability and dates filter the bounded global text candidate pool after retrieval.'],'scope_note'=>$complete?'All retrieved literal matches are represented by the pagination; saved data is not a fresh external-store check.':'Candidate retrieval reached a bound. Total and ranking apply only to this pool, not all catalog matches; narrow the query.'];
+ return $result+['applied_filters'=>$params['research_filters']??new stdClass(),'total_scope'=>'retrieved_candidate_pool','coverage'=>$pool+['complete_for_saved_literal_query'=>$complete,'candidate_limit'=>2000,'ranking_scope'=>'Saved metrics within the retrieved candidate pool only.','filter_scope'=>'Platform, category, availability and dates filter the bounded global text candidate pool after retrieval.'],'scope_note'=>$complete?'All retrieved literal matches are represented by the pagination; saved data is not a fresh external-store check.':'Candidate retrieval reached a bound. Total and ranking apply only to this pool, not all catalog matches; narrow the query.'];
 }
 function mcp_discovery_competitors(array $args):array {
  mcp_discovery_check_keys($args,['package','query','platform','category','availability','sort','limit','countries']);

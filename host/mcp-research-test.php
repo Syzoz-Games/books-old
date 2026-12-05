@@ -1,0 +1,51 @@
+<?php
+declare(strict_types=1);
+function mcp_db():PDO{return $GLOBALS['db'];}
+require __DIR__.'/site/mcp-catalog-tools.php';
+require __DIR__.'/site/mcp-analytics-tools.php';
+require __DIR__.'/site/mcp-research-tools.php';
+function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
+$db=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$db->exec("CREATE TABLE games(id INTEGER PRIMARY KEY,package TEXT,platform TEXT,title TEXT,developer TEXT,category TEXT,availability TEXT,release_ts INTEGER,release_basis TEXT,store_release_ts INTEGER,store_release_checked_at INTEGER,first_build_ts INTEGER,catalog_created_ts INTEGER,first_seen_at TEXT);
+CREATE TABLE game_metrics(game_id INTEGER PRIMARY KEY,installs INTEGER,rating REAL,rating_count INTEGER,rating_source TEXT,rating_scope TEXT,rating_checked_at INTEGER,metrics_checked_at INTEGER);
+CREATE TABLE game_commerce(game_id INTEGER PRIMARY KEY,is_free INTEGER,price TEXT,ads_supported INTEGER,iap INTEGER,iap_range TEXT);
+CREATE TABLE game_market_ratings(game_id INTEGER,market_code TEXT,rating REAL,status TEXT,checked_at INTEGER);
+CREATE TABLE rating_markets(code TEXT,name TEXT);
+CREATE TABLE play_release_sources(game_id INTEGER,source TEXT);
+CREATE TABLE play_appstorespy_checks(game_id INTEGER,state TEXT,reason TEXT,checked_at INTEGER,retry_after_cycle INTEGER,attempts INTEGER);
+CREATE TABLE play_release_search(game_id INTEGER,region_version TEXT,next_region INTEGER,completed_at INTEGER,last_checked_at INTEGER,retry_after_cycle INTEGER);
+CREATE TABLE pipeline_observation_issues(provider TEXT,game_id INTEGER,code TEXT,cycle_id INTEGER,first_seen INTEGER,last_seen INTEGER,attempts INTEGER);
+CREATE VIEW catalog_cards AS SELECT g.*,NULL first_build_date,NULL catalog_date,NULL availability_checked_at,NULL icon,NULL version,NULL updated_date,NULL updated_source,NULL installs_max,NULL installs_source,NULL installs_estimated,NULL installs_checked_at,m.rating_source,m.rating_scope,m.installs,m.rating,m.rating_count,m.rating_checked_at,m.metrics_checked_at,c.is_free,c.price,c.ads_supported,c.iap FROM games g LEFT JOIN game_metrics m ON m.game_id=g.id LEFT JOIN game_commerce c ON c.game_id=g.id;
+CREATE VIEW catalog_games AS SELECT * FROM catalog_cards;
+INSERT INTO rating_markets VALUES('US','United States'),('BR','Brazil');
+INSERT INTO games VALUES(1,'test.zero','mobile','Zero','Dev','game_action','live',1503360000,'store',1503360000,100,NULL,50,'2020-01-01'),(2,'test.unknown','mobile','Unknown','Dev','game_action','unknown',100,'recorded',NULL,NULL,NULL,100,'2020-01-01'),(3,'test.regional','mobile','Regional','Dev','game_action','live',100,'store',100,10,NULL,NULL,'2020-01-01'),(4,'test.removed','mobile','Removed','Dev','game_action','removed',100,'store',100,10,NULL,NULL,'2020-01-01');
+INSERT INTO game_metrics VALUES(1,0,NULL,0,'google_play','US',200,200),(2,NULL,4.5,100,'google_play','US',100,100),(3,100,4,200,'google_play','US',150,150),(4,10000,5,5000,'google_play','US',200,200);
+INSERT INTO game_commerce VALUES(1,1,'Free',0,0,NULL),(2,NULL,NULL,NULL,NULL,NULL),(3,0,'$2',1,1,'$1 - $5');
+INSERT INTO game_market_ratings VALUES(1,'US',5,'ok',100),(2,'US',NULL,'unavailable',50),(3,'US',4.8,'ok',150),(4,'US',5,'ok',200),(3,'BR',4.7,'ok',100);
+INSERT INTO play_release_sources VALUES(1,'appstorespy');
+INSERT INTO play_appstorespy_checks VALUES(1,'found','released',200,0,1),(2,'retry','network',100,50,2);
+INSERT INTO play_release_search VALUES(2,'v1',225,100,100,50);
+INSERT INTO pipeline_observation_issues VALUES('google_play',2,'play_country_unconfirmed',50,10,100,2);");
+$before=$db->query('SELECT total_changes()')->fetchColumn();
+$defs=mcp_research_tool_definitions();check(count($defs)===13,'13 new tools');
+$r=mcp_research_dispatch('country_rankings',['country'=>'US','limit'=>1]);check(count($r['games'])===1&&$r['games'][0]['package']==='test.regional'&&$r['games'][0]['country_rating']===4.8&&$r['has_more'],'US ties prefer regional; later unrated removes stale score');
+$r=mcp_research_dispatch('country_rankings',['country'=>'US','limit'=>1,'page'=>2]);check($r['games'][0]['package']==='test.unknown'&&$r['games'][0]['country_rating_count']===null&&!$r['has_more'],'canonical fallback, no invented country count');
+$r=mcp_research_dispatch('country_rankings',['country'=>'BR']);check(count($r['games'])===1&&$r['games'][0]['country_rating']===4.7,'Brazil score separate from canonical');
+$r=mcp_research_dispatch('release_date_evidence',['package'=>'test.zero']);check($r['chosen_date']==='2017-08-22'&&$r['reported_source']==='appstorespy','release evidence date and source');
+$r=mcp_research_dispatch('release_date_evidence',['package'=>'test.unknown']);check(!$r['is_reported_release']&&$r['reported_source']===null&&$r['preferred_source_check']['state']==='retry'&&$r['regional_search']['completed_at']===100,'fallback and pending preferred independent of completed regional search');
+$r=mcp_research_dispatch('collection_diagnostics',['package'=>'test.unknown']);check($r['retained_issue']['code']==='play_country_unconfirmed'&&!isset($r['retained_issue']['evidence']),'sanitized diagnostic');
+$r=mcp_research_dispatch('game_monetization',['package'=>'test.zero']);check($r['monetization']['is_free']===true&&$r['monetization']['iap']===false,'zero boolean retained');
+$r=mcp_research_dispatch('game_monetization',['package'=>'test.unknown']);check($r['monetization']['iap']===null,'missing is not false');
+$r=mcp_research_dispatch('launch_cohort_report',['packages'=>['test.zero','test.unknown','test.absent']]);check($r['games'][0]['cohort_eligible']&&!$r['games'][1]['cohort_eligible']&&$r['games'][2]['status']==='not_saved','cohort excludes fallback, preserves not saved');
+$args=[];$sql=mcp_research_filter_sql(' FROM games g',$args,['min_installs'=>0,'max_installs'=>0,'has_ads'=>false]);$q=$db->prepare('SELECT g.id'.$sql);$q->execute($args);check($q->fetchAll(PDO::FETCH_COLUMN)===[1],'zero numeric and false monetization exclude unknown');
+$args=['mobile'];$sql=mcp_research_filter_sql(' FROM games g WHERE g.platform=?',$args,['min_rating'=>4.6]);$q=$db->prepare('SELECT g.id'.$sql);$q->execute($args);check($q->fetchAll(PDO::FETCH_COLUMN)===[4],'join placement, bound params');
+try{mcp_research_filters(['min_rating'=>4,'max_rating'=>2]);throw new LogicException('range accepted');}catch(InvalidArgumentException $e){}
+$s=mcp_research_sample([['rating'=>0,'is_free'=>0],['rating'=>4,'is_free'=>1],[]]);check($s['metrics']['rating']['median']===2.0&&$s['metrics']['rating']['unknown']===1&&$s['monetization']['is_free']===['yes'=>1,'no'=>1,'unknown'=>1],'sample coverage and zero-aware median');
+$now=2000000;$points=[];for($i=0;$i<=14;$i++)$points[]=['observed_at'=>$now-(14-$i)*86400,'total'=>$i<=7?100+$i*10:170+($i-7)*20,'source'=>'test'];
+$r=mcp_research_acceleration($points,7,$now);check($r['comparable']&&$r['rate_ratio']===2.0&&$r['daily_rate_change']===10.0,'adjacent observed growth');
+$corrected=$points;$corrected[8]['total']=1;$r=mcp_research_acceleration($corrected,7,$now);check(!$r['comparable']&&$r['rate_ratio']===null,'correction suppresses acceleration');
+$switched=$points;for($i=8;$i<=14;$i++)$switched[$i]['source']='other';$r=mcp_research_acceleration($switched,7,$now);check(!$r['comparable'],'source changes suppress acceleration');
+$r=mcp_research_acceleration(array_slice($points,0,8),7,$now);check(!$r['comparable'],'missing recent coverage not zero');
+$r=mcp_research_acceleration([],7,$now);check(!$r['comparable']&&$r['daily_rate_change']===null,'missing history');
+check($db->query('SELECT total_changes()')->fetchColumn()===$before,'all research reads preserve database');
+echo json_encode(['ok'=>true,'checks'=>['country_precedence','country_pagination','release_provenance','pending_checks','sanitized_issues','unknown_zero','cohort_fallbacks','numeric_filters','filter_binding','sample_coverage','acceleration','corrections','source_changes','read_only']]),PHP_EOL;
