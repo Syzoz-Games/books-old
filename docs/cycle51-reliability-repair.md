@@ -35,3 +35,15 @@ Archive outside the web root:
 SHA256: `e9cea27a69f9b828832e42418501367fbc3353a3c4f6aa3e456b5bb63607ddc7`.
 
 The host retains its serialized canonical writer and bounded save queue. Backpressure remains intentional when collection exceeds durable write throughput. No assertion of unlimited host capacity or permanently error-free external services is made.
+
+## Follow-up: hidden provider throttling confirmed
+
+Verification run 47537321704 started all 60 workers and committed fresh AppStoreSpy dates through the canonical host writer. No worker or writer errors occurred before the operator paused/cancelled it for further diagnosis. Some entire runner partitions still received invalid responses.
+
+The new logs showed null `pageProps.data`, not a date parsing failure. Read-only runs 47538038167 and 47538223451 reproduced this. The latter captured the actual error in the HTTP **200** page:
+`{"message":"Too Many Requests","code":"too-many-requests"}`.
+Responses were `cf-cache-status: DYNAMIC`; changing the page query did not recover them. This is AppStoreSpy throttling, not a host checkpoint rejection or evidence that the game is missing. Its exact rate quota and accounting scope are unknown.
+
+The collector now recognizes this page-level rate limit as a retryable 429, opens the shared per-job circuit, and backs off for 60 seconds, then 120, 240, 480, up to 900 seconds if it persists. HTTP Retry-After is honored when supplied. A valid response resets backoff. No alternative IPs, accounts, or authenticated access are used to evade the limit.
+
+The release-only lane waits during cooldown without consuming and deferring the entire candidate list. Other Google Play lanes continue. The 172-test suite covers hidden HTTP-200 throttling, no immediate retry storm, adaptive backoff, Retry-After, and preservation of queued candidates during cooldown.

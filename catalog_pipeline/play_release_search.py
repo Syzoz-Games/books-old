@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 from .play import nested, request_body, release_calendar_timestamp
 from .worker import Worker, BudgetExhausted, PLAY_URL
 from .appstorespy import fetch_releases as fetch_appstorespy_releases
+from .appstorespy import retry_delay as appstorespy_retry_delay
 
 REGION_DATA = json.loads((Path(__file__).resolve().parent.parent/'host/play-release-regions.json').read_text())
 PREFERRED = ('US', 'GB', 'BR', 'IN', 'ID', 'JP', 'KR', 'DE')
@@ -87,6 +88,13 @@ class PlayReleaseSearch:
 
     def run(self, slot, deadline):
         while self.worker.clock() < deadline-65:
+            # A throttled provider must not consume/defer every saved candidate
+            # in a tight loop. Only this optional release lane waits; Play's
+            # other lanes continue their catalog work.
+            delay = appstorespy_retry_delay()
+            if delay > 0:
+                self.worker.sleep(min(delay, max(0, deadline-self.worker.clock()-65)))
+                continue
             batch = self.call('release-current', slot, deadline)
             games = batch['games']
             if not games:

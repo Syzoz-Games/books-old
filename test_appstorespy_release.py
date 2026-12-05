@@ -58,6 +58,34 @@ class AppStoreSpyTests(unittest.TestCase):
         with spy.LOCK:
             spy.CACHE.clear()
             spy.COOLDOWN_UNTIL = 0
+            spy.BACKOFF_SECONDS = 0
+
+    def test_http_200_page_rate_limit_opens_circuit_without_retry_storm(self):
+        data={'props':{'pageProps':{'data':None,'error':{'code':'too-many-requests','message':'Too Many Requests'}}}}
+        body=('<script id="__NEXT_DATA__">'+json.dumps(data)+'</script>').encode()
+        with patch.object(spy,'urlopen',return_value=io.BytesIO(body)) as network:
+            result=spy.fetch_releases([PACKAGE,'com.other.game'],deadline=time.monotonic()+30,priority=True)
+        self.assertEqual(result.outcomes[PACKAGE]['reason'],'http_429')
+        self.assertEqual(result.outcomes['com.other.game']['reason'],'cooldown')
+        self.assertEqual(network.call_count,1)
+        self.assertGreater(spy.retry_delay(),55)
+        self.assertNotIn(PACKAGE,spy.CACHE)
+
+    def test_repeated_throttles_increase_backoff_and_valid_response_resets(self):
+        for expected in (60,120,240,480,900,900):
+            spy._pause_provider()
+            self.assertEqual(spy.BACKOFF_SECONDS,expected)
+        with spy.LOCK:spy.COOLDOWN_UNTIL=0
+        with patch.object(spy,'urlopen',return_value=io.BytesIO(page())):
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        self.assertTrue(result)
+        self.assertEqual(spy.BACKOFF_SECONDS,0)
+
+    def test_http_retry_after_is_respected(self):
+        with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,429,'rate limit',{'Retry-After':'3600'},None)):
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        self.assertEqual(result.outcomes[PACKAGE]['reason'],'http_429')
+        self.assertGreater(spy.retry_delay(),3595)
 
     def test_many_lanes_never_exceed_provider_budget(self):
         lock = threading.Lock()

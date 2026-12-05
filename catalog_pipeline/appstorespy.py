@@ -6,6 +6,7 @@ failures never fail a valid Play observation or turn an update into a release.
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import datetime as dt
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from http.client import HTTPException
 import json
@@ -28,6 +29,7 @@ POOL = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix='appstores
 LOCK = threading.Lock()
 CACHE = OrderedDict()
 COOLDOWN_UNTIL = 0.0
+BACKOFF_SECONDS = 0
 INFLIGHT = {}
 PRIORITY_WAITERS = 0
 CONDITION = threading.Condition(LOCK)
@@ -54,6 +56,29 @@ class PageData(HTMLParser):
             self.parts.append(data)
 
 
+class ProviderRateLimit(ValueError):
+    """AppStoreSpy also reports throttling inside HTTP 200 page props."""
+
+
+def retry_delay():
+    with LOCK:
+        return max(0.0, COOLDOWN_UNTIL-time.monotonic())
+
+
+def _pause_provider(retry_after=None):
+    global COOLDOWN_UNTIL, BACKOFF_SECONDS
+    provider_delay = 0
+    if retry_after:
+        try:
+            provider_delay = (float(retry_after) if str(retry_after).isdigit()
+                              else parsedate_to_datetime(retry_after).timestamp()-time.time())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    with LOCK:
+        BACKOFF_SECONDS = min(900, max(60, BACKOFF_SECONDS*2))
+        COOLDOWN_UNTIL = max(COOLDOWN_UNTIL, time.monotonic()+max(BACKOFF_SECONDS,provider_delay))
+
+
 def parse_release(body, package, now=None):
     """Use only the requested app's released field, never updated/dateModified."""
     if len(body) > MAX_BODY:
@@ -62,7 +87,13 @@ def parse_release(body, package, now=None):
     page.feed(body.decode('utf-8'))
     if page.count != 1:
         raise ValueError('AppStoreSpy app data unavailable')
-    app = json.loads(''.join(page.parts))['props']['pageProps']['data']['app']
+    props = json.loads(''.join(page.parts))['props']['pageProps']
+    error = props.get('error')
+    if isinstance(error, dict) and error.get('code') == 'too-many-requests':
+        raise ProviderRateLimit('AppStoreSpy page rate limit')
+    if not isinstance(props.get('data'), dict):
+        raise ValueError('AppStoreSpy app data unavailable')
+    app = props['data']['app']
     if not isinstance(app, dict) or app.get('id') != package:
         raise ValueError('AppStoreSpy package mismatch')
     value = app.get('released')
@@ -99,7 +130,7 @@ def outcome(state, reason, release=None):
 
 
 def _lookup(package, deadline):
-    global COOLDOWN_UNTIL
+    global BACKOFF_SECONDS
     with LOCK:
         now = time.monotonic()
         cached = CACHE.get(package)
@@ -115,11 +146,14 @@ def _lookup(package, deadline):
         result = outcome('found', 'released', release) if release else outcome('missing', 'no_date')
     except HTTPError as error:
         code = error.code
+        retry_after = error.headers.get('Retry-After') if error.headers else None
         error.close()
-        if code in (403, 429):
-            with LOCK:COOLDOWN_UNTIL = max(COOLDOWN_UNTIL, time.monotonic()+60)
+        if code in (403, 429):_pause_provider(retry_after)
         if code != 404:return outcome('retry', 'http_'+str(code))
         result = outcome('missing', 'not_found')
+    except ProviderRateLimit:
+        _pause_provider()
+        return outcome('retry', 'http_429')
     except (OSError, HTTPException):
         return outcome('retry', 'network')
     except (ValueError, TypeError, KeyError, OverflowError) as error:
@@ -127,6 +161,7 @@ def _lookup(package, deadline):
                           'error_class':type(error).__name__,'error':str(error)[:160]}),flush=True)
         return outcome('retry', 'invalid_response')
     with LOCK:
+        BACKOFF_SECONDS = 0
         CACHE[package] = (time.monotonic()+(21600 if result['state']=='found' else 300), result)
         CACHE.move_to_end(package)
         while len(CACHE)>4096:CACHE.popitem(last=False)

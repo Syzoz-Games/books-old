@@ -34,9 +34,23 @@ class ReleaseSearchTests(unittest.TestCase):
         fetch.assert_not_called()
 
     def setUp(self):
+        delay=patch('catalog_pipeline.play_release_search.appstorespy_retry_delay',return_value=0)
+        self.delay=delay.start()
+        self.addCleanup(delay.stop)
         spy=patch('catalog_pipeline.play_release_search.fetch_appstorespy_releases',return_value={})
         self.spy=spy.start()
         self.addCleanup(spy.stop)
+
+    def test_throttled_provider_waits_without_consuming_saved_candidates(self):
+        from catalog_pipeline.worker import BudgetExhausted
+        now=[0.0];sleeps=[]
+        self.delay.return_value=900
+        def sleep(seconds):sleeps.append(seconds);now[0]+=seconds
+        rpc=unittest.mock.Mock(side_effect=AssertionError('Must not consume candidates during cooldown'))
+        with self.assertRaises(BudgetExhausted):
+            PlayReleaseSearch(51,rpc,clock=lambda:now[0],sleep=sleep).run(0,180)
+        self.assertEqual(sleeps,[115])
+        rpc.assert_not_called()
 
     def test_preferred_source_completes_existing_queue_without_advancing_region(self):
         self.spy.return_value={PACKAGE:{'release_ts':1541030400,'release_source':'appstorespy'}}
