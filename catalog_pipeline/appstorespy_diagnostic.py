@@ -41,6 +41,8 @@ def main():
                     data=json.loads(''.join(page.parts));props=data.get('props',{}).get('pageProps',{})
                     app=((props.get('data') or {}).get('app') or {})
                     shapes.append({'package':package,'query':suffix,'status':response.status,
+                                   'prop_keys':list(props),
+                                   'page_error':({k:v for k,v in props['error'].items() if k in ('code','message','status','name')} if isinstance(props.get('error'),dict) else str(props.get('error'))[:200]),
                                    'data_type':type(props.get('data')).__name__,
                                    'notFound':props.get('notFound') if isinstance(props.get('notFound'),(bool,type(None))) else type(props.get('notFound')).__name__,
                                    'app_id':app.get('id'),'released':app.get('released'),
