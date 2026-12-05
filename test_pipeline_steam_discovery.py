@@ -7,6 +7,30 @@ from test_pipeline_steam import fixture
 
 
 class SteamDiscoveryTests(unittest.TestCase):
+    def test_bad_query_response_is_retried_without_saving_partial_page(self):
+        from http.client import IncompleteRead
+        for error in (ValueError('Invalid Steam discovery identity'),IncompleteRead(b'partial')):
+            resolver=self.resolver();resolver.call=Mock(return_value={'page':None})
+            with patch('catalog_pipeline.steam_discovery.query_page',side_effect=error):
+                with self.assertRaisesRegex(PendingWork,'Steam query page 1579 unavailable'):
+                    resolver.run_page({},1579,time.monotonic()+120)
+            self.assertEqual([c.args[0] for c in resolver.call.call_args_list],['discovery-page-current'])
+            resolver.call.side_effect=[{'page':None},{'packages':[],'processed':0}]
+            with patch('catalog_pipeline.steam_discovery.query_page',return_value=([],157900)):
+                self.assertEqual(resolver.run_page({},1579,time.monotonic()+120),{'page':1579,'processed':0})
+
+    def test_superseded_retry_fetches_current_work_without_resubmitting_old_payload(self):
+        resolver=self.resolver();calls=[];rounds=[['steam:10'],['steam:20'],[]]
+        def call(action,deadline,**fields):
+            calls.append((action,fields))
+            if action=='discovery-retry-current':return {'packages':rounds.pop(0)}
+            return {'state':'superseded','processed':0} if fields['packages']==['steam:10'] else {'state':'committed','processed':1}
+        resolver.call=call
+        with patch.object(resolver,'resolve',return_value=({}, {}, {}, 123)):
+            result=resolver.retry_pending(0,time.monotonic()+120)
+        self.assertEqual(result['retried_discovery_identities'],1)
+        self.assertEqual([f['packages'] for a,f in calls if a=='discovery-retry-submit'],[['steam:10'],['steam:20']])
+
     def test_verified_alias_is_audited_without_importing_either_identity(self):
         item={**fixture(),'appid':20,'store_url_path':'app/20/Canonical_game'}
         with patch('catalog_pipeline.steam_discovery.fetch_items',return_value={10:item}) as fetch:

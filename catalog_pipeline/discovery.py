@@ -147,6 +147,8 @@ class PlayDiscovery:
             records, excluded, deferred = self.resolve(packages, deadline)
             result = self.call('discovery-retry-submit', deadline, slot=slot,
                                packages=packages, records=records, excluded=excluded, deferred=deferred)
+            if result.get('state') == 'superseded' and result.get('processed') == 0:
+                continue  # A concurrent discovery writer changed the pending set.
             if result.get('state') != 'committed' or result.get('processed') != len(packages):
                 raise ValueError('Invalid discovery retry receipt')
             total += len(packages)

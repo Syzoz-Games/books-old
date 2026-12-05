@@ -1,6 +1,7 @@
 """Resumable Steam query discovery; offset drift is corrected by subsequent full cycles."""
 import hashlib
 import time
+from http.client import HTTPException
 from .discovery import PlayDiscovery
 from .steam import query_page, fetch_items, listing_record, neutral_listing_issue
 from .worker import PendingWork, BudgetExhausted
@@ -27,7 +28,12 @@ class SteamDiscovery(PlayDiscovery):
     def run_page(self, plan, number, deadline):
         state = self.call('discovery-page-current', deadline, page=number)['page']
         if state is None:
-            packages, _ = query_page(number * 100)
+            try:
+                packages, _ = query_page(number * 100, timeout=min(30, max(1, deadline-self.worker.clock()-35)))
+            except (ValueError, HTTPException) as error:
+                # A malformed/truncated upstream page must remain unregistered
+                # and use the bounded page retry path, not kill the entire job.
+                raise PendingWork('Steam query page '+str(number)+' unavailable: '+str(error)[:200]) from error
             digest = hashlib.sha256('\n'.join(packages).encode()).hexdigest()
             state = self.call('discovery-page', deadline, page=number, content_hash=digest,
                               total=len(packages), packages=packages)
@@ -119,6 +125,8 @@ class SteamDiscovery(PlayDiscovery):
             rows, details, excluded, at = self.resolve(packages, [], deadline)
             result = self.call('discovery-retry-submit', deadline, slot=slot, packages=packages,
                                records=list(rows.values()), details=list(details.values()), excluded=excluded, checked_at=at)
+            if result.get('state') == 'superseded' and result.get('processed') == 0:
+                continue  # Another discovery writer resolved/rechecked these IDs; claim fresh work.
             if result.get('state')!='committed' or result.get('processed')!=len(packages):
                 raise ValueError('Invalid Steam discovery retry receipt')
             total += len(packages)

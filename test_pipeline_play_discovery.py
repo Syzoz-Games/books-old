@@ -17,6 +17,18 @@ class PlayDiscoveryURLs(unittest.TestCase):
         fetch.assert_called_once_with(sitemap_url("2026-12-02_123456789",4,80),deadline=85)
 
 class PlayDiscoveryRetryTests(unittest.TestCase):
+    def test_superseded_retry_reloads_pending_list(self):
+        calls=[];pending=[['com.example.first'],['com.example.second'],[]]
+        def rpc(payload,timeout):
+            calls.append(payload)
+            if payload['action']=='discovery-retry-current':return {'packages':pending.pop(0)}
+            return {'state':'superseded','processed':0} if payload['packages']==['com.example.first'] else {'state':'committed','processed':1}
+        worker=PlayDiscovery(1,rpc,clock=lambda:0)
+        with patch.object(worker,'resolve',return_value=({}, {}, {})):
+            result=worker.retry_pending(11,120)
+        self.assertEqual(result['retried_discovery_identities'],1)
+        self.assertEqual([c['packages'] for c in calls if c['action']=='discovery-retry-submit'],[['com.example.first'],['com.example.second']])
+
     plan={'snapshot':'2026-12-02_123456789','pages':80}
     package='com.example.game'
     def setUp(self):

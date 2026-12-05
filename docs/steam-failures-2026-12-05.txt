@@ -1,0 +1,42 @@
+Steam cycle 48 — failure investigation and fix, 2026-12-05
+
+Failed run: https://github.com/Syzoz-Games/books-old/actions/runs/47458404038
+Two failed jobs:
+- Worker 11, job 145477710526, 01:03:43 UTC: HTTP 422 while submitting
+  discovery retries. The production PHP log confirms InvalidArgumentException
+  at pipeline-discovery-issues.php:49, "Stale or unowned Steam discovery retry".
+  Normal discovery can resolve/delete or recheck an issue after a retry worker
+  reads it, so the later pending-set equality check is no longer true.
+- Worker 19, job 145477710595, 01:11:59 UTC: query_page raised
+  "Invalid Steam discovery identity". This provider-response ValueError escaped
+  the discovery scheduler's PendingWork/OSError handling and killed the job.
+  The failed raw response was not retained, so its exact invalid row is unknown.
+  A fresh read of the next expected offset, 157900, returned 100 valid items.
+  Ranking requests also had HTTP 403 errors; these were already handled as
+  pending/retryable and were not the uncaught exception that ended the job.
+
+Changes:
+- Keep strict payload, ownership, active-cycle and receipt validation. A valid
+  assigned retry that was superseded by another discovery writer returns an
+  explicit zero-write "superseded" result. Workers reread current pending work.
+  Partial batches leave still-due identities pending; stale observations never
+  overwrite newer ones. Applied to both Steam and Google Play's shared pattern.
+- Translate malformed/truncated Steam discovery responses into bounded page
+  retries. Do not register a partial page, skip the page, or relax ID validation.
+
+Validation:
+- Reproduced the same PHP exception/line using the previous production code
+  against syzondmr_capacity_test with connection-local temporary pipeline tables.
+- The patched race test passes for resolved and rechecked issues, partial
+  batches, exact receipt replay and rejection of a wrong worker slot.
+- Existing Play discovery issue and Steam title/platform/alias tests pass on
+  the isolated database; all writes roll back.
+- 120 Python tests pass (Steam/Play discovery, Steam parsing/status, job
+  lifecycle and checkpoint transport). PHP lint and git diff --check pass.
+
+Current cycle status is separate from these fixes:
+https://github.com/Syzoz-Games/books-old/actions/runs/47465954972 succeeded before
+this patch. Finalizer at 02:13:29 UTC reported ready=true, scan/discovery/rankings
+complete, 4073 committed batches, zero pending/leased batches and no due retries.
+SSH confirms cycle 48 is in host indexing. No extra workflow was dispatched and
+no production progress/data was cleared. Historical failed runs remain red.
