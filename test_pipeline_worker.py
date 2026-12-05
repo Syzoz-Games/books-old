@@ -161,6 +161,21 @@ class WorkerTests(unittest.TestCase):
         worker.fetch = self.fetch
         self.assertEqual(worker.run(180)['batches_submitted'], 1)
         self.assertEqual([c['action'] for c in self.calls], ['claim', 'submit', 'claim'])
+
+    def test_superseded_batch_does_not_kill_lane_or_count_as_saved(self):
+        from catalog_pipeline.checkpoint_transport import CheckpointLeaseSuperseded
+        def rpc(request, timeout):
+            result = self.rpc(request, timeout)
+            if request['action'] == 'submit':raise CheckpointLeaseSuperseded('reassigned')
+            return result
+        worker = self.worker(rpc=rpc)
+        result = worker.run(180)
+        self.assertEqual(result['state'], 'drained')
+        self.assertEqual(result['batches_submitted'], 0)
+        self.assertEqual(result['batches_queued'], 0)
+        self.assertIsNone(worker.pending_payload)
+        self.assertIsNone(worker.pending_claim)
+        self.assertEqual([c['action'] for c in self.calls], ['claim', 'submit', 'claim'])
     def test_partial_provider_retries_only_missing(self):
         reads = []
         def fetch(packages, timeout):

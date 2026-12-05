@@ -17,6 +17,9 @@ class CheckpointBusy(OSError):
 class CheckpointCapacityBusy(CheckpointBusy):
     """Confirmed admission/queue wait, not a failed provider observation."""
 
+class CheckpointLeaseSuperseded(RuntimeError):
+    """The authenticated host confirms another owner now holds this batch."""
+
 
 def request(data, token, timeout):
     wire = json.dumps({'token': token, 'request': data}, ensure_ascii=False,
@@ -31,6 +34,17 @@ def request(data, token, timeout):
     except HTTPError as error:
         code = error.code
         content_type = error.headers.get_content_type() if error.headers else 'unknown'
+        if code == 409:
+            try:
+                superseded = (content_type == 'application/json' and
+                              error.headers.get('X-Syzoz-Checkpoint') == '2' and
+                              json.loads(error.read(4097)) == {'error':'Checkpoint lease superseded'})
+            except (ValueError, OSError, HTTPException):
+                superseded = False
+            finally:
+                error.close()
+            if superseded:raise CheckpointLeaseSuperseded('Checkpoint lease superseded') from None
+            raise RuntimeError('Catalog checkpoint rejected request (HTTP 409)') from None
         # Never print a response body: an upstream error could reflect secrets.
         upstream_forbidden = code == 403 and content_type in ('text/html', 'application/json') and error.headers.get('X-Syzoz-Checkpoint') != '2'
         if upstream_forbidden and content_type == 'application/json':

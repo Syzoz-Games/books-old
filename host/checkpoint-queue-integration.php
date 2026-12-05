@@ -2,15 +2,17 @@
 declare(strict_types=1);
 require_once __DIR__.'/checkpoint-queue.php';require_once __DIR__.'/pipeline-protocol.php';
 class CheckpointQueueFull extends RuntimeException {}
+class CheckpointLeaseSuperseded extends InvalidArgumentException {}
 /** Authenticate and pin the existing claim; no catalog writes on the intake path. */
 function pipeline_accept_queued_play(array $request):array {
  if(($request['schema']??null)!==2||($request['action']??null)!=='submit'||($request['provider']??null)!=='google_play'||($request['async_accept']??null)!==true)throw new InvalidArgumentException('Unsupported asynchronous submission');
  // Storage identity validation happens before entering SQL with caller-controlled IDs.
  if(!is_int($request['cycle']??null)||!is_int($request['batch']??null)||!is_string($request['lease_token']??null)||!preg_match('/^[a-f0-9]{64}$/D',$request['lease_token'])||!is_array($request['records']??null)||!is_array($request['deferred']??[]))throw new InvalidArgumentException('Invalid queued submission');
- $d=catalog_v2_db();return v2_atomic($d,function()use($d,$request){
+ $d=catalog_v2_db();$result=v2_atomic($d,function()use($d,$request){
   pipeline_authorize_run($request,true);
   $q=$d->prepare("SELECT * FROM pipeline_batches WHERE id=? AND cycle_id=? AND provider='google_play' FOR UPDATE");$q->execute([$request['batch'],$request['cycle']]);$batch=$q->fetch();
-  if(!$batch||!hash_equals($batch['lease_token'],$request['lease_token']))throw new InvalidArgumentException('Queue claim is not owned by this request');
+  if(!$batch)throw new InvalidArgumentException('Queue claim does not exist');
+  if(!hash_equals($batch['lease_token'],$request['lease_token']))throw new CheckpointLeaseSuperseded('Queue claim was reassigned');
   if($batch['state']==='done'){
    // Queued retries use canonical object-key ordering, including after drain.
    // Old synchronous receipts retain their original payload-hash contract.
@@ -32,12 +34,19 @@ function pipeline_accept_queued_play(array $request):array {
   // Concurrent admissions may overshoot by at most the number of intake requests.
   if($batch['state']==='leased'){
    $q=$d->prepare("SELECT COUNT(*) FROM pipeline_checkpoint_queue WHERE cycle_id=? AND provider=? AND state IN ('queued','processing')");$q->execute([$request['cycle'],$request['provider']]);
-   if((int)$q->fetchColumn()>=2000)throw new CheckpointQueueFull('Queue backlog at high water');
+   if((int)$q->fetchColumn()>=2000){
+    // A valid owner is actively retrying a fully validated payload. Keep its
+    // lease alive while intake is full; commit before reporting backpressure.
+    $d->prepare('UPDATE pipeline_batches SET lease_until=GREATEST(lease_until,?) WHERE id=?')->execute([time()+600,$request['batch']]);
+    return ['state'=>'capacity_wait'];
+   }
   }
   $accepted=checkpoint_queue_enqueue($d,$request);
   $d->prepare("UPDATE pipeline_batches SET state='queued' WHERE id=?")->execute([$request['batch']]);
   return ['state'=>'queued','cycle'=>$request['cycle'],'batch'=>$request['batch'],'queue_id'=>$accepted['queue_id']];
  });
+ if(($result['state']??null)==='capacity_wait')throw new CheckpointQueueFull('Queue backlog at high water');
+ return $result;
 }
 /** Accepted queue identity is durable authority. New admissions need the CURRENT
  * GitHub ticket; already accepted work survives run rotation. Pause/stage checks

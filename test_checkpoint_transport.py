@@ -9,6 +9,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_POST(self):
         self.server.calls.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
+        if self.path in ('/lease-lost','/unmarked-lease-lost','/other-conflict'):
+            self.send_response(409);self.send_header('Content-Type','application/json')
+            if self.path!='/unmarked-lease-lost':self.send_header('X-Syzoz-Checkpoint','2')
+            self.end_headers()
+            self.wfile.write(json.dumps({'error':'Checkpoint lease superseded' if self.path!='/other-conflict' else 'Other conflict'}).encode());return
         if self.path == '/redirect':
             self.send_response(307);self.send_header('Location', '/leak');self.end_headers();return
         status = 503 if self.path in ('/writer-busy','/application-unavailable') else 403 if self.path in ('/html-forbidden','/json-forbidden','/origin-forbidden','/legacy-forbidden') else int(self.path[1:]) if self.path[1:].isdigit() else 200
@@ -23,6 +28,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b'{"state":"committed","result":{"deferred_observations":1}}' if status==200 else b'secret upstream error')
 
 class CheckpointTests(unittest.TestCase):
+    def test_only_explicit_origin_lease_conflict_allows_recovery(self):
+        with self.assertRaises(transport.CheckpointLeaseSuperseded):self.call('/lease-lost')
+        for path in ('/unmarked-lease-lost','/other-conflict','/409'):
+            with self.assertRaises(RuntimeError) as caught:self.call(path)
+            self.assertNotIsInstance(caught.exception,transport.CheckpointLeaseSuperseded)
     def test_only_explicit_writer_admission_is_capacity_wait(self):
         with self.assertRaises(transport.CheckpointCapacityBusy):self.call('/writer-busy')
         for path in ('/application-unavailable','/503','/html-forbidden'):

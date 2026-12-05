@@ -10,9 +10,17 @@ try{
  $d->exec('DELETE FROM pipeline_checkpoint_queue');$d->exec("UPDATE pipeline_batches SET state='leased',payload_hash=NULL,receipt=NULL,completed_at=NULL WHERE id=1");
  $put=$d->prepare("INSERT INTO pipeline_checkpoint_queue(request_key,payload_hash,cycle_id,provider,payload,accepted_at) VALUES(UNHEX(?),UNHEX(?),9000001,'google_play','{}',?)");
  for($i=0;$i<2000;$i++)$put->execute([hash('sha256','backpressure-'.$i),str_repeat('a',64),time()]);
+ $d->exec('UPDATE pipeline_batches SET lease_until=UNIX_TIMESTAMP()-1 WHERE id=1');
+ $beforeRenew=time();
  $rejected=false;try{pipeline_accept_queued_play($request);}catch(CheckpointQueueFull $e){$rejected=$e->getMessage()==='Queue backlog at high water';}
  pressure_check($rejected,'High water did not reject new work for retry');
  pressure_check($d->query('SELECT state FROM pipeline_batches WHERE id=1')->fetchColumn()==='leased','Rejected intake changed batch');
+ pressure_check((int)$d->query('SELECT lease_until FROM pipeline_batches WHERE id=1')->fetchColumn()>=$beforeRenew+600,'Capacity wait did not retain the live owner');
+ $wrong=$request;$wrong['lease_token']=str_repeat('f',64);
+ $d->exec('UPDATE pipeline_batches SET lease_until=123 WHERE id=1');
+ $lost=false;try{pipeline_accept_queued_play($wrong);}catch(CheckpointLeaseSuperseded $e){$lost=true;}
+ pressure_check($lost,'Reassigned lease did not produce an explicit conflict');
+ pressure_check((int)$d->query('SELECT lease_until FROM pipeline_batches WHERE id=1')->fetchColumn()===123,'Stale owner extended another lease');
  $d->exec('DELETE FROM pipeline_checkpoint_queue ORDER BY id LIMIT 1');$receipt=pipeline_accept_queued_play($request);
  pressure_check($receipt['state']==='queued','Capacity recovery failed');
  pressure_check(pipeline_accept_queued_play($request)===$receipt,'High water rejected already accepted retry');
@@ -40,5 +48,5 @@ try{
  pressure_check((int)$d->query('SELECT COUNT(*) FROM pipeline_checkpoint_queue')->fetchColumn()===3,'Cleanup removed pending, active-cycle or recent receipts');
  $put->execute([hash('sha256','orphan-receipt'),str_repeat('b',64),9000003,'done',$old,$old]);
  pressure_check(checkpoint_queue_cleanup($d,time())===1,'Cycle cleanup orphaned a retained receipt permanently');
- echo json_encode(['high_water_retry'=>true,'superseded_backlog_does_not_block'=>true,'old_payloads_preserved'=>true,'no_false_acknowledgement'=>true,'capacity_recovery'=>true,'accepted_retry_allowed'=>true,'bounded_cleanup_preserves_pending_active_recent'=>true,'all_changes_rolled_back'=>true]),PHP_EOL;
+ echo json_encode(['high_water_retry'=>true,'capacity_wait_renews_owner'=>true,'stale_owner_cannot_renew'=>true,'superseded_backlog_does_not_block'=>true,'old_payloads_preserved'=>true,'no_false_acknowledgement'=>true,'capacity_recovery'=>true,'accepted_retry_allowed'=>true,'bounded_cleanup_preserves_pending_active_recent'=>true,'all_changes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}

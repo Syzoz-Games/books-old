@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
 from .appstorespy import fetch_releases as fetch_appstorespy_releases
-from .checkpoint_transport import CheckpointCapacityBusy
+from .checkpoint_transport import CheckpointCapacityBusy, CheckpointLeaseSuperseded
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
 # Release dates can differ by storefront, including when US has a value.
@@ -148,7 +148,13 @@ class Worker:
     def submit_pending(self, deadline):
         """Keep the exact payload across scheduling slices and ambiguous replies."""
         payload = self.pending_payload
-        receipt = self.request(payload, min(deadline, self.clock()+90))
+        try:
+            receipt = self.request(payload, min(deadline, self.clock()+90))
+        except CheckpointLeaseSuperseded:
+            self.pending_payload = None
+            self.pending_claim = None
+            print(json.dumps({'phase':'refresh_superseded','batch':payload['batch']}),flush=True)
+            return {'state':'superseded'}
         if receipt.get('state') not in ('committed', 'queued') or receipt.get('cycle') != self.cycle or receipt.get('batch') != payload['batch']:
             raise RuntimeError('Invalid commit receipt')
         if receipt['state'] == 'queued' and (self.provider != 'google_play' or type(receipt.get('queue_id')) is not int or receipt['queue_id'] < 1):
@@ -169,6 +175,7 @@ class Worker:
         while self.clock() < deadline - 65:
             if self.pending_payload is not None:
                 receipt = self.submit_pending(deadline)
+                if receipt['state'] == 'superseded':continue
                 if receipt['state'] == 'queued':queued += 1
                 else:
                     submitted += 1
@@ -252,6 +259,7 @@ class Worker:
                        'lease_token': claim['lease_token'], 'async_accept': self.provider == 'google_play', **self.submission_fields(records), 'deferred':deferred}
             self.pending_payload = payload
             receipt = self.submit_pending(deadline)
+            if receipt['state'] == 'superseded':continue
             if receipt['state'] == 'queued':
                 queued += 1
                 # Host owns this batch now. Its result remains pending until the drainer commits.
