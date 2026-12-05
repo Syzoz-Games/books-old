@@ -4,12 +4,13 @@ One shared pool bounds requests across all Play lanes in a GitHub job. Provider
 failures never fail a valid Play observation or turn an update into a release.
 """
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import datetime as dt
 from html.parser import HTMLParser
 from http.client import HTTPException
 import json
 import re
+import random
 import threading
 import time
 from urllib.error import HTTPError
@@ -19,11 +20,17 @@ from .play import PACKAGE
 
 URL = 'https://appstorespy.com/android-google-play/{}-trends-revenue-statistics-downloads-ratings'
 MAX_BODY = 2_000_000
-# Shared by all 50 bulk lanes, not 50 extra connections per lane.
-POOL = ThreadPoolExecutor(max_workers=50, thread_name_prefix='appstorespy')
+# Independent provider budget: 60 GitHub jobs * 2 requests, not 60 * 50.
+# Only admitted requests enter this executor; its internal queue never receives
+# thousands of short-deadline tasks from the fifty Play lanes.
+CONCURRENCY = 2
+POOL = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix='appstorespy')
 LOCK = threading.Lock()
 CACHE = OrderedDict()
 COOLDOWN_UNTIL = 0.0
+INFLIGHT = {}
+PRIORITY_WAITERS = 0
+CONDITION = threading.Condition(LOCK)
 
 
 class PageData(HTMLParser):
@@ -103,14 +110,14 @@ def _lookup(package, deadline):
         if now < COOLDOWN_UNTIL:return outcome('retry', 'cooldown')
     request = Request(URL.format(package), headers={'User-Agent':'Mozilla/5.0', 'Accept':'text/html'})
     try:
-        with urlopen(request, timeout=min(5, max(.1, deadline-time.monotonic()))) as response:
+        with urlopen(request, timeout=min(10, max(.1, deadline-time.monotonic()))) as response:
             release = parse_release(response.read(MAX_BODY+1), package)
         result = outcome('found', 'released', release) if release else outcome('missing', 'no_date')
     except HTTPError as error:
         code = error.code
         error.close()
         if code in (403, 429):
-            with LOCK:COOLDOWN_UNTIL = time.monotonic()+60
+            with LOCK:COOLDOWN_UNTIL = max(COOLDOWN_UNTIL, time.monotonic()+60)
         if code != 404:return outcome('retry', 'http_'+str(code))
         result = outcome('missing', 'not_found')
     except (OSError, HTTPException):
@@ -124,16 +131,83 @@ def _lookup(package, deadline):
     return result
 
 
-def fetch_releases(packages, *, deadline):
+def _finished(package, future):
+    with CONDITION:
+        if INFLIGHT.get(package) is future:
+            del INFLIGHT[package]
+        CONDITION.notify_all()
+
+
+def fetch_releases(packages, *, deadline, priority=False):
+    """Bound admission, deduplicate in-flight identities and prioritize retries.
+
+    Ordinary bulk calls have a 12-second optional budget. The release-only lane
+    may use up to 60 seconds and retries transient outcomes once with jitter.
+    Waiting for admission is not counted as a provider/network failure. Unstarted
+    work remains an explicit budget retry, never a missing listing.
+    """
+    global PRIORITY_WAITERS
     if any(not isinstance(p,str) or len(p)>250 or not PACKAGE.fullmatch(p) for p in packages):
         raise ValueError('Invalid package')
-    deadline = min(deadline, time.monotonic()+12)
-    if deadline <= time.monotonic():
-        return ReleaseResults({p:outcome('retry','budget') for p in packages})
-    futures = {POOL.submit(_lookup,p,deadline):p for p in dict.fromkeys(packages)}
-    done,pending = wait(futures,timeout=max(0,deadline-time.monotonic()))
-    results = {futures[f]:f.result() for f in done}
-    for future in pending:
-        future.cancel()
-        results[futures[future]] = outcome('retry','budget')
-    return ReleaseResults(results)
+    deadline = min(deadline, time.monotonic()+(60 if priority else 12))
+    pending = list(dict.fromkeys(packages))
+    results, futures, attempts, retry_at = {}, {}, {}, {}
+    if priority:
+        with CONDITION:PRIORITY_WAITERS += 1
+    try:
+        while pending or futures:
+            now = time.monotonic()
+            if now >= deadline:break
+            with CONDITION:
+                for package in list(pending):
+                    cached = CACHE.get(package)
+                    if cached and cached[0] > now:
+                        results[package] = cached[1]
+                        CACHE.move_to_end(package)
+                        pending.remove(package)
+                        continue
+                    # Join existing work, never duplicate an HTTP request.
+                    future = INFLIGHT.get(package)
+                    if future is not None:
+                        futures[future] = package
+                        pending.remove(package)
+                        continue
+                    if now < COOLDOWN_UNTIL:
+                        results[package] = outcome('retry', 'cooldown')
+                        pending.remove(package)
+                        continue
+                    if retry_at.get(package,0)>now:continue
+                    if (PRIORITY_WAITERS and not priority) or len(INFLIGHT)>=CONCURRENCY:continue
+                    # Submit under the lock, then register the completion callback
+                    # outside it: add_done_callback may execute synchronously.
+                    future = POOL.submit(_lookup, package, deadline)
+                    INFLIGHT[package] = future
+                    futures[future] = package
+                    attempts[package] = attempts.get(package,0)+1
+                    pending.remove(package)
+            for future, package in list(futures.items()):
+                if not getattr(future, '_spy_callback', False):
+                    future._spy_callback = True
+                    future.add_done_callback(lambda f,p=package:_finished(p,f))
+                if future.done():
+                    value = future.result()
+                    del futures[future]
+                    if (priority and value['state']=='retry' and value['reason'] not in ('budget','cooldown','http_403','http_429')
+                            and attempts.get(package,0)<2 and deadline-time.monotonic()>12):
+                        pending.append(package)
+                        retry_at[package] = time.monotonic()+random.uniform(1,3)
+                    else:results[package] = value
+            if pending or futures:
+                if futures:wait(futures, timeout=min(.2,max(0,deadline-time.monotonic())),return_when=FIRST_COMPLETED)
+                else:
+                    with CONDITION:CONDITION.wait(timeout=min(.2,max(0,deadline-time.monotonic())))
+        # An already-completed request must not be lost at the exact deadline.
+        for future,package in futures.items():
+            results[package] = future.result() if future.done() else outcome('retry','budget')
+        for package in pending:results[package] = outcome('retry','budget')
+        return ReleaseResults(results)
+    finally:
+        if priority:
+            with CONDITION:
+                PRIORITY_WAITERS -= 1
+                CONDITION.notify_all()

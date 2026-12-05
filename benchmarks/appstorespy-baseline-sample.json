@@ -1,0 +1,77 @@
+{
+  "packages": [
+    "com.bk_tic_tac_toe",
+    "com.bkaselabs.towerrun",
+    "com.bkapp.toddlersplaytime",
+    "com.alonelab.dustinspace",
+    "com.aloneninja.ninja",
+    "com.aloneninja.ninja1",
+    "com.Zocozip.RobotLaserDash",
+    "com.ZoiVerse.Chessmax",
+    "com.ZoggerDev.idlekosmos",
+    "com.af.milk.van.delivery",
+    "com.af1productions.balanceit",
+    "com.PixelSunflower.SlowLane",
+    "com.PixelRelic.truebffs",
+    "com.PixelSeed.heartgear",
+    "com.PixelSeed.angelordevil"
+  ],
+  "expected": {
+    "com.bk_tic_tac_toe": {
+      "state": "found",
+      "release_date": "2026-02-28"
+    },
+    "com.bkaselabs.towerrun": {
+      "state": "found",
+      "release_date": "2026-06-05"
+    },
+    "com.bkapp.toddlersplaytime": {
+      "state": "found",
+      "release_date": "2026-04-07"
+    },
+    "com.alonelab.dustinspace": {
+      "state": "missing"
+    },
+    "com.aloneninja.ninja": {
+      "state": "missing"
+    },
+    "com.aloneninja.ninja1": {
+      "state": "missing"
+    },
+    "com.Zocozip.RobotLaserDash": {
+      "state": "missing"
+    },
+    "com.ZoiVerse.Chessmax": {
+      "state": "found",
+      "release_date": "2025-11-21"
+    },
+    "com.ZoggerDev.idlekosmos": {
+      "state": "found",
+      "release_date": "2021-12-14"
+    },
+    "com.af.milk.van.delivery": {
+      "state": "found",
+      "release_date": "2021-07-23"
+    },
+    "com.af1productions.balanceit": {
+      "state": "found",
+      "release_date": "2022-11-16"
+    },
+    "com.PixelSunflower.SlowLane": {
+      "state": "found",
+      "release_date": "2024-06-12"
+    },
+    "com.PixelRelic.truebffs": {
+      "state": "found",
+      "release_date": "2023-11-02"
+    },
+    "com.PixelSeed.heartgear": {
+      "state": "found",
+      "release_date": "2026-09-02"
+    },
+    "com.PixelSeed.angelordevil": {
+      "state": "found",
+      "release_date": "2026-03-20"
+    }
+  }
+}

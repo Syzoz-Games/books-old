@@ -4,6 +4,8 @@ import io
 import json
 import time
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from unittest.mock import patch
 
@@ -56,6 +58,72 @@ class AppStoreSpyTests(unittest.TestCase):
         with spy.LOCK:
             spy.CACHE.clear()
             spy.COOLDOWN_UNTIL = 0
+
+    def test_many_lanes_never_exceed_provider_budget(self):
+        lock = threading.Lock()
+        activity = {'active': 0, 'peak': 0, 'calls': 0}
+        def request(req, timeout):
+            package = req.full_url.split('/')[-1].split('-trends-')[0]
+            with lock:
+                activity['active'] += 1
+                activity['calls'] += 1
+                activity['peak'] = max(activity['peak'], activity['active'])
+            time.sleep(.015)
+            with lock: activity['active'] -= 1
+            return io.BytesIO(page(package))
+        with patch.object(spy, 'urlopen', side_effect=request), ThreadPoolExecutor(max_workers=20) as callers:
+            futures = [callers.submit(spy.fetch_releases, ['com.test.game'+str(i)], deadline=time.monotonic()+5) for i in range(20)]
+            results = [f.result() for f in futures]
+        self.assertEqual(activity['calls'], 20)
+        self.assertLessEqual(activity['peak'], spy.CONCURRENCY)
+        self.assertTrue(all(len(r)==1 for r in results))
+        self.assertFalse(spy.INFLIGHT)
+
+    def test_same_identity_joins_one_request(self):
+        entered, release = threading.Event(), threading.Event()
+        def request(*args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(2))
+            return io.BytesIO(page())
+        with patch.object(spy, 'urlopen', side_effect=request) as network, ThreadPoolExecutor(max_workers=8) as callers:
+            first=callers.submit(spy.fetch_releases,[PACKAGE],deadline=time.monotonic()+5)
+            self.assertTrue(entered.wait(1))
+            others=[callers.submit(spy.fetch_releases,[PACKAGE],deadline=time.monotonic()+5) for _ in range(7)]
+            time.sleep(.03)
+            release.set()
+            self.assertTrue(first.result())
+            self.assertTrue(all(f.result() for f in others))
+        self.assertEqual(network.call_count,1)
+
+    def test_expired_wait_does_not_queue_late_http_requests(self):
+        entered, release = threading.Event(), threading.Event()
+        def request(req, timeout):
+            entered.set()
+            release.wait(2)
+            package=req.full_url.split('/')[-1].split('-trends-')[0]
+            return io.BytesIO(page(package))
+        with patch.object(spy,'urlopen',side_effect=request) as network, ThreadPoolExecutor(max_workers=1) as callers:
+            active=callers.submit(spy.fetch_releases,['com.test.a','com.test.b'],deadline=time.monotonic()+3)
+            self.assertTrue(entered.wait(1))
+            time.sleep(.02)
+            missed=spy.fetch_releases(['com.test.never'],deadline=time.monotonic()+.03)
+            self.assertEqual(missed.outcomes['com.test.never']['reason'],'budget')
+            release.set()
+            active.result()
+            time.sleep(.03)
+        self.assertEqual(network.call_count,2)
+
+    def test_priority_retries_transient_but_not_404(self):
+        with patch.object(spy,'urlopen',side_effect=[HTTPError(spy.URL,502,'bad gateway',{},None),io.BytesIO(page())]) as network, patch.object(spy.random,'uniform',return_value=0):
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+30,priority=True)
+        self.assertEqual(result.outcomes[PACKAGE]['state'],'found')
+        self.assertEqual(network.call_count,2)
+        self.setUp()
+        with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,404,'not found',{},None)) as network:
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+30,priority=True)
+        self.assertEqual(result.outcomes[PACKAGE]['state'],'missing')
+        self.assertEqual(network.call_count,1)
+        self.assertEqual(spy.PRIORITY_WAITERS,0)
 
     def test_actual_trial_and_beta_values(self):
         for package, value, expected in (

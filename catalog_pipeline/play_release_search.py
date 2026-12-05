@@ -94,7 +94,7 @@ class PlayReleaseSearch:
             if batch.get('appstorespy_only'):
                 packages = [g['package'] for g in games]
                 request_body(packages)
-                lookup = fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(12,max(0,deadline-self.worker.clock()-30)))
+                lookup = fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(60,max(0,deadline-self.worker.clock()-30)),priority=True)
                 results = getattr(lookup, 'outcomes', None)
                 if results is None or set(results) != set(packages):
                     raise ValueError('Incomplete preferred-source outcomes')
@@ -111,7 +111,7 @@ class PlayReleaseSearch:
             results = {g['package']: {'next_region': start, 'listing_revision': g['listing_revision']} for g in games}
             # Existing queued regional work also tries the preferred source
             # before continuing its saved country cursor.
-            spy_releases=fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(12,max(0,deadline-self.worker.clock()-45)))
+            spy_releases=fetch_appstorespy_releases(packages,deadline=time.monotonic()+min(60,max(0,deadline-self.worker.clock()-45)),priority=True)
             outcomes = getattr(spy_releases, 'outcomes', None)
             if outcomes:
                 receipt = self.worker.request({'schema':2,'cycle':self.worker.cycle,'provider':'google_play',

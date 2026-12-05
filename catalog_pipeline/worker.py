@@ -1,5 +1,6 @@
 """Bounded database refresh workers. Discovery uses the same provider writers."""
 import argparse
+from collections import Counter
 import json
 import os
 import random
@@ -65,7 +66,8 @@ def fetch_play(packages, timeout=30, discovery=False):
         records[package]['play'].update(release)
         records[package]['play'].pop('release_fallback_ts',None)
     print(json.dumps({'phase':'appstorespy_release','requested':len(candidates),
-                      'selected':len(spy_releases),'fallback':len(candidates)-len(spy_releases)}),flush=True)
+                      'selected':len(spy_releases),'fallback':len(candidates)-len(spy_releases),
+                      'outcomes':dict(Counter(c['state']+':'+c['reason'] for c in getattr(spy_releases,'outcomes',{}).values()))}),flush=True)
     candidates=[p for p in candidates if p not in spy_releases]
     if not candidates:
         return records,errors

@@ -1,0 +1,58 @@
+name: AppStoreSpy reliability diagnostic
+run-name: AppStoreSpy read-only diagnostic · ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Small baseline or all 60 runner partitions (no host writes)
+        type: choice
+        options: [baseline, sixty_workers]
+        default: baseline
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      workers: ${{ steps.plan.outputs.workers }}
+      sample: ${{ steps.plan.outputs.sample }}
+    steps:
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: python
+        run: |
+          import os,json
+          n=60 if os.environ['MODE']=='sixty_workers' else 1
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps(list(range(n)))+'\n')
+              f.write('workers='+str(n)+'\n')
+              f.write('sample=benchmarks/appstorespy-'+('sixty' if n==60 else 'baseline')+'-sample.json\n')
+  probe:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        slot: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check actual failed identities with bounded production lookup
+        env:
+          SLOT: ${{ matrix.slot }}
+          WORKERS: ${{ needs.prepare.outputs.workers }}
+          SAMPLE: ${{ needs.prepare.outputs.sample }}
+        run: python -m catalog_pipeline.appstorespy_diagnostic --slot "$SLOT" --workers "$WORKERS" --sample "$SAMPLE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appstorespy-${{ matrix.slot }}
+          path: appstorespy-diagnostic.json
+          if-no-files-found: error
+          retention-days: 2
