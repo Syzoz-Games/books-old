@@ -111,6 +111,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: pipeline-plan-${{ github.run_id }}
+      - name: Configure restricted checkpoint recovery
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
       - name: Discover and refresh assigned games
         env:
           WORKER_SLOT: ${{ matrix.worker }}
