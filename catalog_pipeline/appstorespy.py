@@ -1,4 +1,4 @@
-"""Optional, identity-checked release dates from AppStoreSpy's public app pages.
+"""Optional, identity-checked release dates from AppStoreSpy's extension JSON endpoint.
 
 One shared pool bounds requests across all Play lanes in a GitHub job. Provider
 failures never fail a valid Play observation or turn an update into a release.
@@ -7,7 +7,6 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import datetime as dt
 from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
 from http.client import HTTPException
 import json
 import os
@@ -20,7 +19,7 @@ from urllib.request import Request, urlopen
 
 from .play import PACKAGE
 
-URL = 'https://appstorespy.com/android-google-play/{}-trends-revenue-statistics-downloads-ratings'
+URL = 'https://appstorespy.com/v1/bar?v=1.1.10'
 MAX_BODY = 2_000_000
 # Ordinary catalog jobs default to one request; release-only jobs configure five.
 # Only admitted requests enter this executor; its internal queue never receives
@@ -40,29 +39,8 @@ PRIORITY_WAITERS = 0
 CONDITION = threading.Condition(LOCK)
 
 
-class PageData(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.active = False
-        self.parts = []
-        self.count = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag == 'script' and dict(attrs).get('id') == '__NEXT_DATA__':
-            self.count += 1
-            self.active = True
-
-    def handle_endtag(self, tag):
-        if tag == 'script':
-            self.active = False
-
-    def handle_data(self, data):
-        if self.active:
-            self.parts.append(data)
-
-
 class ProviderRateLimit(ValueError):
-    """AppStoreSpy also reports throttling inside HTTP 200 page props."""
+    """AppStoreSpy also reports throttling inside HTTP 200 JSON responses."""
 
 
 def retry_delay():
@@ -87,20 +65,20 @@ def _pause_provider(retry_after=None):
 def parse_release(body, package, now=None):
     """Use only the requested app's released field, never updated/dateModified."""
     if len(body) > MAX_BODY:
-        raise ValueError('AppStoreSpy page exceeds limit')
-    page = PageData()
-    page.feed(body.decode('utf-8'))
-    if page.count != 1:
+        raise ValueError('AppStoreSpy response exceeds limit')
+    payload = json.loads(body.decode('utf-8'))
+    if not isinstance(payload, dict):
+        raise ValueError('Invalid AppStoreSpy response')
+    if payload.get('status') in (429, '429', 'LIMIT'):
+        raise ProviderRateLimit('AppStoreSpy endpoint rate limit')
+    if payload.get('status') != 'OK' or not isinstance(payload.get('data'), list):
         raise ValueError('AppStoreSpy app data unavailable')
-    props = json.loads(''.join(page.parts))['props']['pageProps']
-    error = props.get('error')
-    if isinstance(error, dict) and error.get('code') == 'too-many-requests':
-        raise ProviderRateLimit('AppStoreSpy page rate limit')
-    if not isinstance(props.get('data'), dict):
-        raise ValueError('AppStoreSpy app data unavailable')
-    app = props['data']['app']
-    if not isinstance(app, dict) or app.get('id') != package:
-        raise ValueError('AppStoreSpy package mismatch')
+    apps = payload['data']
+    if any(not isinstance(app, dict) or app.get('id') != package for app in apps) or len(apps) > 1:
+        raise ValueError('AppStoreSpy package mismatch or duplicate')
+    if not apps:
+        return None
+    app = apps[0]
     value = app.get('released')
     if value is None:
         return None
@@ -144,7 +122,9 @@ def _lookup(package, deadline):
             return cached[1]
         if now >= deadline:return outcome('retry', 'budget')
         if now < COOLDOWN_UNTIL:return outcome('retry', 'cooldown')
-    request = Request(URL.format(package), headers={'User-Agent':'Mozilla/5.0', 'Accept':'text/html'})
+    request = Request(URL, data=json.dumps({'id':[package], 'gl':'US'}).encode(),
+                      headers={'User-Agent':'Mozilla/5.0', 'Accept':'application/json',
+                               'Content-Type':'application/json'}, method='POST')
     try:
         with urlopen(request, timeout=min(10, max(.1, deadline-time.monotonic()))) as response:
             release = parse_release(response.read(MAX_BODY+1), package)
@@ -154,8 +134,7 @@ def _lookup(package, deadline):
         retry_after = error.headers.get('Retry-After') if error.headers else None
         error.close()
         if code in (403, 429):_pause_provider(retry_after)
-        if code != 404:return outcome('retry', 'http_'+str(code))
-        result = outcome('missing', 'not_found')
+        return outcome('retry', 'http_'+str(code))
     except ProviderRateLimit:
         _pause_provider()
         return outcome('retry', 'http_429')
@@ -234,7 +213,7 @@ def fetch_releases(packages, *, deadline, priority=False):
                 if future.done():
                     value = future.result()
                     del futures[future]
-                    if (priority and value['state']=='retry' and value['reason'] not in ('budget','cooldown','http_403','http_429')
+                    if (priority and value['state']=='retry' and value['reason'] not in ('budget','cooldown','http_403','http_404','http_429')
                             and attempts.get(package,0)<2 and deadline-time.monotonic()>12):
                         pending.append(package)
                         retry_at[package] = time.monotonic()+random.uniform(1,3)

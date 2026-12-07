@@ -17,13 +17,27 @@ from test_play_database_contract import PACKAGE, NOW, fixture, response
 
 def page(package=PACKAGE, released='2018-11-01T00:00:00+00:00', **fields):
     app = dict(id=package, released=released, updated='2026-12-04', **fields)
-    data = {'props': {'pageProps': {'data': {'app': app}}}}
-    return ('<script id="__NEXT_DATA__" type="application/json">'+json.dumps(data)+'</script>').encode()
+    return json.dumps({'status':'OK','data':[app]}).encode()
 
 
 class AppStoreSpyTests(unittest.TestCase):
+    def test_json_endpoint_request_and_omitted_identity(self):
+        with patch.object(spy,'urlopen',return_value=io.BytesIO(b'{"status":"OK","data":[]}')) as network:
+            result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
+        req=network.call_args.args[0]
+        self.assertEqual(req.full_url,'https://appstorespy.com/v1/bar?v=1.1.10')
+        self.assertEqual(req.get_method(),'POST')
+        self.assertEqual(json.loads(req.data),{'id':[PACKAGE],'gl':'US'})
+        self.assertEqual(result.outcomes[PACKAGE]['state'],'missing')
+
+    def test_non_success_and_duplicate_json_are_not_missing(self):
+        for payload in ({'status':'ERR','data':[]}, {'status':'OK','data':None},
+                        {'status':'OK','data':[{'id':PACKAGE},{'id':PACKAGE}]}):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                spy.parse_release(json.dumps(payload).encode(),PACKAGE)
+
     def test_missing_and_transient_failures_have_distinct_durable_outcomes(self):
-        for code,state,reason in ((404,'missing','not_found'),(403,'retry','http_403'),(429,'retry','http_429'),(500,'retry','http_500')):
+        for code,state,reason in ((404,'retry','http_404'),(403,'retry','http_403'),(429,'retry','http_429'),(500,'retry','http_500')):
             self.setUp()
             with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,code,'error',{},None)):
                 result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+5)
@@ -61,8 +75,7 @@ class AppStoreSpyTests(unittest.TestCase):
             spy.BACKOFF_SECONDS = 0
 
     def test_http_200_page_rate_limit_opens_circuit_without_retry_storm(self):
-        data={'props':{'pageProps':{'data':None,'error':{'code':'too-many-requests','message':'Too Many Requests'}}}}
-        body=('<script id="__NEXT_DATA__">'+json.dumps(data)+'</script>').encode()
+        body=json.dumps({'status':'LIMIT','message':'Too Many Requests'}).encode()
         with patch.object(spy,'urlopen',return_value=io.BytesIO(body)) as network:
             result=spy.fetch_releases([PACKAGE,'com.other.game'],deadline=time.monotonic()+30,priority=True)
         self.assertEqual(result.outcomes[PACKAGE]['reason'],'http_429')
@@ -91,7 +104,7 @@ class AppStoreSpyTests(unittest.TestCase):
         lock = threading.Lock()
         activity = {'active': 0, 'peak': 0, 'calls': 0}
         def request(req, timeout):
-            package = req.full_url.split('/')[-1].split('-trends-')[0]
+            package = json.loads(req.data)['id'][0]
             with lock:
                 activity['active'] += 1
                 activity['calls'] += 1
@@ -128,7 +141,7 @@ class AppStoreSpyTests(unittest.TestCase):
         def request(req, timeout):
             entered.set()
             release.wait(2)
-            package=req.full_url.split('/')[-1].split('-trends-')[0]
+            package=json.loads(req.data)['id'][0]
             return io.BytesIO(page(package))
         with patch.object(spy,'urlopen',side_effect=request) as network, ThreadPoolExecutor(max_workers=1) as callers:
             active=callers.submit(spy.fetch_releases,['com.test.a'],deadline=time.monotonic()+3)
@@ -149,7 +162,7 @@ class AppStoreSpyTests(unittest.TestCase):
         self.setUp()
         with patch.object(spy,'urlopen',side_effect=HTTPError(spy.URL,404,'not found',{},None)) as network:
             result=spy.fetch_releases([PACKAGE],deadline=time.monotonic()+30,priority=True)
-        self.assertEqual(result.outcomes[PACKAGE]['state'],'missing')
+        self.assertEqual(result.outcomes[PACKAGE]['state'],'retry')
         self.assertEqual(network.call_count,1)
         self.assertEqual(spy.PRIORITY_WAITERS,0)
 

@@ -4,7 +4,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import time
-from .appstorespy import fetch_releases, CONCURRENCY, PageData, URL, MAX_BODY
+from .appstorespy import fetch_releases, CONCURRENCY, URL, MAX_BODY
 from urllib.request import Request, urlopen
 
 
@@ -33,22 +33,15 @@ def main():
     if invalid:
         shapes=[]
         package=invalid[0]
-        for suffix in ('', '?hl=en'):
-            try:
-                req=Request(URL.format(package)+suffix,headers={'User-Agent':'Mozilla/5.0','Accept':'text/html'})
-                with urlopen(req,timeout=10) as response:
-                    page=PageData();page.feed(response.read(MAX_BODY+1).decode())
-                    data=json.loads(''.join(page.parts));props=data.get('props',{}).get('pageProps',{})
-                    app=((props.get('data') or {}).get('app') or {})
-                    shapes.append({'package':package,'query':suffix,'status':response.status,
-                                   'prop_keys':list(props),
-                                   'page_error':({k:v for k,v in props['error'].items() if k in ('code','message','status','name')} if isinstance(props.get('error'),dict) else str(props.get('error'))[:200]),
-                                   'data_type':type(props.get('data')).__name__,
-                                   'notFound':props.get('notFound') if isinstance(props.get('notFound'),(bool,type(None))) else type(props.get('notFound')).__name__,
-                                   'app_id':app.get('id'),'released':app.get('released'),
-                                   'cache':response.headers.get('cf-cache-status'),'age':response.headers.get('age')})
-            except Exception as error:
-                shapes.append({'package':package,'query':suffix,'error':type(error).__name__+': '+str(error)[:160]})
+        try:
+            req=Request(URL,data=json.dumps({'id':[package],'gl':'US'}).encode(),
+                        headers={'Content-Type':'application/json','Accept':'application/json'},method='POST')
+            with urlopen(req,timeout=10) as response:
+                payload=json.loads(response.read(MAX_BODY+1))
+                shapes.append({'package':package,'http_status':response.status,
+                               'status':payload.get('status'),'data_type':type(payload.get('data')).__name__})
+        except Exception as error:
+            shapes.append({'package':package,'error':type(error).__name__+': '+str(error)[:160]})
         output['response_shapes']=shapes
     Path('appstorespy-diagnostic.json').write_text(json.dumps(output,indent=2))
     print(json.dumps({k:v for k,v in output.items() if k!='results'}),flush=True)
