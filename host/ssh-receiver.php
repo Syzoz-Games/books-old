@@ -12,13 +12,29 @@ try{
  $cfg=json_decode(file_get_contents('/home/syzondmr/steam-catalog/private.json'),true,32,JSON_THROW_ON_ERROR);
  if(!is_string($envelope['token']??null)||strlen($cfg['upload_token']??'')<32||!hash_equals($cfg['upload_token'],$envelope['token']))throw new InvalidArgumentException('Forbidden');
  $request=$envelope['request']??null;if(!is_array($request))throw new InvalidArgumentException('Invalid request');
+ require '/home/syzondmr/catalog-migration/checkpoint-batch.php';
+ require '/home/syzondmr/catalog-migration/checkpoint-routing.php';
+ require '/home/syzondmr/catalog-migration/checkpoint-slots.php';
+ $batchItems=($request['action']??null)==='checkpoint-batch'?checkpoint_batch_requests($request):null;
+ $readOnly=$batchItems!==null?!array_filter($batchItems,fn($item)=>!checkpoint_is_read_only($item)):checkpoint_is_read_only($request);
+ // Share HTTPS capacity locks: recovery must not bypass database limits.
+ if(!$readOnly&&!checkpoint_is_run_binding($request)&&($request['action']??null)!=='transport-health'){
+  $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
+  if($slot===null)throw new RuntimeException('Checkpoint busy');
+ }
+ $connection=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',24,'connection');
+ if($connection===null)throw new RuntimeException('Checkpoint busy');
  require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
  if(($request['action']??null)==='transport-health'){
   $paused=(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn();echo json_encode(['transport'=>'ssh','protocol'=>'catalog-database-v2','paused'=>$paused]);exit;
  }
  // Retired writers must never recreate the deleted SQLite catalogs.
  if($command!=='catalog-database-v2')throw new InvalidArgumentException('Legacy catalog protocol retired');
- echo json_encode(pipeline_authenticated_request($request),JSON_THROW_ON_ERROR);
+ if($batchItems!==null){
+  pipeline_authorize_run($request,false);
+  $reply=checkpoint_run_batch($batchItems,fn($item)=>pipeline_authenticated_request($item));
+ }else $reply=pipeline_authenticated_request($request);
+ echo json_encode($reply,JSON_THROW_ON_ERROR);
 }catch(InvalidArgumentException|JsonException|DomainException $e){
  // Record the rejecting code location, never the request, credentials or field values.
  error_log('Database catalog rejection: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
