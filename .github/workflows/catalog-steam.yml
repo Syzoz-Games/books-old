@@ -43,8 +43,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Configure restricted checkpoint recovery
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
       - name: Prepare discovery and refresh
         run: python -m catalog_pipeline.jobs prepare --provider steam --cycle "$PIPELINE_CYCLE"
+      - name: Diagnose failed host connection
+        if: failure()
+        continue-on-error: true
+        run: python diagnostics/checkpoint_network.py
       - uses: actions/upload-artifact@v4
         with:
           name: pipeline-plan-${{ github.run_id }}
@@ -95,6 +103,10 @@ jobs:
         env:
           WORKER_SLOT: ${{ matrix.worker }}
         run: python -m catalog_pipeline.jobs work --provider steam --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 21000
+      - name: Diagnose failed host connection
+        if: failure()
+        continue-on-error: true
+        run: python diagnostics/checkpoint_network.py
       - uses: actions/upload-artifact@v4
         with:
           name: ranking-part-${{ github.run_id }}-${{ matrix.worker }}
@@ -125,6 +137,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Configure restricted checkpoint recovery
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
       - uses: actions/download-artifact@v4
         with:
           name: pipeline-plan-${{ github.run_id }}

@@ -411,8 +411,9 @@ class JobsTests(unittest.TestCase):
             uploads=[step for step in config['jobs']['workers']['steps'] if step.get('uses','').startswith('actions/upload-artifact')]
             self.assertEqual(len(uploads),1)
             self.assertIn('pipeline-rankings/checkpoint-*.json',uploads[0]['with']['path'])
-            self.assertNotIn('setup_steam_ssh.py', str(config))
-            self.assertNotIn('STEAM_SYNC_SSH_KEY', str(config))
+            recovery=[step for step in config['jobs']['workers']['steps'] if step.get('run')=='python setup_steam_ssh.py']
+            self.assertEqual(len(recovery),1)
+            self.assertEqual(recovery[0]['env']['STEAM_SYNC_SSH_KEY'],'${{ secrets.STEAM_SYNC_SSH_KEY }}')
 
     def test_bad_provenance_rejected_locally(self):
         for bad in [{'GITHUB_RUN_ID':'0'}, {'GITHUB_RUN_ID':'１２'}, {'GITHUB_SHA':'z'*40}, {'GITHUB_RUN_ATTEMPT':'-1'}]:

@@ -2,7 +2,7 @@ import time
 import threading
 import unittest
 from unittest.mock import patch
-from catalog_pipeline.steam_enrichment import build_fields, PublicBuilds, FreeStatus
+from catalog_pipeline.steam_enrichment import build_fields, PublicBuilds, FreeStatus, _PublicBuildSession
 from catalog_pipeline.steam_worker import SteamWorker
 
 class BuildEnrichmentTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class BuildEnrichmentTests(unittest.TestCase):
             disconnected=False
             def anonymous_login(self):return 2
             def disconnect(self):self.disconnected=True;raise OSError('cleanup failed')
-        client=Client();builds=PublicBuilds()
+        client=Client();builds=_PublicBuildSession()
         with patch('steam.client.SteamClient',return_value=client):
             values,error=builds.fetch([10],timeout=1)
         self.assertEqual(values,{})

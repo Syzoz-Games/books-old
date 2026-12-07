@@ -15,7 +15,7 @@ def build_fields(appid, data):
     return {key: record[key] for key in BUILD_FIELDS if record and record.get(key) is not None}
 
 
-class PublicBuilds:
+class _PublicBuildSession:
     """Reuse one anonymous session per worker, with bounded network attempts."""
     def __init__(self):
         self.client = None
@@ -54,6 +54,65 @@ class PublicBuilds:
                 except (OSError, ValueError, RuntimeError):
                     pass
             self.client = None
+            self.retry_after = time.monotonic()+60
+            return {}, 'temporarily_unavailable'
+
+def _build_process(connection):
+    """Keep the cooperative Steam library entirely outside the catalog process."""
+    session = _PublicBuildSession()
+    try:
+        while True:
+            appids, timeout = connection.recv()
+            connection.send(session.fetch(appids, timeout))
+    except (EOFError, BrokenPipeError):
+        pass
+    finally:
+        connection.close()
+
+
+class PublicBuilds:
+    """Reusable child session with an OS-enforced deadline for blocking calls."""
+    def __init__(self, target=None):
+        import atexit
+        self.process = self.connection = None
+        self.target = target or _build_process
+        self.retry_after = 0
+        atexit.register(self.close)
+
+    def close(self):
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
+        if self.process is not None:
+            if self.process.is_alive():
+                self.process.kill()
+            self.process.join(timeout=1)
+            self.process.close()
+            self.process = None
+
+    def fetch(self, appids, timeout=20):
+        if not appids or len(appids)>50 or len(set(appids))!=len(appids) or any(type(i) is not int or not 1<=i<=2**32-1 for i in appids) or not 0<timeout<=30:
+            raise ValueError('Invalid public build request bounds')
+        if time.monotonic() < self.retry_after:
+            return {}, 'temporarily_unavailable'
+        deadline = time.monotonic()+timeout
+        try:
+            if self.process is None:
+                import multiprocessing
+                context = multiprocessing.get_context('spawn')
+                self.connection, child = context.Pipe()
+                self.process = context.Process(target=self.target, args=(child,), daemon=True)
+                self.process.start()
+                child.close()
+            self.connection.send((appids, timeout))
+            if not self.connection.poll(max(0,deadline-time.monotonic())):
+                raise TimeoutError('Steam library exceeded hard deadline')
+            fields, failure = self.connection.recv()
+            if not isinstance(fields, dict):
+                raise ValueError('Invalid build process reply')
+            return fields, failure
+        except (OSError, EOFError, ValueError, RuntimeError):
+            self.close()
             self.retry_after = time.monotonic()+60
             return {}, 'temporarily_unavailable'
 
