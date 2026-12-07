@@ -87,6 +87,10 @@ jobs:
           name: pipeline-plan-${{ github.run_id }}
       - name: Install Steam public-build client
         run: python -m pip install -r requirements.txt
+      - name: Configure restricted checkpoint recovery
+        env:
+          STEAM_SYNC_SSH_KEY: ${{ secrets.STEAM_SYNC_SSH_KEY }}
+        run: python setup_steam_ssh.py
       - name: Discover and refresh assigned games
         env:
           WORKER_SLOT: ${{ matrix.worker }}
