@@ -172,6 +172,15 @@ def step(control, github, ref='main', now=None, outbox=None, only_provider=None)
     finished = timestamp(observed.get('updated_at'))
     if finished is None or now-finished < 300:
         return {'state': 'retry_backoff', 'cycle': cycle, 'provider': provider, 'conclusion': observed.get('conclusion')}
+    # A single unreachable hosted runner must not recreate all sixty jobs.
+    # GitHub retains successful job artifacts and schedules failed jobs anew.
+    # New source revisions still require a fresh dispatch, never an old-code rerun.
+    if provider == 'steam' and observed.get('conclusion') == 'failure' and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
+        latest = github('GET', '/commits/'+quote(ref, safe=''))['sha']
+        if latest == run['expected_sha']:
+            github('POST', '/actions/runs/'+str(run['run_id'])+'/rerun-failed-jobs', {})
+            return {'state':'retrying_failed_jobs','cycle':cycle,'provider':provider,
+                    'run_id':run['run_id'],'previous_attempt':attempt}
     # A ref may move between SHA lookup and dispatch. Such a run is never authorized
     # to write/advance, but must become terminal before a replacement is dispatched.
     # The prior run is authoritatively terminal. Preserve cycle/page/batch checkpoints on retry.

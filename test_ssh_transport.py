@@ -10,6 +10,10 @@ class TransportTests(unittest.TestCase):
   with patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,b'{"saved":1}',b'')) as run:
    self.assertEqual(ssh_transport.request({'action':'ratings'},'secret',25),{'saved':1})
    args,kw=run.call_args;self.assertIn('StrictHostKeyChecking=yes',args[0]);self.assertIn('UserKnownHostsFile=/pinned',args[0]);self.assertNotIn('secret',str(args));self.assertEqual(json.loads(kw['input'])['token'],'secret');self.assertNotIn('shell',kw)
+ def test_error_classification_never_exposes_stderr(self):
+  for raw,label in [(b'host secret: Connection timed out','connection_timeout'),(b'Permission denied secret','authentication_failed')]:
+   with patch('subprocess.run',return_value=subprocess.CompletedProcess([],255,b'',raw)),self.assertRaises(OSError) as caught:ssh_transport.request({},'secret',25)
+   self.assertIn(label,str(caught.exception));self.assertNotIn('secret',str(caught.exception))
  def test_errors(self):
   for rc,error in [(2,RuntimeError),(75,OSError),(255,OSError)]:
    with patch('subprocess.run',return_value=subprocess.CompletedProcess([],rc,b'',b'secret')),self.assertRaises(error) as caught:ssh_transport.request({},'secret',25)

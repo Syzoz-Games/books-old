@@ -31,7 +31,20 @@ def request(data,token,timeout,protocol="steam-catalog-v1"):
     try:result=subprocess.run(command,input=wire,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
     except subprocess.TimeoutExpired:raise OSError('SSH checkpoint timed out') from None
     if result.returncode==2:raise RuntimeError('Catalog checkpoint rejected the request')
-    if result.returncode:raise OSError('SSH checkpoint unavailable (exit %d)'%result.returncode)
+    if result.returncode:
+        # Classify known diagnostics without exposing stderr, host paths or keys.
+        stderr=result.stderr.lower()
+        reason=next((label for needle,label in (
+            (b'connection timed out','connection_timeout'),
+            (b'operation timed out','connection_timeout'),
+            (b'permission denied','authentication_failed'),
+            (b'host key verification failed','host_key_mismatch'),
+            (b'connection refused','connection_refused'),
+            (b'could not resolve hostname','dns_failed'),
+            (b'connection reset','connection_reset'),
+            (b'no route to host','unreachable'),
+        ) if needle in stderr),'unclassified')
+        raise OSError('SSH checkpoint unavailable (exit %d; %s)'%(result.returncode,reason))
     try:reply=json.loads(result.stdout)
     except (ValueError,UnicodeError):raise OSError('SSH checkpoint returned invalid JSON') from None
     if not isinstance(reply,dict) or 'error' in reply:raise RuntimeError('Catalog checkpoint returned an application error')

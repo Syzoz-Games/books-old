@@ -22,6 +22,18 @@ class SchedulerTests(unittest.TestCase):
         return dict({'id':99, 'head_sha': SHA, 'path': '.github/workflows/catalog-google-play.yml',
                      'event': 'workflow_dispatch', 'status': 'completed', 'conclusion': 'success',
                      'run_attempt': 1, 'updated_at': '1970-01-01T00:01:40Z'}, **patch)
+    def test_steam_failure_retries_only_failed_jobs(self):
+        self.bound();self.state['provider']='steam';calls=[]
+        def github(method,path,data=None):
+            calls.append((method,path,data))
+            if path.startswith('/commits/'):return {'sha':SHA}
+            if method=='GET':return self.observed(path='.github/workflows/catalog-steam.yml',conclusion='failure')
+            return {}
+        result=step(self.control,github,now=500)
+        self.assertEqual(result['state'],'retrying_failed_jobs')
+        self.assertEqual(calls[-1],('POST','/actions/runs/99/rerun-failed-jobs',{}))
+        self.assertEqual(len(self.calls),1)
+
     def test_paused_does_nothing(self):
         self.state['paused'] = '1'
         self.assertEqual(step(self.control, None)['state'], 'paused')
