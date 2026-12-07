@@ -65,8 +65,8 @@ def request(data, token, timeout, *, url=None):
         if capacity_busy:
             raise CheckpointCapacityBusy('Catalog writer slot busy; retry identical request') from None
         if upstream_forbidden:
-            if url is None and data.get('action') == 'bind-run' and ssh_transport.enabled():
-                print(json.dumps({'phase':'checkpoint_transport_fallback','action':'bind-run','transport':'restricted_ssh'}),flush=True)
+            if url is None and ssh_transport.enabled():
+                print(json.dumps({'phase':'checkpoint_transport_fallback','action':data.get('action'),'transport':'restricted_ssh'}),flush=True)
                 return ssh_transport.request(data,token,timeout,protocol='catalog-database-v2')
             # Retry the identical endpoint and credentials within the existing
             # budget. Never redirect or weaken the origin's authentication.

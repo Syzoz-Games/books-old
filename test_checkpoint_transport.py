@@ -47,17 +47,17 @@ class CheckpointTests(unittest.TestCase):
     def call(self,path):
         with patch.object(transport,'URL','http://127.0.0.1:%d%s'%(self.server.server_port,path)):
             return transport.request({'batch':4},'private-token',3)
-    def test_bind_only_falls_back_on_upstream_block(self):
+    def test_checkpoint_falls_back_only_on_upstream_block(self):
         with patch.object(transport.ssh_transport,'enabled',return_value=True), patch.object(transport.ssh_transport,'request',return_value={'bound':True}) as ssh:
             with patch.object(transport,'URL','http://127.0.0.1:%d/html-forbidden'%self.server.server_port):
                 result=transport.request({'action':'bind-run'},'private-token',3)
                 self.assertEqual(result,{'bound':True})
                 ssh.assert_called_once_with({'action':'bind-run'},'private-token',3,protocol='catalog-database-v2')
-                with self.assertRaises(transport.CheckpointBusy):transport.request({'action':'submit'},'private-token',3)
+                self.assertEqual(transport.request({'action':'submit'},'private-token',3),{'bound':True})
             for path in ('/origin-forbidden','/legacy-forbidden'):
                 with patch.object(transport,'URL','http://127.0.0.1:%d%s'%(self.server.server_port,path)):
                     with self.assertRaises(RuntimeError):transport.request({'action':'bind-run'},'private-token',3)
-            self.assertEqual(ssh.call_count,1)
+            self.assertEqual(ssh.call_count,2)
 
     def test_wire_and_receipt(self):
         self.assertEqual(self.call('/ok')['result']['deferred_observations'],1)
