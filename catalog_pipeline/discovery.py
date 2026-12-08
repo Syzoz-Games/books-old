@@ -149,7 +149,7 @@ class PlayDiscovery:
                                packages=packages, records=records, excluded=excluded, deferred=deferred)
             if result.get('state') == 'superseded' and result.get('processed') == 0:
                 continue  # A concurrent discovery writer changed the pending set.
-            if result.get('state') != 'committed' or result.get('processed') != len(packages):
+            if result.get('state') not in ('committed', 'staged') or result.get('processed') != len(packages):
                 raise ValueError('Invalid discovery retry receipt')
             total += len(packages)
         raise BudgetExhausted('Discovery retries retain unfinished work')

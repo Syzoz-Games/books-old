@@ -131,6 +131,14 @@ def listing_record(appid, item, checked_at, tag_names):
             value = timestamp(release[source])
             if value is not None:
                 row[target] = value
+    # StoreBrowse serializes protobuf false flags by omission. A verified
+    # release block with an elapsed Steam launch timestamp must clear a stale
+    # prerelease flag even when the optional appdetails request is unavailable.
+    # Do not infer a release from reviews, an absent block, or a future date.
+    if ('is_coming_soon' not in release and 'release_ts' in row
+            and row['release_ts'] <= checked_at
+            and not release.get('coming_soon_display')):
+        row['coming_soon'] = False
     assets = item.get('assets', {})
     if not isinstance(assets, dict):
         raise ValueError('Invalid assets')

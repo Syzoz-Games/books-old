@@ -166,7 +166,7 @@ class Worker:
             self.pending_claim = None
             print(json.dumps({'phase':'refresh_superseded','batch':payload['batch']}),flush=True)
             return {'state':'superseded'}
-        if receipt.get('state') not in ('committed', 'queued') or receipt.get('cycle') != self.cycle or receipt.get('batch') != payload['batch']:
+        if receipt.get('state') not in ('committed', 'queued', 'staged') or receipt.get('cycle') != self.cycle or receipt.get('batch') != payload['batch']:
             raise RuntimeError('Invalid commit receipt')
         if receipt['state'] == 'queued' and (self.provider != 'google_play' or type(receipt.get('queue_id')) is not int or receipt['queue_id'] < 1):
             raise RuntimeError('Invalid durable acceptance receipt')
@@ -187,7 +187,7 @@ class Worker:
             if self.pending_payload is not None:
                 receipt = self.submit_pending(deadline)
                 if receipt['state'] == 'superseded':continue
-                if receipt['state'] == 'queued':queued += 1
+                if receipt['state'] in ('queued', 'staged'):queued += 1
                 else:
                     submitted += 1
                     deferred_total += receipt.get('result', {}).get('deferred_observations', 0)
@@ -271,7 +271,7 @@ class Worker:
             self.pending_payload = payload
             receipt = self.submit_pending(deadline)
             if receipt['state'] == 'superseded':continue
-            if receipt['state'] == 'queued':
+            if receipt['state'] in ('queued', 'staged'):
                 queued += 1
                 # Host owns this batch now. Its result remains pending until the drainer commits.
                 continue

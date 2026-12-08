@@ -130,6 +130,18 @@ class SteamTests(unittest.TestCase):
             self.assertNotIn(key, row)
         for key in ('screenshots', 'trailers', 'description', 'publishers', 'genres', 'header_image', 'release_label', 'categories'):
             self.assertNotIn(key, detail)
+    def test_released_protobuf_default_clears_stale_coming_soon(self):
+        item=fixture();item['release']={'steam_release_date':1796730529}
+        row,_=listing_record(10,item,1796765000,{})
+        self.assertIs(row['coming_soon'],False)
+    def test_future_release_without_status_does_not_infer_launched(self):
+        item=fixture();item['release']={'steam_release_date':1800000000}
+        row,_=listing_record(10,item,1796765000,{})
+        self.assertNotIn('coming_soon',row)
+    def test_explicit_coming_soon_wins_over_elapsed_date(self):
+        item=fixture();item['release']={'steam_release_date':1700000000,'is_coming_soon':True}
+        row,_=listing_record(10,item,1796765000,{})
+        self.assertIs(row['coming_soon'],True)
     def test_malformed_media_cannot_clear_collection(self):
         item = fixture();item['screenshots']['all_ages_screenshots'] = [{'filename': 'steam/apps/11/wrong.jpg'}]
         with self.assertRaisesRegex(ValueError, 'screenshot'):

@@ -127,7 +127,7 @@ class SteamDiscovery(PlayDiscovery):
                                records=list(rows.values()), details=list(details.values()), excluded=excluded, checked_at=at)
             if result.get('state') == 'superseded' and result.get('processed') == 0:
                 continue  # Another discovery writer resolved/rechecked these IDs; claim fresh work.
-            if result.get('state')!='committed' or result.get('processed')!=len(packages):
+            if result.get('state') not in ('committed', 'staged') or result.get('processed')!=len(packages):
                 raise ValueError('Invalid Steam discovery retry receipt')
             total += len(packages)
         raise BudgetExhausted('Steam discovery retries retain unfinished work')

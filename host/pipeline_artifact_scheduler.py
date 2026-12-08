@@ -1,0 +1,291 @@
+"""Host-pulled artifact delivery: collectors never connect to this machine."""
+import fcntl
+import gzip
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.parse import quote, urlparse
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+import zipfile
+
+from pipeline_scheduler import GitHub, GitHubRejected, DispatchOutbox, dispatch_key
+from catalog_pipeline.artifact_crypto import transform
+from catalog_pipeline.artifact_jobs import unpack, digest
+
+WORKFLOWS={p:'catalog-artifact-'+p+'.yml' for p in ('google_play','steam')}
+
+
+def atomic_json(path,value):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    fd,temporary=tempfile.mkstemp(dir=path.parent,prefix='.state-')
+    try:
+        with os.fdopen(fd,'w') as output:
+            json.dump(value,output);output.flush();os.fsync(output.fileno())
+        os.replace(temporary,path)
+    finally:
+        if os.path.exists(temporary):os.unlink(temporary)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+
+class ArtifactGitHub(GitHub):
+    def download(self,path,destination):
+        url='https://api.github.com/repos/'+self.repository+path
+        headers={'Authorization':'Bearer '+self.token,'Accept':'application/octet-stream','User-Agent':'SyzozCatalogController'}
+        opener=build_opener(NoRedirect())
+        for redirect in range(4):
+            try:
+                response=opener.open(Request(url,headers=headers),timeout=60)
+                break
+            except HTTPError as error:
+                if error.code not in (301,302,303,307,308):
+                    code=error.code;error.close();raise RuntimeError('Artifact download HTTP '+str(code)) from None
+                location=error.headers.get('Location','');error.close()
+                parsed=urlparse(location)
+                if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:
+                    raise RuntimeError('Unsafe artifact redirect')
+                # Signed storage redirects never receive the GitHub API credential.
+                url=location;headers={'User-Agent':'SyzozCatalogController'}
+        else:raise RuntimeError('Too many artifact redirects')
+        temporary=Path(str(destination)+'.partial')
+        try:
+            with response,temporary.open('wb') as output:
+                total=0
+                while block:=response.read(1024*1024):
+                    total+=len(block)
+                    if total>2*1024**3:raise RuntimeError('Artifact download exceeds limit')
+                    output.write(block)
+                output.flush();os.fsync(output.fileno())
+            os.replace(temporary,destination)
+        finally:
+            if temporary.exists():temporary.unlink()
+
+    def upload(self,release_id,path):
+        path=Path(path)
+        connection=http.client.HTTPSConnection('uploads.github.com',timeout=120)
+        try:
+            url='/repos/'+self.repository+'/releases/'+str(release_id)+'/assets?name='+quote(path.name,safe='')
+            connection.putrequest('POST',url)
+            for name,value in {'Authorization':'Bearer '+self.token,'User-Agent':'SyzozCatalogController',
+                               'Content-Type':'application/octet-stream','Content-Length':str(path.stat().st_size)}.items():
+                connection.putheader(name,value)
+            connection.endheaders()
+            with path.open('rb') as source:
+                while block:=source.read(1024*1024):connection.send(block)
+            response=connection.getresponse();body=response.read(1000000)
+            if response.status!=201:raise RuntimeError('Input upload HTTP '+str(response.status))
+            return json.loads(body)
+        finally:connection.close()
+
+    def artifacts(self,run):
+        output=[]
+        for page in range(1,20):
+            batch=self.call('GET',f'/actions/runs/{run}/artifacts?per_page=100&page={page}')['artifacts']
+            output.extend(batch)
+            if len(batch)<100:return output
+        raise RuntimeError('Unexpected artifact count')
+
+
+class Controller:
+    def __init__(self,root):self.root=Path(root)
+    def __call__(self,request,artifact=False,timeout=55):
+        filename='pipeline-artifact-controller.php' if artifact else 'pipeline-controller.php'
+        result=subprocess.run(['/usr/local/bin/php',str(self.root/filename)],input=json.dumps(request).encode(),
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
+        if result.returncode:
+            # PHP errors contain validator names, not request payloads/tokens.
+            raise RuntimeError(filename+': '+result.stderr.decode('utf8','replace')[-1200:])
+        return json.loads(result.stdout)
+
+
+def publish_inputs(root,cycle,provider,sha,control,github):
+    directory=root/f'{cycle}-{provider}'
+    directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+    snapshot=directory/'inputs';snapshot.mkdir(mode=0o700,exist_ok=True)
+    manifest_path=directory/'input-manifest.json'
+    if manifest_path.exists():manifest=json.loads(manifest_path.read_text())
+    else:
+        manifest=control({'action':'export','cycle':cycle,'provider':provider,'directory':str(snapshot)},artifact=True,timeout=900)
+        atomic_json(manifest_path,manifest)
+    encrypted=directory/'encrypted';encrypted.mkdir(mode=0o700,exist_ok=True)
+    for name,expected in manifest['files'].items():
+        source=snapshot/name
+        if digest(source)!=expected:raise RuntimeError('Host input snapshot changed')
+        stem='known' if name=='known.jsonl' else Path(name).stem
+        target=encrypted/(stem+'.enc')
+        if not target.exists():
+            compressed=encrypted/(stem+'.gz')
+            with source.open('rb') as reader,gzip.open(compressed,'wb',compresslevel=3) as writer:
+                shutil.copyfileobj(reader,writer,1024*1024)
+            transform(compressed,target,os.environ['STEAM_SYNC_TOKEN'],f'input/{cycle}/{provider}/{stem}')
+            compressed.unlink()
+    tag=f'catalog-input-{cycle}-{provider}'
+    try:release=github.call('GET','/releases/tags/'+tag)
+    except GitHubRejected as error:
+        if error.status!=404:raise
+        release=github.call('POST','/releases',{'tag_name':tag,'target_commitish':sha,'name':tag,
+                           'body':'Encrypted temporary catalog assignments.','prerelease':True,'make_latest':'false'})
+    assets={item['name']:item for item in github.call('GET',f'/releases/{release["id"]}/assets?per_page=100')}
+    for path in sorted(encrypted.glob('*.enc')):
+        if path.name in assets:
+            remote=assets[path.name]
+            if remote['size']!=path.stat().st_size or remote.get('digest') not in (None,'sha256:'+digest(path)):
+                raise RuntimeError('Published input differs from immutable snapshot')
+            continue
+        github.upload(release['id'],path)
+    atomic_json(directory/'release.json',{'id':release['id'],'tag':tag})
+    return tag
+
+
+def unpack_zip(source,destination,allowed):
+    destination=Path(destination);destination.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with zipfile.ZipFile(source) as archive:
+        total=0;seen=set()
+        for item in archive.infolist():
+            if item.is_dir():continue
+            if item.filename not in allowed or item.filename in seen:raise RuntimeError('Unexpected GitHub artifact member')
+            seen.add(item.filename);total+=item.file_size
+            if total>2*1024**3:raise RuntimeError('Expanded GitHub artifact too large')
+            target=destination/item.filename;target.parent.mkdir(parents=True,exist_ok=True)
+            with archive.open(item) as reader,target.open('wb') as writer:shutil.copyfileobj(reader,writer,1024*1024)
+        return seen
+
+
+def validate_plan(plan,cycle,provider,observed):
+    provenance=plan.get('github',{})
+    if (plan.get('cycle')!=cycle or plan.get('provider')!=provider or plan.get('workers')!=60 or
+        plan.get('delivery')!='artifact-v1' or provenance.get('run_id')!=str(observed['id']) or
+        provenance.get('sha')!=observed['head_sha'] or type(provenance.get('attempt')) is not int or
+        not 1<=provenance['attempt']<=observed['run_attempt']):raise RuntimeError('Wrong provider plan provenance')
+
+
+def consume(root,cycle,provider,observed,control,github,seconds=45):
+    directory=root/f'{cycle}-{provider}';directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+    artifacts=github.artifacts(observed['id'])
+    available={a['name']:a for a in artifacts if not a.get('expired')}
+    plan_name=f'catalog-plan-{cycle}-{provider}'
+    if plan_name not in available:return {'state':'awaiting_plan'}
+    plan_dir=directory/'plan'
+    if not (plan_dir/'pipeline-plan.json').exists():
+        with tempfile.TemporaryDirectory(dir=directory) as temporary:
+            archive=Path(temporary)/'plan.zip'
+            github.download('/actions/artifacts/'+str(available[plan_name]['id'])+'/zip',archive)
+            unpack_zip(archive,plan_dir,{'pipeline-plan.json','pipeline-rankings/plan.json'})
+    plan=json.loads((plan_dir/'pipeline-plan.json').read_text());validate_plan(plan,cycle,provider,observed)
+    plan_hash=digest(plan_dir/'pipeline-plan.json')
+    control({'action':'plan','cycle':cycle,'provider':provider,'manifest':plan['discovery'],'plan_hash':plan_hash},artifact=True)
+    slots=control({'action':'slots','cycle':cycle,'provider':provider},artifact=True)['slots']
+    pending=[]
+    for row in slots:
+        slot=int(row['slot'])
+        name=f'catalog-result-{cycle}-{provider}-{slot}' if slot<60 else f'catalog-rankings-{cycle}-{provider}'
+        if row['state']!='done' and name in available:pending.append((available[name],row))
+    pending.sort(key=lambda pair:pair[0]['id'])
+    deadline=time.monotonic()+seconds;applied=[]
+    for artifact,row in pending:
+        if time.monotonic()>=deadline:break
+        slot=int(row['slot']);queue=directory/'queue'/str(slot);queue.mkdir(parents=True,exist_ok=True,mode=0o700)
+        bundle=queue/'result.enc';payload=queue/'payload'
+        if not (payload/'manifest.json').exists():
+            archive=queue/'download.zip'
+            github.download('/actions/artifacts/'+str(artifact['id'])+'/zip',archive)
+            unpack_zip(archive,queue,{'result.enc'});archive.unlink()
+            unpack(bundle,payload,f'results/{cycle}/{provider}/{slot}',{'manifest.json','commands.jsonl','rankings.json'})
+        metadata=json.loads((payload/'manifest.json').read_text());g=metadata.get('github',{})
+        if (metadata.get('cycle')!=cycle or metadata.get('provider')!=provider or metadata.get('slot')!=slot or
+            metadata.get('state')!='collected' or metadata.get('plan_sha256')!=plan_hash or
+            g.get('run_id')!=str(observed['id']) or g.get('sha')!=observed['head_sha'] or
+            type(g.get('attempt')) is not int or not 1<=g['attempt']<=observed['run_attempt']):
+            raise RuntimeError('Wrong result artifact provenance')
+        input_hash=metadata.get('input_sha256') if slot<60 else plan_hash
+        if input_hash!=row['input_hash']:raise RuntimeError('Result belongs to another input snapshot')
+        result=control({'action':'import','cycle':cycle,'provider':provider,'slot':slot,'input_hash':input_hash,
+                        'result_hash':metadata['sha256'],'file':str(payload/'commands.jsonl'),
+                        'commands':metadata['commands'],'seconds':max(1,min(40,int(deadline-time.monotonic())))},artifact=True)
+        if result['state']=='done':
+            # SQL is authoritative; deleting cache is safe even after a crash.
+            shutil.rmtree(queue);applied.append(slot)
+        else:break  # One FIFO importer; other artifacts remain durably on GitHub.
+    finish=control({'action':'finish','cycle':cycle,'provider':provider},artifact=True)
+    return {'state':'importing','newly_applied':applied,'waiting_artifacts':len(pending)-len(applied),'completion':finish}
+
+
+def step(root,control,github,ref='main'):
+    state=control({'action':'status'})
+    if int(state.get('paused',0)):return {'state':'paused'}
+    if state.get('active_cycle') is None:return control({'action':'start'})
+    cycle=int(state['active_cycle'])
+    if state['cycle']['state']=='index':return control({'action':'index','cycle':cycle})
+    provider=state['provider'];workflow=WORKFLOWS[provider];run=state.get('run')
+    outbox=DispatchOutbox(root/'dispatch-private.json')
+    if not run:
+        pending=outbox.record
+        if not pending or pending.get('cycle')!=cycle or pending.get('provider')!=provider:
+            pending={'cycle':cycle,'provider':provider,'sha':github.call('GET','/commits/'+quote(ref,safe=''))['sha'],
+                     'ticket':secrets.token_hex(32),'attempted_at':None}
+            outbox.save(pending)
+        tag=publish_inputs(root,cycle,provider,pending['sha'],control,github)
+        control({'action':'dispatch-ticket','cycle':cycle,'provider':provider,'sha':pending['sha'],'ticket':pending['ticket']})
+        # Registration precedes dispatch. If interrupted, the unbound-run branch
+        # below searches GitHub before repeating the same correlation key.
+        pending.update(input_tag=tag,attempted_at=time.time());outbox.save(pending)
+        github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':ref,'inputs':{
+            'cycle':str(cycle),'dispatch_key':dispatch_key(pending['ticket']),'input_tag':tag}})
+        return {'state':'dispatched','cycle':cycle,'provider':provider}
+    if run['run_id'] is None:
+        listing=github.call('GET','/actions/workflows/'+workflow+'/runs?event=workflow_dispatch&per_page=100')['workflow_runs']
+        matches=[r for r in listing if r.get('display_title','').endswith(' · '+run['dispatch_key']) and r.get('head_sha')==run['expected_sha'] and r.get('path')=='.github/workflows/'+workflow]
+        if matches:
+            candidate=min(matches,key=lambda r:r['id'])
+            result=control({'action':'attach-run','cycle':cycle,'provider':provider,'run_id':str(candidate['id']),'dispatch_key':run['dispatch_key']})
+            if result.get('attached'):outbox.clear()
+            return {'state':'attached','run_id':candidate['id']}
+        pending=outbox.record
+        if pending and pending.get('cycle')==cycle and pending.get('provider')==provider and dispatch_key(pending['ticket'])==run['dispatch_key'] and time.time()-(pending.get('attempted_at') or 0)>300:
+            tag=pending.get('input_tag') or publish_inputs(root,cycle,provider,pending['sha'],control,github)
+            pending.update(input_tag=tag,attempted_at=time.time());outbox.save(pending)
+            github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':ref,'inputs':{'cycle':str(cycle),'dispatch_key':run['dispatch_key'],'input_tag':tag}})
+        return {'state':'awaiting_dispatch'}
+    observed=github.call('GET','/actions/runs/'+str(run['run_id']))
+    if (str(observed.get('id'))!=run['run_id'] or observed.get('head_sha')!=run['expected_sha'] or
+        observed.get('path')!='.github/workflows/'+workflow or observed.get('event')!='workflow_dispatch'):
+        raise RuntimeError('GitHub run does not match authorized artifact stage')
+    identity={'run_id':str(observed['id']),'sha':observed['head_sha'],'attempt':observed['run_attempt'],'dispatch_key':run['dispatch_key']}
+    control({'action':'observe','cycle':cycle,'provider':provider,'observed':identity},artifact=True)
+    delivery=consume(root,cycle,provider,observed,control,github)
+    if observed['status']=='completed' and observed['conclusion']=='success':
+        if delivery.get('completion',{}).get('status',{}).get('ready'):
+            return control({'action':'advance','cycle':cycle,'provider':provider,'observed':identity})
+    elif observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out'):
+        # Successful collectors and their artifacts stay intact. Failed runners
+        # restore their local journals; no cycle or catalog values are reset.
+        github.call('POST',f'/actions/runs/{observed["id"]}/rerun-failed-jobs',{})
+        delivery['retrying_failed_jobs']=True
+    return {'cycle':cycle,'provider':provider,'run_status':observed['status'],**delivery}
+
+
+def main():
+    root=Path(__file__).resolve().parent
+    with (root/'pipeline-controller.lock').open('a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:print('{"state":"busy"}');return
+        settings_path=root/'pipeline-settings.json'
+        settings=json.loads(settings_path.read_text()) if settings_path.exists() else {'repository':'Syzoz-Games/books-old','ref':'main'}
+        private=json.loads((root.parent/'apkpure-catalog/play-history-control-private.json').read_text())
+        sync=json.loads((root.parent/'steam-catalog/private.json').read_text())
+        os.environ['STEAM_SYNC_TOKEN']=sync['upload_token']
+        data=root/'artifact-delivery';data.mkdir(mode=0o700,exist_ok=True)
+        print(json.dumps(step(data,Controller(root),ArtifactGitHub(private['dispatch_token'],settings['repository']),settings.get('ref','main'))),flush=True)
+
+
+if __name__=='__main__':main()

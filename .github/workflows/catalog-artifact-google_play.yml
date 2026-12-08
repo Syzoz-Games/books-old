@@ -1,0 +1,98 @@
+name: Google Play artifact catalog
+run-name: Google Play artifact catalog · cycle ${{ inputs.cycle }} · ${{ inputs.dispatch_key }}
+on:
+  workflow_dispatch:
+    inputs:
+      cycle:
+        type: string
+        required: true
+      dispatch_key:
+        type: string
+        required: true
+      input_tag:
+        description: Immutable encrypted host assignment snapshot
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: catalog-artifact-google_play
+  cancel-in-progress: false
+env:
+  PIPELINE_CYCLE: ${{ inputs.cycle }}
+  INPUT_TAG: ${{ inputs.input_tag }}
+  STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+  GH_TOKEN: ${{ github.token }}
+  PLAY_REQUEST_PARALLELISM: '50'
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7
+      - name: Prepare provider snapshot without host connection
+        run: python -m catalog_pipeline.artifact_jobs prepare --provider google_play --cycle "$PIPELINE_CYCLE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog-plan-${{ inputs.cycle }}-google_play
+          path: |
+            pipeline-plan.json
+            pipeline-rankings/plan.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+  workers:
+    name: google_play collector ${{ matrix.worker }}
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        worker: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+    env:
+      WORKER_SLOT: ${{ matrix.worker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7 
+      - uses: actions/download-artifact@v4
+        with:
+          name: catalog-plan-${{ inputs.cycle }}-google_play
+      - name: Download immutable encrypted assignments
+        run: |
+          gh release download "$INPUT_TAG" --pattern "slot-$WORKER_SLOT.enc" --pattern known.enc
+          python -m catalog_pipeline.artifact_jobs decrypt-inputs --provider google_play --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT"
+      - name: Restore prior local collection journal when retrying
+        if: github.run_attempt != '1'
+        continue-on-error: true
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name "catalog-checkpoint-$PIPELINE_CYCLE-google_play-$WORKER_SLOT" --dir previous-checkpoint
+          mv previous-checkpoint/checkpoint.enc resume.enc
+      - name: Collect assigned games independently
+        run: python -m catalog_pipeline.artifact_jobs work --provider google_play --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 19800
+      - name: Deliver result immediately for host queue
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-result-${{ inputs.cycle }}-google_play-${{ matrix.worker }}
+          path: result.enc
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      - name: Preserve resumable collection journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-checkpoint-${{ inputs.cycle }}-google_play-${{ matrix.worker }}
+          path: checkpoint.enc
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
