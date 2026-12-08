@@ -72,6 +72,49 @@ def restore(cycle, provider, slot, destination='resume.enc'):
     return True
 
 
+def restore_plan(cycle, provider, destination='.'):
+    """Reuse exact published plan bytes after a prepare upload/reply failure."""
+    repository, artifacts = list_artifacts()
+    matches = [a for a in artifacts if a.get('name') == f'catalog-plan-{cycle}-{provider}']
+    if not matches:
+        return False
+    if len(matches) != 1 or matches[0].get('expired'):
+        raise RuntimeError('Published plan is ambiguous or expired; refusing to replace it')
+    artifact=matches[0]['id']
+    if type(artifact) is not int or artifact<1:raise ValueError('Invalid plan artifact identity')
+    destination=Path(destination)
+    required={'pipeline-plan.json'}
+    if provider=='steam':required.add('pipeline-rankings/plan.json')
+    with tempfile.TemporaryDirectory(dir=destination) as temporary:
+        archive=Path(temporary)/'plan.zip'
+        with archive.open('wb') as output:
+            subprocess.run(['gh','api',f'/repos/{repository}/actions/artifacts/{artifact}/zip'],
+                           check=True,stdout=output,timeout=600)
+        with zipfile.ZipFile(archive) as incoming:
+            entries=[entry for entry in incoming.infolist() if not entry.is_dir()]
+            if (len(entries)!=len(required) or {entry.filename for entry in entries}!=required or
+                    sum(entry.file_size for entry in entries)>32*1024*1024):
+                raise ValueError('Invalid published plan archive')
+            data={entry.filename:incoming.read(entry) for entry in entries}
+        plan=json.loads(data['pipeline-plan.json']);g=plan.get('github',{})
+        if (plan.get('cycle')!=cycle or plan.get('provider')!=provider or plan.get('workers')!=60 or
+                plan.get('delivery')!='artifact-v1' or g.get('run_id')!=os.environ['GITHUB_RUN_ID'] or
+                g.get('sha')!=os.environ['GITHUB_SHA'] or type(g.get('attempt')) is not int or
+                not 1<=g['attempt']<=int(os.environ['GITHUB_RUN_ATTEMPT'])):
+            raise ValueError('Published plan provenance mismatch')
+        # Validate every member before replacing anything. Preserve original
+        # bytes: the host and checkpoints bind to their exact SHA256.
+        if provider=='steam' and not isinstance(json.loads(data['pipeline-rankings/plan.json']),dict):
+            raise ValueError('Invalid published ranking plan')
+        for name,content in data.items():
+            target=destination/name;target.parent.mkdir(parents=True,exist_ok=True)
+            staged=Path(temporary)/Path(name).name
+            with staged.open('wb') as output:
+                output.write(content);output.flush();os.fsync(output.fileno())
+            os.replace(staged,target)
+    return True
+
+
 def restore_ranking_result(cycle, destination='result.enc'):
     repository, artifacts = list_artifacts()
     matches = [a for a in artifacts if a.get('name') == f'catalog-rankings-{cycle}-steam']

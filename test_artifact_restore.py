@@ -12,6 +12,49 @@ from catalog_pipeline import artifact_jobs, jobs
 
 
 class RestoreTests(unittest.TestCase):
+    def test_prepare_retry_restores_exact_plan_bytes_without_provider_calls(self):
+        original=Path.cwd()
+        for provider in ('google_play','steam'):
+            with self.subTest(provider=provider),tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{
+                    'GITHUB_REPOSITORY':'owner/repo','GITHUB_RUN_ID':'123','GITHUB_SHA':'a'*40,'GITHUB_RUN_ATTEMPT':'2'}):
+                try:
+                    os.chdir(directory)
+                    plan={'cycle':56,'provider':provider,'workers':60,'delivery':'artifact-v1',
+                          'github':{'run_id':'123','sha':'a'*40,'attempt':1},'discovery':{'pages':0}}
+                    exact=json.dumps(plan,indent=3).encode()+b'\n'
+                    def command(args,**kwargs):
+                        if '--slurp' in args:
+                            return subprocess.CompletedProcess(args,0,json.dumps([{'artifacts':[
+                                {'id':42,'name':f'catalog-plan-56-{provider}','expired':False}]}]).encode())
+                        with zipfile.ZipFile(kwargs['stdout'],'w') as archive:
+                            archive.writestr('pipeline-plan.json',exact)
+                            if provider=='steam':archive.writestr('pipeline-rankings/plan.json',b'{"original": true}\n')
+                        return subprocess.CompletedProcess(args,0)
+                    with patch('catalog_pipeline.artifact_restore.subprocess.run',side_effect=command), \
+                         patch('play_discovery.manifest',side_effect=AssertionError('Must reuse plan')), \
+                         patch('catalog_pipeline.steam.query_page',side_effect=AssertionError('Must reuse plan')):
+                        artifact_jobs.prepare(56,provider)
+                    self.assertEqual(Path('pipeline-plan.json').read_bytes(),exact)
+                    if provider=='steam':self.assertEqual(Path('pipeline-rankings/plan.json').read_bytes(),b'{"original": true}\n')
+                finally:os.chdir(original)
+
+    def test_prepare_restore_rejects_wrong_run_before_publication(self):
+        from catalog_pipeline.artifact_restore import restore_plan
+        with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{
+                'GITHUB_RUN_ID':'123','GITHUB_SHA':'a'*40,'GITHUB_RUN_ATTEMPT':'2'}):
+            plan={'cycle':56,'provider':'google_play','workers':60,'delivery':'artifact-v1',
+                  'github':{'run_id':'999','sha':'a'*40,'attempt':1}}
+            def download(args,**kwargs):
+                with zipfile.ZipFile(kwargs['stdout'],'w') as archive:
+                    archive.writestr('pipeline-plan.json',json.dumps(plan))
+                return subprocess.CompletedProcess(args,0)
+            with patch('catalog_pipeline.artifact_restore.list_artifacts',return_value=('owner/repo',[
+                    {'id':42,'name':'catalog-plan-56-google_play','expired':False}])), \
+                 patch('catalog_pipeline.artifact_restore.subprocess.run',side_effect=download):
+                with self.assertRaisesRegex(ValueError,'provenance'):
+                    restore_plan(56,'google_play',directory)
+            self.assertFalse((Path(directory)/'pipeline-plan.json').exists())
+
     def test_ranking_retry_reuses_published_bytes_without_recollecting(self):
         original=Path.cwd()
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {

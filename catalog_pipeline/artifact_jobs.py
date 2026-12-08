@@ -49,6 +49,11 @@ def unpack(source, destination, context, allowed):
 
 
 def prepare(cycle,provider):
+    if int(os.environ.get('GITHUB_RUN_ATTEMPT','1'))>1:
+        from .artifact_restore import restore_plan
+        if restore_plan(cycle,provider):
+            print(wire({'phase':'artifact_plan','cycle':cycle,'provider':provider,'state':'restored'}),flush=True)
+            return
     from . import jobs
     from play_discovery import manifest
     from .steam import query_page
@@ -170,6 +175,10 @@ def work(cycle,provider,slot,seconds):
 
 def rankings(cycle):
     """Merge/verify all sixty list partitions and collect missing ranked games."""
+    # The workflow allows 60 minutes. Keep five minutes outside this budget for
+    # setup/upload and reserve ten minutes for resolving new ranked identities;
+    # a long list recheck must not consume the entire resolution window.
+    deadline=time.monotonic()+3300
     from . import jobs
     from .rankings import database_snapshots
     from .steam_discovery import SteamDiscovery
@@ -202,8 +211,7 @@ def rankings(cycle):
             path=Path(temporary)/'rankings.json'
             if digest(path)!=meta['rankings_sha256']:raise ValueError('Ranking checksum mismatch')
             shutil.copyfile(path,jobs.RANKS/f'worker-{slot}.json')
-    deadline=time.monotonic()+1800
-    assembled=steam_rankings.assemble(jobs.RANKS,deadline=deadline)
+    assembled=steam_rankings.assemble(jobs.RANKS,deadline=deadline-600)
     snapshots=database_snapshots(assembled)
     with open('known.jsonl') as source:known={json.loads(line) for line in source}
     needed=sorted({entry['package'] for snapshot in snapshots for entry in snapshot['entries']}-known)
