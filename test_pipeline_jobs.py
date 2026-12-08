@@ -14,6 +14,30 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_finalizer_recovers_leases_then_waits_for_saved_receipts(self):
+        clock=FakeClock();worker=Mock()
+        leased={'ready':False,'scan_done':True,'discovery_done':True,'batches':{'leased':4}}
+        queued={**leased,'batches':{'queued':4}}
+        worker.request.side_effect=[{'state':'done'},leased,leased,queued,{'ready':True}]
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={}),patch.object(jobs,'Worker',return_value=worker),patch.object(jobs,'recover_refresh') as recover,patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print') as output:
+            jobs.finalize(54,'google_play')
+        self.assertEqual(recover.call_count,2)
+        self.assertTrue(json.loads(output.call_args.args[0])['ready'])
+
+    def test_recovery_retains_worker_after_unacknowledged_submission(self):
+        worker=Mock();worker.run.side_effect=[CheckpointUnavailable('lost ack'),{'state':'drained'}]
+        clock=FakeClock()
+        with patch.object(jobs,'Worker',return_value=worker) as constructor,patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep):
+            jobs.recover_refresh(54,'google_play',{},1000)
+        self.assertEqual(constructor.call_count,1)
+        self.assertEqual(worker.run.call_count,2)
+
+    def test_recovery_does_not_hide_origin_rejection(self):
+        worker=Mock();worker.run.side_effect=RuntimeError('HTTP 422')
+        with patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',return_value=100):
+            with self.assertRaisesRegex(RuntimeError,'422'):
+                jobs.recover_refresh(54,'google_play',{},1000)
+
     def test_startup_recovers_after_more_than_five_minutes(self):
         from catalog_pipeline.worker import Worker
         clock=FakeClock();requests=[]

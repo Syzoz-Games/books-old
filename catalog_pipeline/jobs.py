@@ -256,6 +256,28 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                 'discovery_pages':len(pages)+len(exhausted_pages), 'phases':pending_phases}
 
 
+def recover_refresh(cycle, provider, plan, deadline):
+    """Use normal fenced claims: live leases wait; expired leases are reclaimed."""
+    with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
+        if provider == 'steam':
+            from .steam_enrichment import PublicBuilds
+            from collect import fetch_engines
+            worker = SteamWorker(cycle, rpc, plan['tags'], builds=PublicBuilds(),
+                                 engines_fn=fetch_engines, free_status=free_status)
+        else:
+            worker = Worker(cycle, rpc)
+        while time.monotonic() < deadline-70:
+            try:
+                worker.run(min(180, int(deadline-time.monotonic()-5)))
+                return
+            except PendingWork as error:
+                # Keep the same worker and pending payload for identical replay.
+                print(json.dumps({'phase':'finalize_refresh_pending',
+                                  'error':str(error)[:250]}), flush=True)
+                time.sleep(min(5, max(0, deadline-time.monotonic()-70)))
+        raise BudgetExhausted('Refresh recovery saved checkpoints for continuation')
+
+
 def finalize(cycle, provider, reports=None):
     plan = read_plan(cycle, provider)
     deadline = time.monotonic()+1500
@@ -303,9 +325,15 @@ def finalize(cycle, provider, reports=None):
             if snapshot['list'] not in published:
                 call('ranking-publish', snapshot=snapshot)
     status = call('status')
-    while (not status.get('ready') and status.get('batches', {}).get('queued', 0) > 0
+    while (not status.get('ready') and
+           (status.get('batches', {}).get('queued', 0) > 0 or
+            status.get('batches', {}).get('leased', 0) > 0)
            and status.get('scan_done') and status.get('discovery_done')
            and time.monotonic() < deadline - 15):
+        if status.get('batches', {}).get('leased', 0) > 0:
+            print(json.dumps({'phase':'finalize_recover_refresh', 'provider':provider,
+                              'batches':status['batches']}), flush=True)
+            recover_refresh(cycle, provider, plan, deadline)
         time.sleep(5)
         status = call('status')
     if (provider == 'google_play' and not status.get('ready')
@@ -324,6 +352,8 @@ def finalize(cycle, provider, reports=None):
             if result.get('state') != 'drained':
                 raise RuntimeError('Unexpected final release search result')
         status = call('status')
+    if not status.get('ready') and time.monotonic() >= deadline-70:
+        raise BudgetExhausted('Provider remains pending; durable checkpoints preserved')
     if not status.get('ready'):
         raise PendingWork('Database receipts show unfinished provider work: '+json.dumps(status))
     print(json.dumps({'provider': provider, 'cycle': cycle, 'ready': True, 'status': status}))
