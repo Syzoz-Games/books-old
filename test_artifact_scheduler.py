@@ -10,6 +10,24 @@ import pipeline_artifact_scheduler as scheduler
 
 
 class DispatchTests(unittest.TestCase):
+    def test_artifact_download_uses_api_media_type_and_strips_redirect_credentials(self):
+        import io
+        from urllib.error import HTTPError
+        from email.message import Message
+        with tempfile.TemporaryDirectory() as directory:
+            headers=Message();headers['Location']='https://storage.example/result.zip'
+            redirect=HTTPError('https://api.github.com/example',302,'Found',headers,None)
+            opener=Mock();opener.open.side_effect=[redirect,io.BytesIO(b'zip-fixture')]
+            with patch.object(scheduler,'build_opener',return_value=opener):
+                target=Path(directory)/'artifact.zip'
+                scheduler.ArtifactGitHub('private-token','example/repo').download('/actions/artifacts/123/zip',target)
+            initial=opener.open.call_args_list[0].args[0]
+            redirected=opener.open.call_args_list[1].args[0]
+            self.assertEqual(initial.get_header('Accept'),'application/vnd.github+json')
+            self.assertEqual(initial.get_header('X-github-api-version'),'2022-11-28')
+            self.assertIsNone(redirected.get_header('Authorization'))
+            self.assertEqual(target.read_bytes(),b'zip-fixture')
+
     def test_cleanup_failure_does_not_block_active_indexing(self):
         with tempfile.TemporaryDirectory() as directory:
             control=Mock(side_effect=[{'paused':0,'active_cycle':56,'cycle':{'state':'index'}},

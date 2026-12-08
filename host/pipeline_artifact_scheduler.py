@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 class ArtifactGitHub(GitHub):
     def download(self,path,destination):
         url='https://api.github.com/repos/'+self.repository+path
-        headers={'Authorization':'Bearer '+self.token,'Accept':'application/octet-stream','User-Agent':'SyzozCatalogController'}
+        headers={'Authorization':'Bearer '+self.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'SyzozCatalogController'}
         opener=build_opener(NoRedirect())
         for redirect in range(4):
             try:
