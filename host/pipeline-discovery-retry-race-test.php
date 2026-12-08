@@ -36,12 +36,12 @@ try{
   pipeline_save_discovery_outcomes($d,47,[],$deferred,$provider);
   race_check(pipeline_discovery_retry_current($cycle,$slot,$provider)['packages']===$packages,'Initial retry set differs');
   pipeline_save_discovery_outcomes($d,$cycle,[$first],[],$provider);
-  $before=$d->query('SELECT * FROM pipeline_discovery_issues ORDER BY provider,package')->fetchAll();
-  race_check($submit($packages)===['state'=>'superseded','processed'=>0],'Resolved concurrent work crashed retry');
-  race_check($d->query('SELECT * FROM pipeline_discovery_issues ORDER BY provider,package')->fetchAll()===$before,'Stale result changed issues');
-  race_check(pipeline_discovery_retry_current($cycle,$slot,$provider)['packages']===[$second],'Remaining due work lost');
-  $receipt=$submit([$second]);race_check($receipt['state']==='committed'&&$receipt['processed']===1,'Fresh remaining work did not commit');
-  race_check($submit([$second])===$receipt,'Exact committed replay changed');
+  $receipt=$submit($packages);
+  race_check($receipt['state']==='committed'&&$receipt['processed']===2&&$receipt['applied']===1&&$receipt['superseded']===1,'Partial retry did not settle remaining work');
+  race_check($submit($packages)===$receipt,'Exact partially superseded replay changed');
+  race_check(pipeline_discovery_retry_current($cycle,$slot,$provider)['packages']===[],'Partial retry stranded remaining due work');
+  $q=$d->prepare('SELECT package,last_cycle,attempts FROM pipeline_discovery_issues WHERE provider=? ORDER BY package');$q->execute([$provider]);$saved=$q->fetchAll();
+  race_check(count($saved)===1&&$saved[0]['package']===$second&&(int)$saved[0]['last_cycle']===$cycle&&(int)$saved[0]['attempts']===2,'Resolved item resurrected or remaining result not saved exactly once');
   // A concurrent unresolved observation moves the issue into this cycle instead of deleting it.
   pipeline_save_discovery_outcomes($d,47,[],[$first=>$issue($first)],$provider);
   pipeline_save_discovery_outcomes($d,$cycle,[],[$first=>$issue($first)],$provider);

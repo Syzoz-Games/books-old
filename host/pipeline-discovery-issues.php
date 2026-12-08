@@ -21,12 +21,12 @@ function pipeline_validate_retry_slot(int $slot):void {
  if($slot<0||$slot>=60)throw new InvalidArgumentException('Invalid retry worker slot');
 }
 /** Checked under the submit transaction; normal discovery can supersede a retry. */
-function pipeline_discovery_retry_is_current(PDO $d,int $cycle,string $provider,int $slot,array $packages):bool {
+function pipeline_discovery_retry_due_packages(PDO $d,int $cycle,string $provider,int $slot,array $packages):array {
  foreach($packages as $p)if(crc32($p)%60!==$slot)throw new InvalidArgumentException('Unowned discovery retry');
  $marks=implode(',',array_fill(0,count($packages),'?'));
  $q=$d->prepare("SELECT package FROM pipeline_discovery_issues WHERE provider=? AND retry_slot=? AND last_cycle<? AND package IN ($marks) ORDER BY package FOR UPDATE");
  $q->execute(array_merge([$provider,$slot,$cycle],$packages));
- return $q->fetchAll(PDO::FETCH_COLUMN)===$packages;
+ return $q->fetchAll(PDO::FETCH_COLUMN);
 }
 function pipeline_discovery_retry_current(int $cycle,int $slot,string $provider='google_play'):array {
  pipeline_validate_retry_slot($slot);pipeline_require_active($cycle,$provider);
@@ -52,9 +52,17 @@ function pipeline_steam_discovery_retry_submit(int $cycle,int $slot,array $packa
   pipeline_require_active($cycle,'steam');
   $q=$d->prepare("SELECT receipt FROM pipeline_discovery_retry_receipts WHERE cycle_id=? AND provider='steam' AND payload_hash=?");$q->execute([$cycle,$hash]);$saved=$q->fetchColumn();
   if($saved!==false)return json_decode($saved,true,512,JSON_THROW_ON_ERROR);
-  if(!pipeline_discovery_retry_is_current($d,$cycle,'steam',$slot,$packages))return ['state'=>'superseded','processed'=>0];
+  $requested=count($packages);$current=pipeline_discovery_retry_due_packages($d,$cycle,'steam',$slot,$packages);
+  if(!$current)return ['state'=>'superseded','processed'=>0];
+  // A different collector may settle only part of this immutable batch. Apply
+  // the still-due subset, never replay stale values for the superseded subset.
+  $owned=array_fill_keys($current,true);$superseded=$requested-count($current);$packages=$current;
+  $records=array_values(array_filter($records,fn($r)=>isset($owned['steam:'.$r['appid']])));
+  $details=array_values(array_filter($details,fn($r)=>isset($owned['steam:'.$r['appid']])));
+  $excluded=array_intersect_key($excluded,$owned);
   $result=pipeline_apply_steam_discovery_outcomes($cycle,$packages,$records,$details,$excluded,$at);
-  $reply=['state'=>'committed','processed'=>count($packages),'deferred_observations'=>$result['deferred_discovery_observations'],'result'=>$result];
+  $reply=['state'=>'committed','processed'=>$requested,'deferred_observations'=>$result['deferred_discovery_observations'],'result'=>$result];
+  if($superseded)$reply+=['applied'=>count($current),'superseded'=>$superseded];
   $d->prepare("INSERT INTO pipeline_discovery_retry_receipts(cycle_id,provider,payload_hash,receipt) VALUES(?,'steam',?,?)")->execute([$cycle,$hash,json_encode($reply,JSON_THROW_ON_ERROR)]);return $reply;
  });
 }
@@ -71,10 +79,14 @@ function pipeline_discovery_retry_submit(int $cycle,int $slot,array $packages,ar
   pipeline_require_active($cycle,'google_play');
   $q=$d->prepare("SELECT receipt FROM pipeline_discovery_retry_receipts WHERE cycle_id=? AND provider='google_play' AND payload_hash=?");$q->execute([$cycle,$hash]);$saved=$q->fetchColumn();
   if($saved!==false)return json_decode($saved,true,512,JSON_THROW_ON_ERROR);
-  if(!pipeline_discovery_retry_is_current($d,$cycle,'google_play',$slot,$packages))return ['state'=>'superseded','processed'=>0];
+  $requested=count($packages);$current=pipeline_discovery_retry_due_packages($d,$cycle,'google_play',$slot,$packages);
+  if(!$current)return ['state'=>'superseded','processed'=>0];
+  $owned=array_fill_keys($current,true);$superseded=$requested-count($current);
+  $records=array_intersect_key($records,$owned);$excluded=array_intersect_key($excluded,$owned);$deferred=array_intersect_key($deferred,$owned);
   $result=$records?v2_apply_update_envelope(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>$records]):[];
   pipeline_save_discovery_outcomes($d,$cycle,array_merge(array_keys($records),array_keys($excluded)),$deferred);
-  $reply=['state'=>'committed','processed'=>count($packages),'deferred_observations'=>count($deferred),'result'=>$result];
+  $reply=['state'=>'committed','processed'=>$requested,'deferred_observations'=>count($deferred),'result'=>$result];
+  if($superseded)$reply+=['applied'=>count($current),'superseded'=>$superseded];
   $d->prepare("INSERT INTO pipeline_discovery_retry_receipts(cycle_id,provider,payload_hash,receipt) VALUES(?,'google_play',?,?)")->execute([$cycle,$hash,json_encode($reply,JSON_THROW_ON_ERROR)]);
   return $reply;
  });
