@@ -1,0 +1,66 @@
+name: Catalog artifact integration smoke
+on:
+  push:
+    branches: [catalog-artifact-delivery]
+    paths:
+      - .github/workflows/catalog-artifact-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  # Public synthetic fixture only. No production credentials or catalog data.
+  STEAM_SYNC_TOKEN: synthetic-artifact-integration-fixture-not-a-production-secret
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7 -r requirements.txt
+      - name: Run collector and recovery regressions
+        run: |
+          python -m unittest discover -p 'test_artifact*.py'
+          python -m unittest discover -p 'test_pipeline_*.py'
+      - name: Package synthetic results
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          from catalog_pipeline.artifact_jobs import pack
+          Path('fixture.json').write_text(json.dumps({'package':'com.example.fixture','rating_count':0,'is_free':False}))
+          pack({'fixture.json':Path('fixture.json')},'fixture.enc','integration-smoke')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-smoke-fixture
+          path: fixture.enc
+          retention-days: 1
+          if-no-files-found: error
+  receive:
+    needs: collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7
+      - uses: actions/download-artifact@v4
+        with:
+          name: encrypted-smoke-fixture
+      - name: Verify delivered values and authenticated envelope
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from catalog_pipeline.artifact_jobs import unpack
+          unpack('fixture.enc','received','integration-smoke',{'fixture.json'})
+          value=json.loads(Path('received/fixture.json').read_text())
+          assert value=={'package':'com.example.fixture','rating_count':0,'is_free':False}
+          print('Encrypted artifact received and verified; zero and false preserved.')
+          PY
