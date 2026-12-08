@@ -37,6 +37,39 @@ class SchedulerTests(unittest.TestCase):
     def test_paused_does_nothing(self):
         self.state['paused'] = '1'
         self.assertEqual(step(self.control, None)['state'], 'paused')
+    def test_rejected_rerun_resumes_in_replacement_without_reset(self):
+        for provider in ('google_play','steam'):
+            with self.subTest(provider=provider):
+                self.setUp();self.bound();self.state['provider']=provider;calls=[]
+                def github(method,path,data=None):
+                    calls.append((method,path,data))
+                    if path.endswith('/rerun-failed-jobs'):raise GitHubRejected('not rerunnable',422)
+                    if path.startswith('/commits/'):return {'sha':SHA}
+                    if method=='GET':return self.observed(path='.github/workflows/catalog-'+('google-play' if provider=='google_play' else 'steam')+'.yml',conclusion='failure')
+                    return {}
+                self.assertEqual(step(self.control,github,now=500)['state'],'dispatched')
+                self.assertNotIn('start',[r['action'] for r in self.calls])
+                self.assertEqual(calls[-1][2]['inputs']['cycle'],'7')
+
+    def test_rejected_rerun_does_not_replace_concurrent_manual_retry(self):
+        self.bound();reads=0
+        def github(method,path,data=None):
+            nonlocal reads
+            if path.endswith('/rerun-failed-jobs'):raise GitHubRejected('already running',422)
+            if path.startswith('/commits/'):return {'sha':SHA}
+            reads+=1
+            return self.observed(conclusion='failure') if reads==1 else self.observed(status='in_progress',run_attempt=2)
+        self.assertEqual(step(self.control,github,now=500)['state'],'awaiting_run_attempt')
+        self.assertEqual([r['action'] for r in self.calls],['status'])
+
+    def test_retry_permission_errors_never_dispatch_replacement(self):
+        for code in (401,403,429):
+            self.setUp();self.bound()
+            def github(method,path,data=None):
+                if method=='POST':raise GitHubRejected('rejected',code)
+                return {'sha':SHA} if path.startswith('/commits/') else self.observed(conclusion='failure')
+            with self.assertRaises(GitHubRejected):step(self.control,github,now=500)
+            self.assertEqual([r['action'] for r in self.calls],['status'])
     def test_dispatch_and_private_ticket(self):
         calls=[]
         def github(method,path,data=None):

@@ -18,6 +18,9 @@ WORKFLOWS = {'google_play': 'catalog-google-play.yml', 'steam': 'catalog-steam.y
 
 class GitHubRejected(RuntimeError):
     """A definitive dispatch rejection, safe to revoke before retrying."""
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class GitHub:
@@ -35,6 +38,8 @@ class GitHub:
         except HTTPError as error:
             code = error.code;error.close()
             error_type = GitHubRejected if code in (400, 401, 403, 404, 422, 429) else RuntimeError
+            if error_type is GitHubRejected:
+                raise GitHubRejected('GitHub returned HTTP '+str(code), status=code) from None
             raise error_type('GitHub returned HTTP '+str(code)) from None
         if len(raw) > 8_000_000:
             raise RuntimeError('GitHub response exceeds limit')
@@ -179,7 +184,24 @@ def step(control, github, ref='main', now=None, outbox=None, only_provider=None)
     if observed.get('conclusion') in ('failure', 'timed_out') and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
         latest = github('GET', '/commits/'+quote(ref, safe=''))['sha']
         if latest == run['expected_sha']:
-            github('POST', '/actions/runs/'+str(run['run_id'])+'/rerun-failed-jobs', {})
+            try:
+                github('POST', '/actions/runs/'+str(run['run_id'])+'/rerun-failed-jobs', {})
+            except GitHubRejected as error:
+                if error.status != 422:
+                    raise
+                # GitHub can reject reruns (e.g. no rerunnable jobs). Do not
+                # repeat that same rejected request forever. A concurrent/manual
+                # retry may also cause 422, so re-read before replacing the run.
+                fresh = github('GET', '/actions/runs/'+str(run['run_id']))
+                if (str(fresh.get('id')) != str(run['run_id']) or
+                        fresh.get('path') != observed.get('path') or
+                        fresh.get('event') != 'workflow_dispatch'):
+                    raise RuntimeError('Unexpected run while checking rejected retry')
+                if fresh.get('status') != 'completed' or fresh.get('run_attempt') != attempt:
+                    return {'state':'awaiting_run_attempt','cycle':cycle,'provider':provider}
+                if fresh.get('conclusion') not in ('failure','timed_out'):
+                    return {'state':'run_changed','cycle':cycle,'provider':provider}
+                return dispatch()
             return {'state':'retrying_failed_jobs','cycle':cycle,'provider':provider,
                     'run_id':run['run_id'],'previous_attempt':attempt}
     # A ref may move between SHA lookup and dispatch. Such a run is never authorized
