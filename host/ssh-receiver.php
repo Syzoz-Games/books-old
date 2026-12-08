@@ -22,7 +22,7 @@ try{
   $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',8);
   if($slot===null)throw new RuntimeException('Checkpoint busy');
  }
- $connection=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',24,'connection');
+ $connection=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',16,'connection');
  if($connection===null)throw new RuntimeException('Checkpoint busy');
  require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
  catalog_v2_db()->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
