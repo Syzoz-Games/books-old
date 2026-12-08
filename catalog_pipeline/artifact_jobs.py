@@ -52,6 +52,7 @@ def prepare(cycle,provider):
     if int(os.environ.get('GITHUB_RUN_ATTEMPT','1'))>1:
         from .artifact_restore import restore_plan
         if restore_plan(cycle,provider):
+            Path('plan-restored').touch()
             print(wire({'phase':'artifact_plan','cycle':cycle,'provider':provider,'state':'restored'}),flush=True)
             return
     from . import jobs
@@ -130,6 +131,22 @@ def work(cycle,provider,slot,seconds):
     if plan.get('delivery')!='artifact-v1':raise ValueError('Not an artifact plan')
     plan_hash=digest(jobs.PLAN)
     context=f'{cycle}/{provider}/{slot}'
+    if int(os.environ.get('GITHUB_RUN_ATTEMPT','1'))>1:
+        from .artifact_restore import restore_completed_result
+        if restore_completed_result(cycle,provider,slot):
+            with tempfile.TemporaryDirectory() as temporary:
+                unpack('result.enc',temporary,'results/'+context,{'manifest.json','commands.jsonl'})
+                meta=json.loads((Path(temporary)/'manifest.json').read_text());g=meta.get('github',{})
+                if (meta.get('cycle')!=cycle or meta.get('provider')!=provider or meta.get('slot')!=slot or
+                        meta.get('state')!='collected' or meta.get('input_sha256')!=input_hash or
+                        meta.get('plan_sha256')!=plan_hash or g.get('run_id')!=os.environ['GITHUB_RUN_ID'] or
+                        g.get('sha')!=os.environ['GITHUB_SHA'] or type(g.get('attempt')) is not int or
+                        not 1<=g['attempt']<=int(os.environ['GITHUB_RUN_ATTEMPT']) or
+                        meta.get('sha256')!=digest(Path(temporary)/'commands.jsonl')):
+                    raise ValueError('Published worker result provenance/checksum mismatch')
+            Path('result-restored').touch()
+            print(wire({'phase':'artifact_result_restored','cycle':cycle,'provider':provider,'slot':slot}),flush=True)
+            return
     journal=Path('collection.sqlite')
     if Path('resume.enc').is_file():
         with tempfile.TemporaryDirectory() as temporary:
@@ -199,6 +216,7 @@ def rankings(cycle):
                     type(prior.get('attempt')) is not int or not 1<=prior['attempt']<=current['attempt'] or
                     meta.get('sha256')!=digest(Path(temporary)/'commands.jsonl')):
                     raise ValueError('Published ranking result does not match current run')
+            Path('result-restored').touch()
             print(wire({'phase':'ranking_result_restored','cycle':cycle}),flush=True)
             return
     for slot in range(60):

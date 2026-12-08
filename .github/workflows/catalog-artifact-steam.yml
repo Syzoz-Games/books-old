@@ -38,6 +38,7 @@ jobs:
       - name: Prepare provider snapshot without host connection
         run: python -m catalog_pipeline.artifact_jobs prepare --provider steam --cycle "$PIPELINE_CYCLE"
       - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('plan-restored') == ''
         with:
           name: catalog-plan-${{ inputs.cycle }}-steam
           path: |
@@ -45,7 +46,7 @@ jobs:
             pipeline-rankings/plan.json
           if-no-files-found: error
           retention-days: 14
-          overwrite: true
+          overwrite: false
   workers:
     name: steam collector ${{ matrix.worker }}
     needs: prepare
@@ -77,16 +78,16 @@ jobs:
       - name: Collect assigned games independently
         run: python -m catalog_pipeline.artifact_jobs work --provider steam --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 19800
       - name: Preserve resumable collection journal
-        if: always()
+        if: always() && hashFiles('result-restored') == ''
         uses: actions/upload-artifact@v4
         with:
-          name: catalog-checkpoint-${{ inputs.cycle }}-steam-${{ matrix.worker }}
+          name: catalog-checkpoint-${{ inputs.cycle }}-steam-${{ matrix.worker }}-attempt-${{ github.run_attempt }}
           path: checkpoint.enc
           if-no-files-found: warn
           retention-days: 14
-          overwrite: true
+          overwrite: false
       - name: Deliver compact ranking partition
-        if: success()
+        if: success() && hashFiles('result-restored') == ''
         uses: actions/upload-artifact@v4
         with:
           name: catalog-ranking-part-${{ inputs.cycle }}-steam-${{ matrix.worker }}
@@ -95,13 +96,14 @@ jobs:
           retention-days: 14
           overwrite: true
       - name: Deliver result immediately for host queue
+        if: success() && hashFiles('result-restored') == ''
         uses: actions/upload-artifact@v4
         with:
           name: catalog-result-${{ inputs.cycle }}-steam-${{ matrix.worker }}
           path: result.enc
           if-no-files-found: error
           retention-days: 14
-          overwrite: true
+          overwrite: false
   rankings:
     needs: [prepare, workers]
     runs-on: ubuntu-24.04
@@ -132,9 +134,10 @@ jobs:
       - name: Validate all ranking partitions and resolve ranked games
         run: python -m catalog_pipeline.artifact_jobs rankings --provider steam --cycle "$PIPELINE_CYCLE"
       - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('result-restored') == ''
         with:
           name: catalog-rankings-${{ inputs.cycle }}-steam
           path: result.enc
           if-no-files-found: error
           retention-days: 14
-          overwrite: true
+          overwrite: false

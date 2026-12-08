@@ -91,7 +91,7 @@ class ArtifactWorkerTests(unittest.TestCase):
                                           'records':{'com.test.game':{'play':{'rating_count':0},'is_free':False}}},45)
                         self.assertEqual(receipt['state'],'staged')
                     return {'state':'complete'}
-                with patch.object(jobs,'work',side_effect=collector):
+                with patch.object(jobs,'work',side_effect=collector),patch('catalog_pipeline.artifact_restore.restore_completed_result',return_value=False):
                     artifact_jobs.work(56,'google_play',0,120)
                 artifact_jobs.unpack('result.enc','decoded','results/56/google_play/0',{'manifest.json','commands.jsonl'})
                 meta=json.loads(Path('decoded/manifest.json').read_text())
@@ -101,9 +101,20 @@ class ArtifactWorkerTests(unittest.TestCase):
                 self.assertEqual(command['request']['records']['com.test.game']['play']['rating_count'],0)
                 shutil.copyfile('checkpoint.enc','resume.enc')
                 os.environ['GITHUB_RUN_ATTEMPT']='2'
-                with patch.object(jobs,'work',side_effect=collector):
+                with patch.object(jobs,'work',side_effect=collector),patch('catalog_pipeline.artifact_restore.restore_completed_result',return_value=False):
                     artifact_jobs.work(56,'google_play',0,120)
                 self.assertEqual(fetched,[60])
+                published=Path('result.enc').read_bytes()
+                Path('checkpoint.enc').unlink();Path('resume.enc').unlink()
+                os.environ['GITHUB_RUN_ATTEMPT']='3'
+                def restore_result(*args):
+                    Path('result.enc').write_bytes(published)
+                    return True
+                with patch('catalog_pipeline.artifact_restore.restore_completed_result',side_effect=restore_result), \
+                     patch.object(jobs,'work',side_effect=AssertionError('Published result must not recollect')):
+                    artifact_jobs.work(56,'google_play',0,120)
+                self.assertEqual(Path('result.enc').read_bytes(),published)
+                self.assertTrue(Path('result-restored').is_file())
             finally:
                 jobs.rpc=original_rpc;os.chdir(old)
 

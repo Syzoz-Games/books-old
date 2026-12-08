@@ -11,17 +11,21 @@ import zipfile
 
 
 def select_checkpoint(artifacts, cycle, provider, slot):
-    checkpoint = f'catalog-checkpoint-{cycle}-{provider}-{slot}'
-    result = f'catalog-result-{cycle}-{provider}-{slot}'
-    candidates = [a for a in artifacts if a.get('name') == checkpoint and not a.get('expired')]
-    if len(candidates) > 1:
-        raise RuntimeError('Ambiguous saved collection checkpoint')
+    checkpoint=f'catalog-checkpoint-{cycle}-{provider}-{slot}'
+    candidates=[]
+    for artifact in artifacts:
+        name=artifact.get('name','')
+        match=re.fullmatch(re.escape(checkpoint)+r'-attempt-([1-9][0-9]*)',name)
+        if name==checkpoint or match:
+            candidates.append((int(match[1]) if match else 0,artifact))
     if candidates:
-        return candidates[0]['id']
-    if any(a.get('name') == result for a in artifacts):
+        newest=max(attempt for attempt,_ in candidates)
+        matches=[a for attempt,a in candidates if attempt==newest]
+        if len(matches)!=1:raise RuntimeError('Ambiguous saved collection checkpoint')
+        if matches[0].get('expired'):raise RuntimeError('Saved checkpoint expired; refusing to discard prior collection progress')
+        return matches[0]['id']
+    if any(a.get('name')==f'catalog-result-{cycle}-{provider}-{slot}' for a in artifacts):
         raise RuntimeError('Published result has no recoverable checkpoint; refusing to recollect committed work')
-    if any(a.get('name') == checkpoint for a in artifacts):
-        raise RuntimeError('Saved checkpoint expired; refusing to discard prior collection progress')
     return None
 
 
@@ -63,6 +67,9 @@ def download_artifact(repository, artifact, destination, member):
 
 def restore(cycle, provider, slot, destination='resume.enc'):
     repository, artifacts = list_artifacts()
+    if any(a.get('name')==f'catalog-result-{cycle}-{provider}-{slot}' for a in artifacts):
+        print(json.dumps({'phase':'checkpoint_restore','state':'published_result_available'}),flush=True)
+        return False  # work() validates/reuses that exact result; never recollects.
     artifact = select_checkpoint(artifacts, cycle, provider, slot)
     if artifact is None:
         print(json.dumps({'phase': 'checkpoint_restore', 'state': 'no_prior_checkpoint'}), flush=True)
@@ -70,6 +77,19 @@ def restore(cycle, provider, slot, destination='resume.enc'):
     download_artifact(repository, artifact, destination, 'checkpoint.enc')
     print(json.dumps({'phase': 'checkpoint_restore', 'state': 'restored'}), flush=True)
     return True
+
+
+def restore_completed_result(cycle,provider,slot,destination='result.enc'):
+    repository,artifacts=list_artifacts()
+    matches=[a for a in artifacts if a.get('name')==f'catalog-result-{cycle}-{provider}-{slot}']
+    if not matches:return False
+    if len(matches)!=1 or matches[0].get('expired'):
+        raise RuntimeError('Published result is ambiguous or expired; refusing to recollect')
+    if provider=='steam':
+        parts=[a for a in artifacts if a.get('name')==f'catalog-ranking-part-{cycle}-steam-{slot}']
+        if len(parts)!=1 or parts[0].get('expired'):
+            raise RuntimeError('Published Steam result is missing its immutable ranking partition')
+    return download_artifact(repository,matches[0]['id'],destination,'result.enc')
 
 
 def restore_plan(cycle, provider, destination='.'):

@@ -35,6 +35,7 @@ class RestoreTests(unittest.TestCase):
                          patch('catalog_pipeline.steam.query_page',side_effect=AssertionError('Must reuse plan')):
                         artifact_jobs.prepare(56,provider)
                     self.assertEqual(Path('pipeline-plan.json').read_bytes(),exact)
+                    self.assertTrue(Path('plan-restored').is_file())
                     if provider=='steam':self.assertEqual(Path('pipeline-rankings/plan.json').read_bytes(),b'{"original": true}\n')
                 finally:os.chdir(original)
 
@@ -79,7 +80,20 @@ class RestoreTests(unittest.TestCase):
                      patch('steam_rankings.assemble',side_effect=AssertionError('Must not recollect')):
                     artifact_jobs.rankings(56)
                 self.assertEqual(Path('result.enc').read_bytes(),before)
+                self.assertTrue(Path('result-restored').is_file())
             finally:os.chdir(original)
+
+    def test_versioned_checkpoint_selects_newest_without_deleting_previous(self):
+        artifacts=[{'id':10,'name':'catalog-checkpoint-56-steam-3-attempt-1'},
+                   {'id':20,'name':'catalog-checkpoint-56-steam-3-attempt-2'}]
+        self.assertEqual(select_checkpoint(artifacts,56,'steam',3),20)
+        self.assertEqual(select_checkpoint(artifacts[:1],56,'steam',3),10)
+
+    def test_published_result_bypasses_checkpoint_loss_but_is_not_recollected(self):
+        with patch('catalog_pipeline.artifact_restore.list_artifacts',return_value=('owner/repo',[
+                {'id':42,'name':'catalog-result-56-steam-3'}])), \
+             patch('catalog_pipeline.artifact_restore.select_checkpoint',side_effect=AssertionError('No recollection')):
+            self.assertFalse(restore(56,'steam',3))
 
     def test_absent_checkpoint_is_distinct_from_published_result(self):
         self.assertIsNone(select_checkpoint([], 56, 'steam', 3))
@@ -128,6 +142,11 @@ class RestoreTests(unittest.TestCase):
             self.assertLess(workflow.index('name: Preserve resumable collection journal'), workflow.index('name: Deliver result immediately'))
             restore_step = workflow.split('name: Restore prior local collection journal when retrying')[1].split('name: Collect assigned games')[0]
             self.assertNotIn('continue-on-error', restore_step)
+            checkpoint_step=workflow.split('name: Preserve resumable collection journal')[1].split('      - name:')[0]
+            self.assertIn('-attempt-${{ github.run_attempt }}',checkpoint_step)
+            self.assertIn('overwrite: false',checkpoint_step)
+            self.assertIn("hashFiles('plan-restored')",workflow)
+            self.assertIn("hashFiles('result-restored')",workflow)
             if provider == 'steam':
                 self.assertLess(workflow.index('name: Deliver compact ranking partition'), workflow.index('name: Deliver result immediately'))
 
