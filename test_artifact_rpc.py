@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from catalog_pipeline.artifact_rpc import ArtifactRPC
 
@@ -66,6 +67,36 @@ class ArtifactJournalTests(unittest.TestCase):
         self.assertEqual(manifest['commands'],3)
         events=[json.loads(line) for line in output.read_text().splitlines()]
         self.assertEqual([e['seq'] for e in events],[1,2,3])
+
+    def test_partial_page_retry_resumes_current_cursor_without_refetching_saved_chunk(self):
+        from catalog_pipeline.discovery import PlayDiscovery
+        from catalog_pipeline.worker import PendingWork
+        packages=[f'com.example.g{i:03d}' for i in range(51)]
+        discovery=PlayDiscovery(56,self.rpc,clock=lambda:0,sleep=lambda _:None)
+        calls=[]
+        def resolve(needed,deadline,number):
+            calls.append(list(needed))
+            if len(calls)==2:raise PendingWork('Provider HTTP429 on second chunk')
+            return ({p:{'play':{'checked_at':len(calls)}} for p in needed},{},{})
+        with patch('catalog_pipeline.discovery.sitemap',return_value=(packages,{})), patch.object(discovery,'resolve',side_effect=resolve):
+            with self.assertRaises(PendingWork):
+                discovery.run_page({'snapshot':'2026-12-02_123456789','pages':1},0,200)
+            self.assertEqual(self.call('discovery-page-current',page=0)['page']['processed'],50)
+            self.assertEqual(discovery.run_page({'snapshot':'2026-12-02_123456789','pages':1},0,200)['processed'],51)
+        self.assertEqual(calls,[packages[:50],packages[50:],packages[50:]])
+        events=[json.loads(r[0]) for r in self.rpc.db.execute('SELECT request FROM journal ORDER BY seq')]
+        self.assertEqual([e['action'] for e in events],['discovery-page','discovery-submit','discovery-submit'])
+        self.assertEqual([e['offset'] for e in events if e['action']=='discovery-submit'],[0,50])
+
+    def test_registration_after_checkpoint_restore_returns_current_cursor(self):
+        registration={'page':0,'content_hash':'b'*64,'total':2,'packages':['com.example.a','com.example.b']}
+        self.call('discovery-page',**registration)
+        self.call('discovery-submit',page=0,offset=0,packages=['com.example.a'],records={})
+        self.rpc.close();self.rpc=ArtifactRPC(self.path,self.assignment)
+        self.assertEqual(self.call('discovery-page',**registration)['processed'],1)
+        self.assertEqual(self.rpc.db.execute('SELECT COUNT(*) FROM journal').fetchone()[0],2)
+        with self.assertRaisesRegex(ValueError,'snapshot changed'):
+            self.call('discovery-page',**{**registration,'content_hash':'c'*64})
 
     def test_other_worker_page_cannot_be_recorded(self):
         with self.assertRaisesRegex(ValueError,'another worker'):

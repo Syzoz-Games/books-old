@@ -60,8 +60,13 @@ class ArtifactRPC:
         digest = hashlib.sha256(encoded.encode()).hexdigest()
         with self.lock, self.db:
             old = self.db.execute('SELECT receipt FROM journal WHERE hash=?', (digest,)).fetchone()
-            if old:
+            if old and payload['action'] != 'discovery-page':
                 return json.loads(old[0])
+            # Registration also reads the CURRENT page cursor. Replaying its
+            # initial receipt after a later chunk fails would rewind to zero,
+            # refetch committed observations and reject their changed payload.
+            # _call validates the immutable page identity and returns current
+            # state without journaling the registration a second time.
             reply, mutation = self._call(payload)
             if mutation:
                 self.db.execute('INSERT INTO journal(hash,request,receipt) VALUES(?,?,?)',
