@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -135,6 +136,9 @@ def publish_inputs(root,cycle,provider,sha,control,github):
         if error.status!=404:raise
         release=github.call('POST','/releases',{'tag_name':tag,'target_commitish':sha,'name':tag,
                            'body':'Encrypted temporary catalog assignments.','prerelease':True,'make_latest':'false'})
+    # Dispatch this immutable tag, never a branch that can move after export.
+    resolved=github.call('GET','/commits/'+quote(tag,safe=''))
+    if resolved.get('sha')!=sha:raise RuntimeError('Input tag points to a different source revision')
     assets={item['name']:item for item in github.call('GET',f'/releases/{release["id"]}/assets?per_page=100')}
     for path in sorted(encrypted.glob('*.enc')):
         if path.name in assets:
@@ -169,6 +173,23 @@ def validate_plan(plan,cycle,provider,observed):
         not 1<=provenance['attempt']<=observed['run_attempt']):raise RuntimeError('Wrong provider plan provenance')
 
 
+def publish_directory(destination,extract,required):
+    """An interrupted extraction never becomes a ready queue entry."""
+    destination=Path(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent,prefix='.extract-') as temporary:
+        staged=Path(temporary)/'complete';staged.mkdir(mode=0o700)
+        extract(staged)
+        if any(not (staged/name).is_file() for name in required):
+            raise RuntimeError('Artifact is missing required files')
+        for path in staged.rglob('*'):
+            if path.is_file():
+                with path.open('rb') as stream:os.fsync(stream.fileno())
+        os.replace(staged,destination)
+        descriptor=os.open(destination.parent,os.O_RDONLY)
+        try:os.fsync(descriptor)
+        finally:os.close(descriptor)
+
+
 def consume(root,cycle,provider,observed,control,github,seconds=45):
     directory=root/f'{cycle}-{provider}';directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     artifacts=github.artifacts(observed['id'])
@@ -180,7 +201,8 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
         with tempfile.TemporaryDirectory(dir=directory) as temporary:
             archive=Path(temporary)/'plan.zip'
             github.download('/actions/artifacts/'+str(available[plan_name]['id'])+'/zip',archive)
-            unpack_zip(archive,plan_dir,{'pipeline-plan.json','pipeline-rankings/plan.json'})
+            publish_directory(plan_dir,lambda target:unpack_zip(archive,target,{'pipeline-plan.json','pipeline-rankings/plan.json'}),
+                              {'pipeline-plan.json'})
     plan=json.loads((plan_dir/'pipeline-plan.json').read_text());validate_plan(plan,cycle,provider,observed)
     plan_hash=digest(plan_dir/'pipeline-plan.json')
     control({'action':'plan','cycle':cycle,'provider':provider,'manifest':plan['discovery'],'plan_hash':plan_hash},artifact=True)
@@ -188,6 +210,10 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
     pending=[]
     for row in slots:
         slot=int(row['slot'])
+        if row['state']=='done':
+            # Recover a crash after the SQL commit but before cache deletion.
+            leftover=directory/'queue'/str(slot)
+            if leftover.exists():shutil.rmtree(leftover)
         name=f'catalog-result-{cycle}-{provider}-{slot}' if slot<60 else f'catalog-rankings-{cycle}-{provider}'
         if row['state']!='done' and name in available:pending.append((available[name],row))
     pending.sort(key=lambda pair:pair[0]['id'])
@@ -200,7 +226,8 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
             archive=queue/'download.zip'
             github.download('/actions/artifacts/'+str(artifact['id'])+'/zip',archive)
             unpack_zip(archive,queue,{'result.enc'});archive.unlink()
-            unpack(bundle,payload,f'results/{cycle}/{provider}/{slot}',{'manifest.json','commands.jsonl','rankings.json'})
+            publish_directory(payload,lambda target:unpack(bundle,target,f'results/{cycle}/{provider}/{slot}',
+                              {'manifest.json','commands.jsonl','rankings.json'}),{'manifest.json','commands.jsonl'})
         metadata=json.loads((payload/'manifest.json').read_text());g=metadata.get('github',{})
         if (metadata.get('cycle')!=cycle or metadata.get('provider')!=provider or metadata.get('slot')!=slot or
             metadata.get('state')!='collected' or metadata.get('plan_sha256')!=plan_hash or
@@ -220,9 +247,29 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
     return {'state':'importing','newly_applied':applied,'waiting_artifacts':len(pending)-len(applied),'completion':finish}
 
 
+def cleanup_retired(root,control,github):
+    for directory in root.iterdir():
+        match=re.fullmatch(r'([1-9][0-9]*)-(google_play|steam)',directory.name)
+        if not match or not directory.is_dir():continue
+        cycle,provider=int(match[1]),match[2]
+        if control({'action':'retired','cycle':cycle,'provider':provider},artifact=True).get('retired') is not True:
+            continue
+        release_file=directory/'release.json'
+        if release_file.exists():
+            release=json.loads(release_file.read_text())
+            if release.get('tag')!=f'catalog-input-{cycle}-{provider}':
+                raise RuntimeError('Unexpected cleanup release identity')
+            for path in ('/releases/'+str(int(release['id'])), '/git/refs/tags/'+release['tag']):
+                try:github.call('DELETE',path)
+                except GitHubRejected as error:
+                    if error.status!=404:raise
+        shutil.rmtree(directory)
+
+
 def step(root,control,github,ref='main'):
     state=control({'action':'status'})
     if int(state.get('paused',0)):return {'state':'paused'}
+    cleanup_retired(root,control,github)
     if state.get('active_cycle') is None:return control({'action':'start'})
     cycle=int(state['active_cycle'])
     if state['cycle']['state']=='index':return control({'action':'index','cycle':cycle})
@@ -239,7 +286,7 @@ def step(root,control,github,ref='main'):
         # Registration precedes dispatch. If interrupted, the unbound-run branch
         # below searches GitHub before repeating the same correlation key.
         pending.update(input_tag=tag,attempted_at=time.time());outbox.save(pending)
-        github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':ref,'inputs':{
+        github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':tag,'inputs':{
             'cycle':str(cycle),'dispatch_key':dispatch_key(pending['ticket']),'input_tag':tag}})
         return {'state':'dispatched','cycle':cycle,'provider':provider}
     if run['run_id'] is None:
@@ -254,7 +301,7 @@ def step(root,control,github,ref='main'):
         if pending and pending.get('cycle')==cycle and pending.get('provider')==provider and dispatch_key(pending['ticket'])==run['dispatch_key'] and time.time()-(pending.get('attempted_at') or 0)>300:
             tag=pending.get('input_tag') or publish_inputs(root,cycle,provider,pending['sha'],control,github)
             pending.update(input_tag=tag,attempted_at=time.time());outbox.save(pending)
-            github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':ref,'inputs':{'cycle':str(cycle),'dispatch_key':run['dispatch_key'],'input_tag':tag}})
+            github.call('POST','/actions/workflows/'+workflow+'/dispatches',{'ref':tag,'inputs':{'cycle':str(cycle),'dispatch_key':run['dispatch_key'],'input_tag':tag}})
         return {'state':'awaiting_dispatch'}
     observed=github.call('GET','/actions/runs/'+str(run['run_id']))
     if (str(observed.get('id'))!=run['run_id'] or observed.get('head_sha')!=run['expected_sha'] or

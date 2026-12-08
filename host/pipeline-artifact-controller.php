@@ -10,6 +10,11 @@ try{
  if(!is_int($cycle)||$cycle<1||!is_string($provider))throw new InvalidArgumentException('Missing cycle/provider');
  pipeline_provider($provider);
  switch($action){
+ case 'retired':
+  // Cleanup is allowed only after the canonical cycle has advanced past this
+  // provider. A completed GitHub job alone never authorizes deletion.
+  $q=$d->prepare('SELECT state FROM pipeline_cycles WHERE id=?');$q->execute([$cycle]);$state=$q->fetchColumn();
+  $out=['retired'=>in_array($state,$provider==='google_play'?['steam','index','done']:['index','done'],true)];break;
  case 'export':
   if(!is_string($r['directory']??null))throw new InvalidArgumentException('Missing export directory');
   $out=pipeline_artifact_export($cycle,$provider,$r['directory']);break;
