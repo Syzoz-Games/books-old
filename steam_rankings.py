@@ -135,13 +135,15 @@ def plan(folder, deadline=None):
     print('Discovered list totals:', result['totals'], flush=True)
 
 
-def worker(folder, slot, deadline=None):
+def worker(folder, slot, deadline=None, cancel_event=None):
     if not 0 <= slot < WORKERS:
         raise ValueError('Invalid worker slot')
     manifest = load(folder / 'plan.json')
     digest = hashlib.sha256((folder / 'plan.json').read_bytes()).hexdigest()
     pages = []
     for name, start in manifest['tasks'][slot::WORKERS]:
+        if cancel_event is not None and cancel_event.is_set():
+            raise RankingBudgetExhausted('Ranking collection interrupted; partition not complete')
         if deadline is not None and time.monotonic() >= deadline:
             raise RankingBudgetExhausted('Ranking worker deadline reached; artifact not complete')
         page = manifest['first'][name] if start == 0 else fetch(name, start, deadline=deadline)

@@ -96,6 +96,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
+      - name: Deliver compact ranking partition
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-ranking-part-${{ inputs.cycle }}-steam-${{ matrix.worker }}
+          path: ranking.enc
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
   rankings:
     needs: [prepare, workers]
     runs-on: ubuntu-24.04
@@ -111,7 +120,7 @@ jobs:
           name: catalog-plan-${{ inputs.cycle }}-steam
       - uses: actions/download-artifact@v4
         with:
-          pattern: catalog-result-${{ inputs.cycle }}-steam-*
+          pattern: catalog-ranking-part-${{ inputs.cycle }}-steam-*
           path: results
       - name: Download known identities
         run: |
@@ -121,7 +130,7 @@ jobs:
           import os
           from pathlib import Path
           for slot in range(60):
-              Path(f'results/catalog-result-{os.environ["PIPELINE_CYCLE"]}-steam-{slot}').rename(f'results/{slot}')
+              Path(f'results/catalog-ranking-part-{os.environ["PIPELINE_CYCLE"]}-steam-{slot}').rename(f'results/{slot}')
           PYTHON
       - name: Validate all ranking partitions and resolve ranked games
         run: python -m catalog_pipeline.artifact_jobs rankings --provider steam --cycle "$PIPELINE_CYCLE"

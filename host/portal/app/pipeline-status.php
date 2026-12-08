@@ -7,9 +7,12 @@ function management_pipeline_controller_report(string $root):array {
     if(!is_file($path))return ['state'=>'waiting','last_checked_at'=>null];
     $mtime=filemtime($path);$raw=file_get_contents($path,false,null,0,8193);
     $result=is_string($raw)&&strlen($raw)<=8192?json_decode(trim($raw),true):null;
-    $states=['busy','paused','started','dispatched','running','retry_backoff','awaiting_dispatch_visibility','awaiting_run_attempt','pending','ready','done','play','steam','index'];
+    $states=['busy','paused','started','dispatched','running','retry_backoff','awaiting_dispatch_visibility','awaiting_run_attempt','pending','ready','done','play','steam','index','attached','awaiting_dispatch','awaiting_plan','importing'];
     $state=is_array($result)&&in_array($result['state']??null,$states,true)?$result['state']:'unavailable';
     $out=['state'=>$state,'last_checked_at'=>$mtime===false?null:$mtime];
+    if(is_array($result)&&in_array($result['retry_state']??null,['retrying_failed_jobs','awaiting_retry_acknowledgement'],true))$out['retry_state']=$result['retry_state'];
+    if(is_array($result)&&is_int($result['waiting_artifacts']??null)&&$result['waiting_artifacts']>=0&&$result['waiting_artifacts']<=61)$out['waiting_artifacts']=$result['waiting_artifacts'];
+    if(is_array($result)&&is_array($result['newly_applied']??null)&&count($result['newly_applied'])<=61)$out['applied_this_tick']=count($result['newly_applied']);
     if(is_array($result)&&in_array($result['conclusion']??null,['success','failure','cancelled','timed_out','action_required','neutral','skipped','stale'],true))$out['run_conclusion']=$result['conclusion'];
     return $out;
 }

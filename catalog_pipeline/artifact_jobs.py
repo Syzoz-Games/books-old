@@ -79,6 +79,39 @@ def decrypt_inputs(cycle,provider,slot):
         target.unlink()
 
 
+def collect_concurrently(cycle,provider,slot,seconds):
+    from . import jobs
+    if provider!='steam':return jobs.work(cycle,provider,slot,seconds)
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import steam_rankings
+    deadline=time.monotonic()+seconds-70
+    cancelled=Event()
+    def ranking_lane():
+        attempt=0
+        while time.monotonic()<deadline and not cancelled.is_set():
+            attempt+=1
+            try:
+                steam_rankings.worker(jobs.RANKS,slot,deadline=deadline,cancel_event=cancelled)
+                return
+            except (OSError,ValueError) as error:
+                print(wire({'phase':'ranking_partition_retry','slot':slot,'attempt':attempt,
+                            'error_class':type(error).__name__}),flush=True)
+                remaining=deadline-time.monotonic()
+                if remaining<=15:raise
+                cancelled.wait(min(15,remaining))
+        raise RuntimeError('Ranking partition deadline exhausted')
+    # This lane starts before game collection and uses the same finite job
+    # deadline. A collector cannot publish success until BOTH lanes finish.
+    with ThreadPoolExecutor(max_workers=1,thread_name_prefix='steam-ranking') as pool:
+        ranking=pool.submit(ranking_lane)
+        try:
+            result=jobs.work(cycle,provider,slot,seconds,rankings_external=True)
+            ranking.result()
+            return result
+        finally:cancelled.set()
+
+
 def work(cycle,provider,slot,seconds):
     from . import jobs
     Path('result.enc').unlink(missing_ok=True)
@@ -107,7 +140,7 @@ def work(cycle,provider,slot,seconds):
     identity={'cycle':cycle,'provider':provider,'slot':slot,'input_sha256':input_hash,
               'plan_sha256':plan_hash,'github':jobs.provenance()}
     try:
-        result=jobs.work(cycle,provider,slot,seconds)
+        result=collect_concurrently(cycle,provider,slot,seconds)
         if result.get('state')!='complete':
             raise RuntimeError('Collection remains unfinished; resume the saved journal')
         info=rpc.export('commands.jsonl',plan['discovery']['pages'])
@@ -115,9 +148,13 @@ def work(cycle,provider,slot,seconds):
         Path('result-manifest.json').write_text(wire(metadata))
         files={'manifest.json':Path('result-manifest.json'),'commands.jsonl':Path('commands.jsonl')}
         if provider=='steam':
-            files['rankings.json']=jobs.RANKS/f'worker-{slot}.json'
-            metadata['rankings_sha256']=digest(files['rankings.json'])
+            ranking_path=jobs.RANKS/f'worker-{slot}.json'
+            metadata['rankings_sha256']=digest(ranking_path)
             Path('result-manifest.json').write_text(wire(metadata))
+            # The ranking finalizer needs only this small partition, not every
+            # worker's full catalog journal (which can exhaust runner storage).
+            pack({'manifest.json':Path('result-manifest.json'),'rankings.json':ranking_path},
+                 'ranking.enc','ranking-part/'+context)
         pack(files,'result.enc','results/'+context)
         print(wire({'phase':'artifact_collected',**metadata}),flush=True)
     finally:
@@ -142,8 +179,8 @@ def rankings(cycle):
     provider='steam';plan=jobs.read_plan(cycle,provider);jobs.RANKS.mkdir(exist_ok=True)
     for slot in range(60):
         with tempfile.TemporaryDirectory() as temporary:
-            unpack(Path('results')/str(slot)/'result.enc',temporary,f'results/{cycle}/{provider}/{slot}',
-                   {'manifest.json','commands.jsonl','rankings.json'})
+            unpack(Path('results')/str(slot)/'ranking.enc',temporary,f'ranking-part/{cycle}/{provider}/{slot}',
+                   {'manifest.json','rankings.json'})
             meta=json.loads((Path(temporary)/'manifest.json').read_text())
             if meta['cycle']!=cycle or meta['provider']!=provider or meta['slot']!=slot or meta['state']!='collected' or meta['plan_sha256']!=digest(jobs.PLAN):
                 raise ValueError('Wrong ranking worker result')

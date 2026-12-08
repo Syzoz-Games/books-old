@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,46 @@ from catalog_pipeline import artifact_jobs, jobs
 
 
 class ArtifactWorkerTests(unittest.TestCase):
+    def test_rankings_and_games_start_concurrently(self):
+        rankings_started=Event();games_started=Event()
+        def rankings(*args,**kwargs):
+            rankings_started.set()
+            self.assertTrue(games_started.wait(2),'Games waited for ranking completion')
+        def games(*args,**kwargs):
+            games_started.set()
+            self.assertTrue(rankings_started.wait(2),'Rankings did not start alongside games')
+            self.assertIs(kwargs['rankings_external'],True)
+            return {'state':'complete'}
+        with patch('steam_rankings.worker',side_effect=rankings),patch.object(jobs,'work',side_effect=games):
+            self.assertEqual(artifact_jobs.collect_concurrently(56,'steam',0,120),{'state':'complete'})
+
+    def test_steam_finalizer_partition_does_not_include_catalog_journal(self):
+        old=Path.cwd();original_rpc=jobs.rpc
+        with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{
+            'STEAM_SYNC_TOKEN':'test-secret-'*8,'GITHUB_RUN_ID':'1234','GITHUB_SHA':'a'*40,'GITHUB_RUN_ATTEMPT':'1'}):
+            try:
+                os.chdir(directory)
+                Path('known.jsonl').write_text('')
+                assignment={'cycle':56,'provider':'steam','slot':0,'claims':[],'retries':[],
+                            'known_sha256':artifact_jobs.digest('known.jsonl')}
+                Path('assignment.json').write_text(json.dumps(assignment))
+                Path('pipeline-plan.json').write_text(json.dumps({'cycle':56,'provider':'steam','workers':60,
+                    'github':jobs.provenance(),'discovery':{'pages':0},'delivery':'artifact-v1','tags':{}}))
+                def collector(*args,**kwargs):
+                    jobs.RANKS.mkdir(exist_ok=True)
+                    (jobs.RANKS/'worker-0.json').write_text('{"partition":"fixture"}')
+                    return {'state':'complete'}
+                with patch.object(jobs,'work',side_effect=collector),patch('steam_rankings.worker'):
+                    artifact_jobs.work(56,'steam',0,120)
+                result=artifact_jobs.unpack('result.enc','decoded','results/56/steam/0',{'manifest.json','commands.jsonl'})
+                ranking=artifact_jobs.unpack('ranking.enc','partition','ranking-part/56/steam/0',{'manifest.json','rankings.json'})
+                self.assertEqual(result,{'manifest.json','commands.jsonl'})
+                self.assertEqual(ranking,{'manifest.json','rankings.json'})
+                manifest=json.loads(Path('partition/manifest.json').read_text())
+                self.assertEqual(manifest['rankings_sha256'],artifact_jobs.digest('partition/rankings.json'))
+            finally:
+                jobs.rpc=original_rpc;os.chdir(old)
+
     def test_completed_upload_and_retry_do_not_refetch_staged_games(self):
         old=Path.cwd();original_rpc=jobs.rpc
         with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{
@@ -27,7 +68,7 @@ class ArtifactWorkerTests(unittest.TestCase):
                       'discovery':{'pages':0},'delivery':'artifact-v1'}
                 Path('pipeline-plan.json').write_text(json.dumps(plan))
                 fetched=[]
-                def collector(*args):
+                def collector(*args,**kwargs):
                     base={'schema':2,'cycle':56,'provider':'google_play'}
                     claim=jobs.rpc({**base,'action':'claim'},45)
                     if claim['state']=='claimed':

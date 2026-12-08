@@ -100,7 +100,7 @@ def read_plan(cycle, provider):
     return plan
 
 
-def work(cycle, provider, slot, seconds):
+def work(cycle, provider, slot, seconds, *, rankings_external=False):
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
     if read_plan(cycle, provider).get('provider_complete') is True:
@@ -109,7 +109,7 @@ def work(cycle, provider, slot, seconds):
     if not 1 <= parallelism <= 100:
         raise ValueError('Play request parallelism must be 1–100')
     if parallelism == 1:
-        return work_lane(cycle, provider, slot, seconds)
+        return work_lane(cycle, provider, slot, seconds, rankings_external=rankings_external)
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
     from .parallel import run_lanes
@@ -122,7 +122,7 @@ def work(cycle, provider, slot, seconds):
 
 
 def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
-              host_rpc=None, fetch=None, deadline=None):
+              host_rpc=None, fetch=None, deadline=None, rankings_external=False):
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
     deadline = deadline if deadline is not None else time.monotonic()+seconds
@@ -135,7 +135,7 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
     errors = {}
     refresh_done = False
     retry_done = lane != 0 or not plan.get('retry_discovery', False)
-    rankings_done = provider != 'steam'
+    rankings_done = provider != 'steam' or rankings_external
     release_search = None
     release_done = True
     if provider == 'google_play' and lane == 0 and plan.get('release_search'):

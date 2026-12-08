@@ -55,7 +55,9 @@
     let state=data.paused?'paused':cycle&&cycle.state!=='done'?'running':'waiting';
     let label=data.paused?'Paused':cycle&&cycle.state!=='done'?'Cycle active':'Ready for next cycle';
     if(!data.paused&&['retry_backoff','awaiting_dispatch_visibility','awaiting_dispatch_registration'].includes(controller.state)){state='waiting';label=controller.state==='retry_backoff'?'Retry scheduled':'Dispatch pending';}
-    notice(byId('pipeline-controller-note'),controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'');
+    const retrying=['retrying_failed_jobs','awaiting_retry_acknowledgement'].includes(controller.retry_state);
+    const controllerNote=retrying?'Retrying failed GitHub jobs. Successful results and saved database progress are retained.':controller.state==='importing'?'Applying uploaded worker results. '+number(controller.waiting_artifacts||0)+' uploaded results remain in the queue. Collectors can continue independently.':controller.state==='awaiting_plan'?'Waiting for GitHub to publish the collection plan.':controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'';
+    notice(byId('pipeline-controller-note'),data.paused?'':controllerNote);
     const badge=byId('pipeline-state');badge.dataset.state=state;text(badge,label);
     byId('pipeline-cycle').textContent=cycle?'Cycle '+number(cycle.id):'No cycle started yet';
     toggle.textContent=data.paused?'Resume pipeline':'Pause pipeline';toggle.dataset.kind=data.paused?'primary':'pause';

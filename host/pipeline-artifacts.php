@@ -4,12 +4,19 @@ require_once __DIR__.'/pipeline-protocol.php';
 
 /** Host-only operational metadata. No public upload endpoint or extra DB users. */
 function pipeline_artifact_schema(PDO $d):void {
+ static $initialized=null;
+ if($initialized===null)$initialized=new WeakMap();
+ if(isset($initialized[$d]))return;
+ // MySQL DDL implicitly commits, including CREATE TABLE IF NOT EXISTS.
+ // Initialize once before transactions; repeated calls must be harmless.
+ if($d->inTransaction())throw new LogicException('Initialize artifact schema before starting a transaction');
  $d->exec("CREATE TABLE IF NOT EXISTS pipeline_artifact_slots (
   cycle_id BIGINT UNSIGNED NOT NULL, provider VARCHAR(16) NOT NULL, slot TINYINT UNSIGNED NOT NULL,
   input_hash CHAR(64) NULL, artifact_id BIGINT UNSIGNED NULL, result_hash CHAR(64) NULL,
   applied_seq BIGINT UNSIGNED NOT NULL DEFAULT 0, state VARCHAR(16) NOT NULL DEFAULT 'pending',
   updated_at BIGINT UNSIGNED NOT NULL, PRIMARY KEY(cycle_id,provider,slot)
  ) ENGINE=InnoDB");
+ $initialized[$d]=true;
 }
 
 /** Allocate the finite refresh snapshot once, in bounded transactions.
