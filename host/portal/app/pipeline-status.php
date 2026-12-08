@@ -7,7 +7,7 @@ function management_pipeline_controller_report(string $root):array {
     if(!is_file($path))return ['state'=>'waiting','last_checked_at'=>null];
     $mtime=filemtime($path);$raw=file_get_contents($path,false,null,0,8193);
     $result=is_string($raw)&&strlen($raw)<=8192?json_decode(trim($raw),true):null;
-    $states=['busy','paused','started','dispatched','running','retry_backoff','awaiting_dispatch_visibility','awaiting_run_attempt','pending','ready','done','play','steam','index','attached','awaiting_dispatch','awaiting_plan','importing'];
+    $states=['busy','paused','started','dispatched','running','retry_backoff','awaiting_dispatch_visibility','awaiting_run_attempt','pending','ready','done','play','steam','index','attached','awaiting_dispatch','awaiting_plan','importing','import_error'];
     $state=is_array($result)&&in_array($result['state']??null,$states,true)?$result['state']:'unavailable';
     $out=['state'=>$state,'last_checked_at'=>$mtime===false?null:$mtime];
     if(is_array($result)&&in_array($result['retry_state']??null,['retrying_failed_jobs','awaiting_retry_acknowledgement'],true))$out['retry_state']=$result['retry_state'];
@@ -26,7 +26,7 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     $cycles=$active===null?$fetch('SELECT id,state,created_at,completed_at FROM pipeline_cycles ORDER BY id DESC LIMIT 1'):$fetch('SELECT id,state,created_at,completed_at FROM pipeline_cycles WHERE id=?',[$active]);
     $cycle=$cycles[0]??null;
     if($active!==null&&$cycle===null)throw new RuntimeException('Active cycle unavailable');
-    if($cycle){foreach(['id','created_at','completed_at'] as $key)$cycle[$key]=$cycle[$key]===null?null:(int)$cycle[$key];if(!in_array($cycle['state'],['play','steam','index','done'],true))throw new RuntimeException('Unknown cycle state');}
+    if($cycle){foreach(['id','created_at','completed_at'] as $key)$cycle[$key]=$cycle[$key]===null?null:(int)$cycle[$key];if(!in_array($cycle['state'],['play','steam','index','done','superseded'],true))throw new RuntimeException('Unknown cycle state');}
     $result=['schema'=>2,'checked_at'=>time(),'paused'=>(bool)$control['paused'],'active_cycle'=>$active,'cycle'=>$cycle,'stage_order'=>['google_play','steam','index'],'stages'=>[],'controller'=>$controller??['state'=>'unknown','last_checked_at'=>null]];
     foreach(['google_play','steam'] as $provider){
         $result['stages'][$provider]=['state'=>'pending','workers'=>60,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
