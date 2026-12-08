@@ -180,9 +180,13 @@ class ListingStatus(FreeStatus):
 
 
 def valid_listing_status(value):
-    if not isinstance(value, dict) or not value or set(value)-{'is_free','iap','coming_soon','release_ts','release_label','genres','categories','achievements'}:
+    if not isinstance(value, dict) or not value or set(value)-{'is_free','iap','price','coming_soon','release_ts','release_label','genres','categories','achievements'}:
         return False
     if any(key in value and type(value[key]) is not bool for key in ('is_free','iap','coming_soon')):
+        return False
+    if 'price' in value and (value.get('is_free') is not False or not isinstance(value['price'],str)
+                            or not 0 < len(value['price'].strip()) <= 255
+                            or any(ord(char)<32 or ord(char)==127 for char in value['price'])):
         return False
     if 'release_ts' in value and (type(value['release_ts']) is not int or not 0 < value['release_ts'] < 2**32):
         return False
@@ -206,6 +210,7 @@ def apply_listing_status(row, detail, value):
         value = {'is_free':value}
     if not valid_listing_status(value):
         raise ValueError('Invalid supplemental listing observation')
+    synthesized_free_price = row.get('is_free') is True and row.get('price') == '0'
     for key in ('is_free','iap','coming_soon','release_ts'):
         if key in value:
             row[key] = value[key]
@@ -214,3 +219,9 @@ def apply_listing_status(row, detail, value):
             detail[key] = value[key]
     if value.get('is_free') is True:
         row['price'] = '0'
+    elif 'price' in value:
+        row['price'] = value['price']
+    elif value.get('is_free') is False and synthesized_free_price:
+        # The newly verified paid flag invalidates our synthetic free price.
+        # Omission preserves the host's saved price; null would invent a clear.
+        row.pop('price',None)

@@ -18,6 +18,34 @@ def document(coming=False, date='18 Apr, 2011', free=False):
 
 
 class SteamRealStatusCases(unittest.TestCase):
+    def test_paid_price_replaces_synthetic_free_price_from_verified_overview(self):
+        payload=document(free=False)
+        payload['10']['data']['price_overview']={'currency':'USD','final':999,'final_formatted':'$9.99'}
+        value=listing_status_fields(10,payload)
+        row={'is_free':True,'price':'0'}
+        apply_listing_status(row,{},value)
+        self.assertIs(row['is_free'],False)
+        self.assertEqual(row['price'],'$9.99')
+
+    def test_paid_unknown_price_drops_only_synthetic_free_value(self):
+        for overview in (None,{}, {'currency':'USD','final':True,'final_formatted':'$9.99'},
+                         {'currency':'USD','final':999,'final_formatted':''}):
+            payload=document();payload['10']['data']['price_overview']=overview
+            value=listing_status_fields(10,payload)
+            self.assertNotIn('price',value)
+            row={'is_free':True,'price':'0'};apply_listing_status(row,{},value)
+            self.assertNotIn('price',row)
+            row={'is_free':False,'price':'$9.99'};apply_listing_status(row,{},value)
+            self.assertEqual(row['price'],'$9.99')
+
+    def test_free_transition_and_zero_price_paid_promotion_remain_distinct(self):
+        row={'is_free':False,'price':'$9.99'}
+        apply_listing_status(row,{},listing_status_fields(10,document(free=True)))
+        self.assertIs(row['is_free'],True);self.assertEqual(row['price'],'0')
+        payload=document();payload['10']['data']['price_overview']={'currency':'USD','final':0,'final_formatted':'$0.00'}
+        apply_listing_status(row,{},listing_status_fields(10,payload))
+        self.assertIs(row['is_free'],False);self.assertEqual(row['price'],'$0.00')
+
     def test_iap_mutations_use_complete_category_ids_and_reach_commerce_row(self):
         for categories,expected in (([],False),([{'id':2,'description':'Single-player'}],False),
                                     ([{'id':35,'description':'Localized feature name'}],True)):

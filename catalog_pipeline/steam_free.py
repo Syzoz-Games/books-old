@@ -42,6 +42,14 @@ def listing_status_fields(appid, document):
     out = {}
     if type(data.get('is_free')) is bool:
         out['is_free'] = data['is_free']
+    price = data.get('price_overview')
+    if out.get('is_free') is False and isinstance(price, dict):
+        final = price.get('final'); formatted = price.get('final_formatted'); currency = price.get('currency')
+        if (type(final) is int and 0 <= final <= 9007199254740991
+                and isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isupper()
+                and currency.isalpha() and isinstance(formatted, str) and 0 < len(formatted.strip()) <= 255
+                and not any(ord(char) < 32 or ord(char) == 127 for char in formatted)):
+            out['price'] = formatted.strip()
     from steam_releases import release_fields
     try:
         release = release_fields(appid, document, int(time.time()))
