@@ -12,6 +12,20 @@ from catalog_pipeline import artifact_jobs, jobs
 
 
 class ArtifactWorkerTests(unittest.TestCase):
+    def test_game_failure_stops_background_ranking_lane(self):
+        started=Event();stopped=Event()
+        def rankings(*args,**kwargs):
+            started.set()
+            self.assertTrue(kwargs['cancel_event'].wait(2),'Failed game collector left ranking lane running')
+            stopped.set()
+        def games(*args,**kwargs):
+            self.assertTrue(started.wait(2))
+            raise OSError('Game collection failed')
+        with patch('steam_rankings.worker',side_effect=rankings),patch.object(jobs,'work',side_effect=games):
+            with self.assertRaisesRegex(OSError,'Game collection failed'):
+                artifact_jobs.collect_concurrently(56,'steam',0,120)
+        self.assertTrue(stopped.is_set())
+
     def test_rankings_and_games_start_concurrently(self):
         rankings_started=Event();games_started=Event()
         def rankings(*args,**kwargs):
