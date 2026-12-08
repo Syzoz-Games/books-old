@@ -111,12 +111,23 @@ class SchedulerTests(unittest.TestCase):
         def github(method,path,data=None):
             requests.append((method,path,data))
             return self.observed(conclusion='failure') if path.startswith('/actions/runs/') else {'sha':SHA}
-        self.assertEqual(step(self.control,github,now=399)['state'],'retry_backoff')
+        self.assertEqual(step(self.control,github,now=159)['state'],'retry_backoff')
         self.assertEqual(len(requests),1)
-        self.assertEqual(step(self.control,github,now=400)['state'],'retrying_failed_jobs')
+        self.assertEqual(step(self.control,github,now=160)['state'],'retrying_failed_jobs')
         self.assertEqual(requests[-1],('POST','/actions/runs/99/rerun-failed-jobs',{}))
         self.assertNotIn('advance',[r['action'] for r in self.calls])
         self.assertNotIn('start',[r['action'] for r in self.calls])
+    def test_both_providers_retry_timeouts_without_reset(self):
+        for provider,workflow in [('google_play','catalog-google-play.yml'),('steam','catalog-steam.yml')]:
+            with self.subTest(provider=provider):
+                self.setUp();self.bound();self.state['provider']=provider;requests=[]
+                def github(method,path,data=None):
+                    requests.append((method,path,data))
+                    if path.startswith('/commits/'):return {'sha':SHA}
+                    return self.observed(path='.github/workflows/'+workflow,conclusion='timed_out')
+                self.assertEqual(step(self.control,github,now=160)['state'],'retrying_failed_jobs')
+                self.assertEqual(requests[-1],('POST','/actions/runs/99/rerun-failed-jobs',{}))
+                self.assertEqual([r['action'] for r in self.calls],['status'])
     def test_wrong_commit_never_advances_and_waits_for_terminal(self):
         self.bound()
         self.assertEqual(step(self.control,lambda *a:self.observed(head_sha='b'*40,status='in_progress'))['state'],'running')

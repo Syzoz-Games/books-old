@@ -170,12 +170,13 @@ def step(control, github, ref='main', now=None, outbox=None, only_provider=None)
                         'observed': {'run_id': str(run['run_id']), 'sha': observed['head_sha'],
                                      'attempt': attempt, 'dispatch_key': run['dispatch_key']}})
     finished = timestamp(observed.get('updated_at'))
-    if finished is None or now-finished < 300:
+    retry_delay = 60 if observed.get('conclusion') in ('failure', 'timed_out') else 300
+    if finished is None or now-finished < retry_delay:
         return {'state': 'retry_backoff', 'cycle': cycle, 'provider': provider, 'conclusion': observed.get('conclusion')}
     # A single unreachable hosted runner must not recreate all sixty jobs.
     # GitHub retains successful job artifacts and schedules failed jobs anew.
     # New source revisions still require a fresh dispatch, never an old-code rerun.
-    if observed.get('conclusion') == 'failure' and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
+    if observed.get('conclusion') in ('failure', 'timed_out') and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
         latest = github('GET', '/commits/'+quote(ref, safe=''))['sha']
         if latest == run['expected_sha']:
             github('POST', '/actions/runs/'+str(run['run_id'])+'/rerun-failed-jobs', {})
