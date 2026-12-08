@@ -24,6 +24,25 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(recover.call_count,2)
         self.assertTrue(json.loads(output.call_args.args[0])['ready'])
 
+    def test_recovery_real_worker_reclaims_and_submits_expired_batch(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock();calls=[]
+        def rpc(payload,timeout):
+            calls.append(payload)
+            if payload['action']=='claim':
+                if len([p for p in calls if p['action']=='claim'])>1:return {'state':'drained'}
+                return {'state':'claimed','provider':'google_play','cycle':54,'batch':219846,'lease_token':'b'*64,
+                        'games':[{'package':'com.example.game'}]}
+            return {'state':'committed','cycle':54,'batch':219846,'result':{}}
+        def fetch(packages,timeout):
+            return {p:{'play':{'package':p,'checked_at':123}} for p in packages},{}
+        with patch.object(jobs,'rpc',rpc),patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,fetch,clock.time,clock.sleep)),patch('time.monotonic',side_effect=clock.time):
+            jobs.recover_refresh(54,'google_play',{},1000)
+        submit=next(p for p in calls if p['action']=='submit')
+        self.assertEqual(submit['batch'],219846)
+        self.assertEqual(submit['lease_token'],'b'*64)
+        self.assertTrue(submit['async_accept'])
+
     def test_recovery_retains_worker_after_unacknowledged_submission(self):
         worker=Mock();worker.run.side_effect=[CheckpointUnavailable('lost ack'),{'state':'drained'}]
         clock=FakeClock()
