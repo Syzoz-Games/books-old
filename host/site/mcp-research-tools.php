@@ -34,7 +34,11 @@ function mcp_research_call_tool(string $name,array $args):array {
  return v2_atomic(mcp_db(),fn()=>mcp_research_dispatch($name,$args));
 }
 function mcp_research_guide():array {
- return ['workflows'=>[
+ $guide=file_get_contents(__DIR__.'/mcp-research-guide.txt');
+ if($guide===false)throw new RuntimeException('Research reference unavailable');
+ return ['reference_guide'=>$guide,'reference_version'=>'2026-12-08',
+  'schema_authority'=>'Use the current MCP tools/list schemas; this guide explains semantics and does not replace live schemas.',
+  'workflows'=>[
   ['task'=>'Most rated by count','tool'=>'search_games','arguments'=>['platform'=>'android','sort'=>'rating_count_desc']],
   ['task'=>'Highest score with substantial evidence','tool'=>'top_rated_games','arguments'=>['platform'=>'android','min_rating_count'=>10000]],
   ['task'=>'Free, ad-supported games with strong saved metrics','tool'=>'search_games','arguments'=>['platform'=>'android','sort'=>'rating_count_desc','is_free'=>true,'has_ads'=>true,'min_installs'=>100000,'min_rating'=>4,'min_rating_count'=>1000]],

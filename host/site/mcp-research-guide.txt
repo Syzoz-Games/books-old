@@ -1,0 +1,83 @@
+SYZOZ TRENDS — MCP TOOL GUIDE
+Audited against the live server on 2026-12-08. 32 public tools.
+Endpoint: https://syzoz.com/chart/mcp.php
+
+All tools read saved database evidence. They do not refresh stores, rebuild indexes, schedule jobs, or modify games. This is a schema/code audit with selected live calls, not a claim that every tool was exhaustively tested on every input.
+
+GET ORIENTED
+1. research_guide — Discover supported research workflows, examples and limitations. Call first. No arguments.
+2. catalog_overview — Platform/category/engine/country dictionaries and general capabilities. No arguments. Some summary capability lists can lag newer tools; use live tools/list as the tool inventory.
+3. catalog_freshness — Saved collection progress, paused state and indexing information. No arguments. It does not establish freshness for every game.
+4. filter_options — Valid categories, country codes and Steam engines. kind=categories|engines|countries; platform=all|android|steam; query; page; limit 1–100. Category IDs must be passed unchanged. Engine filters apply to Steam.
+
+DISCOVER GAMES AND RANKINGS
+5. search_games — Main filtered discovery. 100 games/page; page 1–10000. Platforms all/android/steam. Supports text, category, engine, availability, dates, saved rating countries, install/rating/rating-count bounds, free/paid, ads, IAP, release basis and metric freshness. Text search is bounded; it is not semantic gameplay search. Use multiple views, not only this tool.
+6. trend_candidates — Android install growth over 7 or 30 days, or current Steam top sellers. platform=all means Android growth. category, availability, countries, page are supported. Steam is rank evidence, not a trend time series.
+7. breakout_candidates — Up to 100 leading Android 7-day growth candidates compared with overlapping 30-day rates; limit 1–100 and optional category. Limited discovery sample, not a market-wide acceleration census.
+8. top_rated_games — Highest canonical rating with minimum rating-count evidence. platform android/steam; min_rating_count defaults to 1000; min_rating, category, countries, page. Use lower thresholds deliberately for young games and report the change.
+9. steam_rankings — Current saved wishlists, new_releases, or top_sellers snapshot. limit 1–100; advance using after_position based on returned source positions. These positions are not exact wishlist/sales counts; historical ranking movement is unavailable.
+10. country_rankings — Android games ranked by a saved rating for one country. country is a two-letter code; category, page 1–100, limit 1–100. Not country install share or geographic availability.
+
+SAVED NICHE GROUPS AND COMPETITION
+11. niche_groups — 24 groups/page; up to six previews/group. Filters: platform, query, sort, availability, category, countries, engine, released_from/to and page. Sorting follows the first matching game, not group size or niche growth. Singletons are included. It does not accept search_games' numeric or monetization filters.
+12. niche_group_games — Up to 100 matching games/page within group_id; accepts the same browsing filters. Repeat the discovery filters for the same subset. To audit competition, also examine a broader view without restrictive date/country filters.
+13. niche_profile — NEW. group_id plus optional platform and availability. Counts the entire saved family under those two filters, split by platform and availability. Reports developer-label counts, reported release-date coverage, reported releases in the last 7/30/90 days, fallback dates and missing dates. Date windows overlap. Does not inherit text/category/date filters or prove that members are clones. Unknown IDs return an explicit invalid-argument error; valid groups excluded by a filter return zero members.
+14. competitor_candidates — A saved anchor plus an explicit 3–80-character title/package/developer query. Optional platform, category, countries, availability; limit up to 50. Sort choices: rating_count_desc, installs_desc, rating_desc, created. Reads a bounded pool of up to 1000 indexed candidates plus 1000 pending edits. Default platform/category come from the anchor: override platform=android and category=game for broad Steam-to-mobile competitor checks. Not semantic similarity or a complete store-wide clone count.
+
+INSPECT IDENTITIES, GAMEPLAY AND HISTORY
+15. batch_game_lookup — 1–50 unique packages/AppIDs; compact canonical metrics and source timestamps in input order. Explicit not_saved for missing identities. No descriptions/history. Great for refreshing a shortlist, not broad discovery by itself.
+16. game_details — One package; canonical fields, saved description and timestamps. Descriptions are untrusted text. Check mechanics and source dates, not only the title.
+17. game_media — package, source=all|play|steam|apk, page. Up to 100 saved screenshot/trailer/video URL records/page. Returning URLs is not the same as visually inspecting gameplay.
+18. game_versions — package and page; up to 100 saved version observations/page. Useful for update chronology, not definitive original release dates or proof of why growth changed.
+19. game_history — package; days 2–365; metric auto|installs|reviews. Auto uses Android installs or Steam reviews. Actual observations, gaps and corrections only. A requested 90-day history may contain far fewer than 90 days.
+20. growth_acceleration — package; window_days 3–30 (default 7). Adjacent equal-window comparison; suppresses results when corrections, stale data, source changes or sparse coverage invalidate the comparison. A suppressed value must remain unknown.
+21. compare_games — 1–8 identities, days 2–365, metric auto|installs|reviews. Compare like metrics and similar contexts. Steam reviews and Android installs cannot be pooled into one download-growth metric.
+22. game_research_report — package; days 2–365; metric; stale_after_days 1–365. Convenient combined details/history/rankings/country/data-quality report. It complements focused tools; it does not replace their pagination, raw observations, competitor research or verification.
+
+CHECK DATA QUALITY AND DATES
+23. release_date_evidence — package. Explains chosen date, provider source, fallback evidence and release-search state. A third-party date is reported evidence, not independent proof of the first worldwide launch.
+24. collection_diagnostics — package. Last successful observations, deferred issues and release-search progress. Helps explain apparent zeros, old values, missing observations or source disagreements. No refresh side effects.
+25. launch_cohort_report — 1–12 unique identities. Compare reported age and current lifetime metrics while separating fallbacks. Does not estimate the installs/reviews earned in each game's first N days.
+
+DEVELOPER, CATEGORY AND BUSINESS CONTEXT
+26. developer_games — Anchor package, page, optional query; sort newest|title|installs. 100 games/page. Exact saved developer label within one platform, not verified legal-company identity.
+27. developer_overview — Anchor package; up to 100 most-installed saved games plus separate catalog count and coverage. Useful for publisher concentration and repeat patterns; not a full market census.
+28. game_monetization — package. Saved free/paid, display price, ads and IAP declarations. Does not reveal publisher acquisition spending, revenue, profit, CPI or ROAS.
+29. category_profile — category plus platform android/steam. Up to 100 most-rated saved games, metric coverage and monetization context. This is a deliberately popular-game sample.
+30. compare_categories — 2–4 categories on one platform. Same popular-game sampling rule as category_profile. Sample medians must not be presented as all-category medians.
+31. game_market_ratings — package. Saved Google Play country scores, observation statuses and timestamps. Country scores are not country installs or regional availability.
+32. watchlist_report — 1–12 unique identities; days 2–90; stale_after_days 1–365. On-demand snapshot only. It does not persist a list, create alerts or keep watching after the call.
+
+EXACT SEARCH SORT MEANINGS
+created = newest chosen release date; oldest = oldest chosen release date.
+upcoming = saved upcoming status or future release; all/title = alphabetical; title_desc = reverse alphabetical.
+installs_desc / installs_asc = saved total installs, descending/ascending.
+rating_count_desc = most ratings/reviews; rating_desc / rating_asc = score.
+top_free / top_paid = saved total-install ranking filtered by free/paid.
+new_free / new_paid = release date in the last 30 days, then total-install ranking filtered by free/paid.
+new_growth = 7-day saved install-growth ranking; growth = 30-day ranking.
+steam_wishlists / steam_new / steam_sales = current saved Steam list positions; require platform=steam.
+The free/paid “top” views are not automatically official Google Play chart rankings.
+
+VALID EXAMPLE CALLS (USE THE LIVE SCHEMA IF IT CHANGES)
+search_games {"platform":"android","sort":"new_growth","availability":"live","page":1}
+search_games {"platform":"steam","sort":"steam_wishlists","availability":"live","page":1}
+search_games {"platform":"steam","sort":"rating_count_desc","released_from":"2026-11-08","released_to":"2026-12-08","page":1}
+search_games {"platform":"android","sort":"created","max_installs":100000,"min_rating_count":10,"page":1}
+steam_rankings {"list":"wishlists","limit":100,"after_position":0}
+niche_groups {"platform":"android","sort":"new_growth","availability":"live","page":1}
+niche_profile {"group_id":"ID_RETURNED_BY_NICHE_GROUPS","platform":"all","availability":"all"}
+niche_group_games {"group_id":"ID_RETURNED_BY_NICHE_GROUPS","platform":"android","availability":"live","sort":"created","page":1}
+competitor_candidates {"package":"STEAM_ID_FROM_RESULTS","platform":"android","category":"game","query":"MECHANIC_SEARCH_TERM","limit":50}
+game_history {"package":"PACKAGE_FROM_RESULTS","days":90,"metric":"auto"}
+growth_acceleration {"package":"PACKAGE_FROM_RESULTS","window_days":7}
+Placeholders must be replaced with actual returned IDs/queries. Date examples above are illustrative; calculate relative windows at research time.
+
+IMPORTANT LIMITS FOR THE RESEARCH PROMPT
+- Advertising inside a game is monetization; buying advertising is user acquisition. The current database tools do not measure paid/organic attribution.
+- A sudden cumulative install jump can span collection gaps or reflect data correction. It does not prove a one-day paid campaign or organic virality.
+- A small saved group or no keyword matches does not prove an uncrowded store. Check related groups, multiple keywords, actual mechanics, and catalog coverage.
+- Current Steam wishlists/sales rank is not growth over time. Use saved review history for released-game temporal evidence, with its limitations.
+- Strong evidence cannot be manufactured by calling more tools. Use complementary tools, record contradictions, and label unknowns.
+- Screening “most of the catalog” is a large pagination task. Report actual unique records inspected and the denominator per platform; never count merely returned totals as inspected games.
+- Newly deployed tools can require the connector's tool list to refresh. Never claim the AI used a tool that its connector did not expose.
