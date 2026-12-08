@@ -1,0 +1,93 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from catalog_pipeline.artifact_restore import restore, select_checkpoint
+from catalog_pipeline import artifact_jobs, jobs
+
+
+class RestoreTests(unittest.TestCase):
+    def test_ranking_retry_reuses_published_bytes_without_recollecting(self):
+        original=Path.cwd()
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                'STEAM_SYNC_TOKEN':'test-encryption-secret-'*3,'GITHUB_RUN_ID':'123',
+                'GITHUB_SHA':'a'*40,'GITHUB_RUN_ATTEMPT':'2'}):
+            try:
+                os.chdir(directory)
+                plan={'cycle':56,'provider':'steam','workers':60,'delivery':'artifact-v1',
+                      'github':{'run_id':'123','sha':'a'*40,'attempt':1}}
+                Path('pipeline-plan.json').write_text(json.dumps(plan))
+                Path('commands.jsonl').write_text('original commands\n')
+                metadata={'cycle':56,'provider':'steam','slot':60,'state':'collected',
+                          'plan_sha256':artifact_jobs.digest('pipeline-plan.json'),
+                          'sha256':artifact_jobs.digest('commands.jsonl'),
+                          'github':{'run_id':'123','sha':'a'*40,'attempt':1}}
+                Path('manifest.json').write_text(json.dumps(metadata))
+                artifact_jobs.pack({'manifest.json':Path('manifest.json'),'commands.jsonl':Path('commands.jsonl')},
+                                   'result.enc','results/56/steam/60')
+                before=Path('result.enc').read_bytes()
+                with patch.object(jobs,'read_plan',return_value=plan), \
+                     patch('catalog_pipeline.artifact_restore.restore_ranking_result',return_value=True), \
+                     patch('steam_rankings.assemble',side_effect=AssertionError('Must not recollect')):
+                    artifact_jobs.rankings(56)
+                self.assertEqual(Path('result.enc').read_bytes(),before)
+            finally:os.chdir(original)
+
+    def test_absent_checkpoint_is_distinct_from_published_result(self):
+        self.assertIsNone(select_checkpoint([], 56, 'steam', 3))
+        with self.assertRaisesRegex(RuntimeError, 'Published result'):
+            select_checkpoint([{'id': 1, 'name': 'catalog-result-56-steam-3'}], 56, 'steam', 3)
+
+    def test_expired_checkpoint_is_not_silently_discarded(self):
+        with self.assertRaisesRegex(RuntimeError, 'expired'):
+            select_checkpoint([{'id': 1, 'name': 'catalog-checkpoint-56-steam-3', 'expired': True}], 56, 'steam', 3)
+
+    def test_listing_error_never_allows_fresh_collection(self):
+        with patch.dict(os.environ, {'GITHUB_REPOSITORY': 'owner/repo', 'GITHUB_RUN_ID': '123'}), \
+             patch('catalog_pipeline.artifact_restore.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'gh')):
+            with self.assertRaises(subprocess.CalledProcessError):
+                restore(56, 'steam', 3)
+
+    def test_restore_downloads_exact_artifact_and_publishes_only_complete_archive(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'owner/repo', 'GITHUB_RUN_ID': '123'}):
+            destination = Path(directory)/'resume.enc'
+            def command(args, **kwargs):
+                if '--slurp' in args:
+                    return subprocess.CompletedProcess(args, 0, json.dumps([{'artifacts': [
+                        {'id': 42, 'name': 'catalog-checkpoint-56-steam-3', 'expired': False}]}]).encode())
+                self.assertEqual(args[-1], '/repos/owner/repo/actions/artifacts/42/zip')
+                with zipfile.ZipFile(kwargs['stdout'], 'w') as archive:
+                    archive.writestr('checkpoint.enc', b'encrypted-state')
+                return subprocess.CompletedProcess(args, 0)
+            with patch('catalog_pipeline.artifact_restore.subprocess.run', side_effect=command):
+                self.assertTrue(restore(56, 'steam', 3, destination))
+            self.assertEqual(destination.read_bytes(), b'encrypted-state')
+
+    def test_failed_download_does_not_replace_checkpoint(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'owner/repo', 'GITHUB_RUN_ID': '123'}):
+            destination = Path(directory)/'resume.enc';destination.write_bytes(b'original')
+            listing = subprocess.CompletedProcess('gh', 0, json.dumps([{'artifacts': [
+                {'id': 42, 'name': 'catalog-checkpoint-56-steam-3', 'expired': False}]}]).encode())
+            with patch('catalog_pipeline.artifact_restore.subprocess.run', side_effect=[listing, subprocess.CalledProcessError(1, 'gh')]):
+                with self.assertRaises(subprocess.CalledProcessError):restore(56, 'steam', 3, destination)
+            self.assertEqual(destination.read_bytes(), b'original')
+
+    def test_workflows_publish_checkpoint_before_result(self):
+        for provider in ('steam', 'google_play'):
+            workflow = (Path(__file__).parent/'.github/workflows'/f'catalog-artifact-{provider}.yml').read_text()
+            self.assertLess(workflow.index('name: Preserve resumable collection journal'), workflow.index('name: Deliver result immediately'))
+            restore_step = workflow.split('name: Restore prior local collection journal when retrying')[1].split('name: Collect assigned games')[0]
+            self.assertNotIn('continue-on-error', restore_step)
+            if provider == 'steam':
+                self.assertLess(workflow.index('name: Deliver compact ranking partition'), workflow.index('name: Deliver result immediately'))
+
+
+if __name__ == '__main__':
+    unittest.main()

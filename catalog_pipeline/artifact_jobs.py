@@ -177,6 +177,21 @@ def rankings(cycle):
     from .steam_free import store_listing_status
     import steam_rankings
     provider='steam';plan=jobs.read_plan(cycle,provider);jobs.RANKS.mkdir(exist_ok=True)
+    if int(os.environ.get('GITHUB_RUN_ATTEMPT','1'))>1:
+        from .artifact_restore import restore_ranking_result
+        if restore_ranking_result(cycle):
+            with tempfile.TemporaryDirectory() as temporary:
+                unpack('result.enc',temporary,f'results/{cycle}/{provider}/60',{'manifest.json','commands.jsonl'})
+                meta=json.loads((Path(temporary)/'manifest.json').read_text())
+                current=jobs.provenance();prior=meta.get('github',{})
+                if (meta.get('cycle')!=cycle or meta.get('provider')!=provider or meta.get('slot')!=60 or
+                    meta.get('state')!='collected' or meta.get('plan_sha256')!=digest(jobs.PLAN) or
+                    prior.get('run_id')!=current['run_id'] or prior.get('sha')!=current['sha'] or
+                    type(prior.get('attempt')) is not int or not 1<=prior['attempt']<=current['attempt'] or
+                    meta.get('sha256')!=digest(Path(temporary)/'commands.jsonl')):
+                    raise ValueError('Published ranking result does not match current run')
+            print(wire({'phase':'ranking_result_restored','cycle':cycle}),flush=True)
+            return
     for slot in range(60):
         with tempfile.TemporaryDirectory() as temporary:
             unpack(Path('results')/str(slot)/'ranking.enc',temporary,f'ranking-part/{cycle}/{provider}/{slot}',

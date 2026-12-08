@@ -11,6 +11,7 @@ permissions:
 env:
   # Public synthetic fixture only. No production credentials or catalog data.
   STEAM_SYNC_TOKEN: synthetic-artifact-integration-fixture-not-a-production-secret
+  GH_TOKEN: ${{ github.token }}
 jobs:
   collect:
     runs-on: ubuntu-24.04
@@ -33,11 +34,18 @@ jobs:
           from catalog_pipeline.artifact_jobs import pack
           Path('fixture.json').write_text(json.dumps({'package':'com.example.fixture','rating_count':0,'is_free':False}))
           pack({'fixture.json':Path('fixture.json')},'fixture.enc','integration-smoke')
+          Path('checkpoint.enc').write_bytes(Path('fixture.enc').read_bytes())
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-smoke-fixture
           path: fixture.enc
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog-checkpoint-1-steam-0
+          path: checkpoint.enc
           retention-days: 1
           if-no-files-found: error
   receive:
@@ -63,4 +71,16 @@ jobs:
           value=json.loads(Path('received/fixture.json').read_text())
           assert value=={'package':'com.example.fixture','rating_count':0,'is_free':False}
           print('Encrypted artifact received and verified; zero and false preserved.')
+          PY
+      - name: Verify actual GitHub API checkpoint restoration
+        run: |
+          python -m catalog_pipeline.artifact_restore --cycle 1 --provider steam --slot 0
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from catalog_pipeline.artifact_jobs import unpack
+          assert Path('resume.enc').read_bytes()==Path('fixture.enc').read_bytes()
+          unpack('resume.enc','restored','integration-smoke',{'fixture.json'})
+          assert json.loads(Path('restored/fixture.json').read_text())=={'package':'com.example.fixture','rating_count':0,'is_free':False}
+          print('Actual GitHub API checkpoint download and decryption passed.')
           PY
