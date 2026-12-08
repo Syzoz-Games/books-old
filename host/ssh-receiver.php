@@ -19,12 +19,13 @@ try{
  $readOnly=$batchItems!==null?!array_filter($batchItems,fn($item)=>!checkpoint_is_read_only($item)):checkpoint_is_read_only($request);
  // Share HTTPS capacity locks: recovery must not bypass database limits.
  if(!$readOnly&&!checkpoint_is_run_binding($request)&&($request['action']??null)!=='transport-health'){
-  $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',1);
+  $slot=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',8);
   if($slot===null)throw new RuntimeException('Checkpoint busy');
  }
  $connection=checkpoint_acquire_slot('/home/syzondmr/catalog-migration',24,'connection');
  if($connection===null)throw new RuntimeException('Checkpoint busy');
  require '/home/syzondmr/catalog-migration/pipeline-protocol.php';
+ catalog_v2_db()->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
  if(($request['action']??null)==='transport-health'){
   $paused=(bool)catalog_v2_db()->query('SELECT paused FROM pipeline_control WHERE id=1')->fetchColumn();echo json_encode(['transport'=>'ssh','protocol'=>'catalog-database-v2','paused'=>$paused]);exit;
  }

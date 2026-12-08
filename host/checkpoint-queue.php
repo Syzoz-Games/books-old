@@ -23,7 +23,7 @@ function checkpoint_queue_enqueue(PDO $d,array $request,?int $now=null):array {
 function checkpoint_queue_claim(PDO $d,int $cycle,string $provider,int $now,int $leaseSeconds=60):?array {
  if(!$d->inTransaction())throw new LogicException('Queue claim requires transaction');
  if($leaseSeconds<5||$leaseSeconds>300)throw new InvalidArgumentException('Invalid queue lease');
- $q=$d->prepare("SELECT id,payload FROM pipeline_checkpoint_queue WHERE cycle_id=? AND provider=? AND (state='queued' OR (state='processing' AND lease_until<=?)) ORDER BY id LIMIT 1 FOR UPDATE");$q->execute([$cycle,$provider,$now]);$row=$q->fetch();if(!$row)return null;
+ $q=$d->prepare("SELECT id,payload FROM pipeline_checkpoint_queue WHERE cycle_id=? AND provider=? AND (state='queued' OR (state='processing' AND lease_until<=?)) ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED");$q->execute([$cycle,$provider,$now]);$row=$q->fetch();if(!$row)return null;
  $token=bin2hex(random_bytes(32));$d->prepare("UPDATE pipeline_checkpoint_queue SET state='processing',lease_token=?,lease_until=?,attempts=attempts+1 WHERE id=?")->execute([$token,$now+$leaseSeconds,$row['id']]);
  return ['id'=>(int)$row['id'],'lease_token'=>$token,'request'=>json_decode($row['payload'],true,40,JSON_THROW_ON_ERROR)];
 }
