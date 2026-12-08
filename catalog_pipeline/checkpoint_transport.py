@@ -32,6 +32,8 @@ def request(data, token, timeout, *, url=None):
     try:
         with build_opener(NoRedirect()).open(req, timeout=timeout) as response:
             body = response.read(MAX_BYTES + 1)
+            content_type = response.headers.get_content_type()
+            origin_marker = response.headers.get('X-Syzoz-Checkpoint')
     except HTTPError as error:
         code = error.code
         content_type = error.headers.get_content_type() if error.headers else 'unknown'
@@ -80,6 +82,15 @@ def request(data, token, timeout, *, url=None):
         raise OSError('Catalog checkpoint connection interrupted') from None
     if len(body) > MAX_BYTES:
         raise OSError('Catalog checkpoint response exceeds limit')
+    # Some host protection challenges return HTTP 200. They are not origin
+    # receipts: replay the identical authenticated request over the existing
+    # restricted transport, never execute challenge scripts or accept HTML.
+    if content_type == 'text/html' and origin_marker != '2':
+        if url is None and ssh_transport.enabled():
+            print(json.dumps({'phase':'checkpoint_transport_fallback','action':data.get('action'),
+                              'transport':'restricted_ssh','reason':'upstream_html'}),flush=True)
+            return ssh_transport.request(data,token,timeout,protocol='catalog-database-v2')
+        raise CheckpointBusy('Upstream HTML challenge instead of checkpoint JSON; retry identical request')
     try:
         result = json.loads(body)
     except (ValueError, UnicodeError):
