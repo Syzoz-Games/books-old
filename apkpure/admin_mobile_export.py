@@ -363,7 +363,7 @@ def export_metadata(out, source, slot, slots, workers):
     if errors: raise RuntimeError(f'{errors} failed packages; exported separately for retry')
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('phase',choices=['sitemaps','metadata']);p.add_argument('--output',default='export');p.add_argument('--packages',default='export/packages.json');p.add_argument('--slot',type=int,default=0);p.add_argument('--slots',type=int,default=20);p.add_argument('--workers',type=int,default=8)
+    p=argparse.ArgumentParser();p.add_argument('phase',choices=['sitemaps','metadata']);p.add_argument('--output',default='export');p.add_argument('--packages',default='export/packages.json');p.add_argument('--slot',type=int,default=0);p.add_argument('--slots',type=int,default=60);p.add_argument('--workers',type=int,default=50)
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=True)
     if a.phase=='sitemaps': export_sitemaps(out,a.workers)
     else: export_metadata(out,a.packages,a.slot,a.slots,a.workers)
