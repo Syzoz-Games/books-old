@@ -10,6 +10,32 @@ import pipeline_artifact_scheduler as scheduler
 
 
 class DispatchTests(unittest.TestCase):
+    def test_lost_retry_response_does_not_immediately_duplicate_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            observed={'id':123,'run_attempt':1}
+            github=Mock();github.call.side_effect=OSError('Response lost')
+            with self.assertRaises(OSError):scheduler.retry_failed(directory,observed,github,1000)
+            reply=scheduler.retry_failed(directory,observed,github,1060)
+            self.assertEqual(reply['retry_state'],'awaiting_retry_acknowledgement')
+            self.assertEqual(github.call.call_count,1)
+            github.call.side_effect=None
+            self.assertEqual(scheduler.retry_failed(directory,observed,github,1121)['retry_state'],'retrying_failed_jobs')
+
+    def test_retry_rejection_rechecks_concurrent_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            observed={'id':123,'run_attempt':1,'head_sha':'a'*40,'path':'workflow.yml','event':'workflow_dispatch'}
+            github=Mock();github.call.side_effect=[scheduler.GitHubRejected('Conflict',422),
+                {**observed,'run_attempt':2,'status':'queued'}]
+            self.assertEqual(scheduler.retry_failed(directory,observed,github,1000)['retry_state'],
+                             'awaiting_retry_acknowledgement')
+
+    def test_new_failed_attempt_is_not_suppressed_by_previous_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            github=Mock()
+            scheduler.retry_failed(directory,{'id':123,'run_attempt':1},github,1000)
+            scheduler.retry_failed(directory,{'id':123,'run_attempt':2},github,1010)
+            self.assertEqual(github.call.call_count,2)
+
     def test_cleanup_keeps_active_input_and_removes_only_retired_provider(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)

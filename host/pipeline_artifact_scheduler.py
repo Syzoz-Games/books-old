@@ -266,6 +266,30 @@ def cleanup_retired(root,control,github):
         shutil.rmtree(directory)
 
 
+def retry_failed(directory,observed,github,now=None):
+    """Persist retry intent before POST, including when its response is lost."""
+    now=time.time() if now is None else now
+    state_file=Path(directory)/'retry.json'
+    previous=json.loads(state_file.read_text()) if state_file.exists() else {}
+    identity={'run_id':str(observed['id']),'attempt':observed['run_attempt']}
+    if (all(previous.get(k)==v for k,v in identity.items()) and
+            now-previous.get('requested_at',0)<120):
+        return {'retry_state':'awaiting_retry_acknowledgement'}
+    atomic_json(state_file,{**identity,'requested_at':now})
+    try:github.call('POST',f'/actions/runs/{observed["id"]}/rerun-failed-jobs',{})
+    except GitHubRejected as error:
+        if error.status!=422:raise
+        fresh=github.call('GET',f'/actions/runs/{observed["id"]}')
+        for key in ('id','head_sha','path','event'):
+            if fresh.get(key)!=observed.get(key):raise RuntimeError('Run identity changed during retry')
+        if fresh.get('status')!='completed' or fresh.get('run_attempt')!=observed['run_attempt']:
+            return {'retry_state':'awaiting_retry_acknowledgement'}
+        # Preserve the actual rejection. Never reset assignments or silently
+        # mark an unrecoverable GitHub attempt as a completed provider stage.
+        raise RuntimeError('GitHub rejected failed-job retry for unchanged completed run') from error
+    return {'retry_state':'retrying_failed_jobs'}
+
+
 def step(root,control,github,ref='main'):
     state=control({'action':'status'})
     if int(state.get('paused',0)):return {'state':'paused'}
@@ -316,8 +340,7 @@ def step(root,control,github,ref='main'):
     elif observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out'):
         # Successful collectors and their artifacts stay intact. Failed runners
         # restore their local journals; no cycle or catalog values are reset.
-        github.call('POST',f'/actions/runs/{observed["id"]}/rerun-failed-jobs',{})
-        delivery['retrying_failed_jobs']=True
+        delivery.update(retry_failed(root/f'{cycle}-{provider}',observed,github))
     return {'cycle':cycle,'provider':provider,'run_status':observed['status'],**delivery}
 
 
