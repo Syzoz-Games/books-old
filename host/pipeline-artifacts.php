@@ -119,7 +119,8 @@ function pipeline_artifact_import(int $cycle,string $provider,int $slot,string $
  try{
   $offset=(int)$assignment['applied_offset'];
   if($offset>0){
-   if($offset>filesize($file)||fseek($handle,$offset-1)!==0||fread($handle,1)!=="\n")throw new RuntimeException('Invalid saved artifact offset');
+   $stat=fstat($handle);
+   if($stat===false||$offset>$stat['size']||fseek($handle,$offset-1)!==0||fread($handle,1)!=="\n")throw new RuntimeException('Invalid saved artifact offset');
    $seq=(int)$assignment['applied_seq'];
   }
   // Legacy rows with no byte position can replay once to rebuild it. New
