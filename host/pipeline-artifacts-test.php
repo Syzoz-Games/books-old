@@ -16,6 +16,20 @@ try{
   $d->prepare('UPDATE pipeline_control SET active_cycle=?,paused=0 WHERE id=1')->execute([$cycle]);
   $directory=$root.'/'.$provider;$export=pipeline_artifact_export($cycle,$provider,$directory);
   artifact_check(count($export['files'])===61,'Snapshot did not include all60 slots plus known identities');
+  // Reproduce a crash after files/manifest are durable but before registration.
+  // Database changes and a different due-time must never rewrite the snapshot.
+  $d->prepare('DELETE FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=? AND slot=0')->execute([$cycle,$provider]);
+  $d->prepare("UPDATE games SET availability='removed' WHERE id=?")->execute([$id]);
+  artifact_check(pipeline_artifact_export($cycle,$provider,$directory)===$export,'Snapshot changed during registration recovery');
+  $q=$d->prepare('SELECT COUNT(*) FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);
+  artifact_check((int)$q->fetchColumn()===60,'Snapshot registration did not recover all slots');
+  $original=file_get_contents($directory.'/slot-0.json');file_put_contents($directory.'/slot-0.json',$original.' ');
+  try{pipeline_artifact_export($cycle,$provider,$directory);throw new LogicException('Changed snapshot accepted');}
+  catch(RuntimeException $e){artifact_check(str_contains($e->getMessage(),'snapshot file changed'),'Unexpected snapshot rejection');}
+  artifact_check(file_get_contents($directory.'/slot-0.json')===$original.' ','Corrupt snapshot was silently rewritten');
+  file_put_contents($directory.'/slot-0.json',$original);
+  $d->prepare("UPDATE games SET availability='live' WHERE id=?")->execute([$id]);
+
   $q=$d->prepare('SELECT id,lease_token FROM pipeline_batches WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$batch=$q->fetch();$slot=(int)$batch['id']%60;
   $inputHash=$export['files']['slot-'.$slot.'.json'];$assignment=json_decode(file_get_contents($directory.'/slot-'.$slot.'.json'),true,512,JSON_THROW_ON_ERROR);
   artifact_check(count($assignment['claims'])===1&&$assignment['claims'][0]['games'][0]['package']===$package,'Wrong exported identities');

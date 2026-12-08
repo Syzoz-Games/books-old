@@ -47,11 +47,38 @@ function pipeline_artifact_allocate(int $cycle,string $provider):void {
  }
 }
 
+/** Register a completed immutable snapshot. A crash can leave any subset of
+ * SQL registrations, but the durable manifest makes every retry identical. */
+function pipeline_artifact_register_snapshot(int $cycle,string $provider,string $directory,array $manifest):array {
+ if(($manifest['cycle']??null)!==$cycle||($manifest['provider']??null)!==$provider||($manifest['workers']??null)!==60||!is_array($manifest['files']??null)||count($manifest['files'])!==61)throw new RuntimeException('Invalid durable snapshot manifest');
+ $names=['known.jsonl'];for($slot=0;$slot<60;$slot++)$names[]='slot-'.$slot.'.json';
+ foreach($names as $name){$hash=$manifest['files'][$name]??null;$path=$directory.'/'.$name;
+  if(!is_string($hash)||!preg_match('/^[a-f0-9]{64}$/D',$hash)||!is_file($path)||is_link($path)||!hash_equals($hash,hash_file('sha256',$path)))throw new RuntimeException('Durable snapshot file changed');
+ }
+ $d=catalog_v2_db();
+ return v2_atomic($d,function()use($d,$cycle,$provider,$manifest){
+  $d->query('SELECT id FROM pipeline_control WHERE id=1 FOR UPDATE')->fetchColumn();pipeline_require_active($cycle,$provider);
+  for($slot=0;$slot<60;$slot++){
+   $hash=$manifest['files']['slot-'.$slot.'.json'];
+   $q=$d->prepare('SELECT input_hash FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=? AND slot=? FOR UPDATE');$q->execute([$cycle,$provider,$slot]);$old=$q->fetchColumn();
+   if($old!==false&&($old===null||!hash_equals($old,$hash)))throw new RuntimeException('Assignment changed after export');
+   $d->prepare('INSERT IGNORE INTO pipeline_artifact_slots(cycle_id,provider,slot,input_hash,updated_at) VALUES(?,?,?,?,?)')->execute([$cycle,$provider,$slot,$hash,time()]);
+  }
+  return $manifest;
+ });
+}
+
 /** Export immutable assignments outside the webroot; bounded memory/keyset reads. */
 function pipeline_artifact_export(int $cycle,string $provider,string $directory):array {
  $d=catalog_v2_db();pipeline_require_active($cycle,$provider);pipeline_artifact_schema($d);
  if(!is_dir($directory)&&!mkdir($directory,0700,true))throw new RuntimeException('Cannot create export directory');
  chmod($directory,0700);
+ $manifestPath=$directory.'/snapshot.json';
+ if(is_file($manifestPath))return pipeline_artifact_register_snapshot($cycle,$provider,$directory,json_decode(file_get_contents($manifestPath),true,512,JSON_THROW_ON_ERROR));
+ // Never overwrite a previously registered input if its manifest was lost.
+ $q=$d->prepare('SELECT COUNT(*) FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=? AND slot<60');$q->execute([$cycle,$provider]);
+ if((int)$q->fetchColumn()!==0)throw new RuntimeException('Registered snapshot manifest missing; preserve existing input files');
+ $marketCutoff=time()-21600;
  pipeline_artifact_allocate($cycle,$provider);
  $handles=[];$first=array_fill(0,60,true);
  try{
@@ -70,7 +97,7 @@ function pipeline_artifact_export(int $cycle,string $provider,string $directory)
    foreach($q as $game){$game['id']=(int)$game['id'];$games[$game['id']]=$game;}
    if($provider==='google_play'){
     $q=$d->prepare("SELECT game_id,market_code FROM game_market_ratings WHERE game_id IN ($marks) AND market_code<>'US' AND (checked_at IS NULL OR checked_at<=?) ORDER BY game_id,market_code");
-    $q->execute([...$ids,time()-21600]);foreach($q as $r)$games[(int)$r['game_id']]['market_codes'][]=$r['market_code'];
+    $q->execute([...$ids,$marketCutoff]);foreach($q as $r)$games[(int)$r['game_id']]['market_codes'][]=$r['market_code'];
    }
    foreach($batches as $b){
     $cursor=(int)$b['id'];$slot=$cursor%60;$assigned=[];
@@ -93,13 +120,16 @@ function pipeline_artifact_export(int $cycle,string $provider,string $directory)
    fwrite($handles[$slot],'],"known_sha256":'.json_encode($knownHash).',"retries":'.json_encode($q->fetchAll(PDO::FETCH_COLUMN),JSON_THROW_ON_ERROR).'}');
    fflush($handles[$slot]);fsync($handles[$slot]);fclose($handles[$slot]);unset($handles[$slot]);
    $path=$directory.'/slot-'.$slot.'.json';rename($path.'.partial',$path);$hash=hash_file('sha256',$path);
-   $q=$d->prepare('SELECT input_hash FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=? AND slot=?');$q->execute([$cycle,$provider,$slot]);$old=$q->fetchColumn();
-   if($old!==false&&$old!==null&&!hash_equals($old,$hash))throw new RuntimeException('Assignment changed after export');
-   $d->prepare('INSERT IGNORE INTO pipeline_artifact_slots(cycle_id,provider,slot,input_hash,updated_at) VALUES(?,?,?,?,?)')->execute([$cycle,$provider,$slot,$hash,time()]);
    $files['slot-'.$slot.'.json']=$hash;
   }
   $files['known.jsonl']=$knownHash;
-  return ['cycle'=>$cycle,'provider'=>$provider,'workers'=>60,'files'=>$files];
+  $manifest=['cycle'=>$cycle,'provider'=>$provider,'workers'=>60,'files'=>$files];
+  $handle=fopen($manifestPath.'.partial','wb');if(!$handle)throw new RuntimeException('Cannot save durable snapshot manifest');
+  try{$wire=json_encode($manifest,JSON_THROW_ON_ERROR);if(fwrite($handle,$wire)!==strlen($wire)||!fflush($handle)||!fsync($handle))throw new RuntimeException('Cannot flush durable snapshot manifest');}finally{fclose($handle);}
+  if(!rename($manifestPath.'.partial',$manifestPath))throw new RuntimeException('Cannot publish durable snapshot manifest');
+  $directoryHandle=fopen($directory,'r');if(!$directoryHandle)throw new RuntimeException('Cannot open snapshot directory for durability');
+  try{if(!fsync($directoryHandle))throw new RuntimeException('Cannot flush snapshot directory');}finally{fclose($directoryHandle);}
+  return pipeline_artifact_register_snapshot($cycle,$provider,$directory,$manifest);
  }finally{foreach($handles as $handle)fclose($handle);}
 }
 
