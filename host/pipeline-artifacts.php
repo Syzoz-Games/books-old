@@ -13,9 +13,12 @@ function pipeline_artifact_schema(PDO $d):void {
  $d->exec("CREATE TABLE IF NOT EXISTS pipeline_artifact_slots (
   cycle_id BIGINT UNSIGNED NOT NULL, provider VARCHAR(16) NOT NULL, slot TINYINT UNSIGNED NOT NULL,
   input_hash CHAR(64) NULL, artifact_id BIGINT UNSIGNED NULL, result_hash CHAR(64) NULL,
-  applied_seq BIGINT UNSIGNED NOT NULL DEFAULT 0, state VARCHAR(16) NOT NULL DEFAULT 'pending',
+  applied_seq BIGINT UNSIGNED NOT NULL DEFAULT 0, applied_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  state VARCHAR(16) NOT NULL DEFAULT 'pending',
   updated_at BIGINT UNSIGNED NOT NULL, PRIMARY KEY(cycle_id,provider,slot)
  ) ENGINE=InnoDB");
+ if(!$d->query("SHOW COLUMNS FROM pipeline_artifact_slots LIKE 'applied_offset'")->fetch())
+  $d->exec('ALTER TABLE pipeline_artifact_slots ADD COLUMN applied_offset BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER applied_seq');
  $initialized[$d]=true;
 }
 
@@ -114,7 +117,15 @@ function pipeline_artifact_import(int $cycle,string $provider,int $slot,string $
  if($assignment['state']==='done')return ['state'=>'done','applied_seq'=>(int)$assignment['applied_seq']];
  $deadline=microtime(true)+$seconds;$handle=fopen($file,'rb');if(!$handle)throw new RuntimeException('Cannot open artifact');$seq=0;
  try{
+  $offset=(int)$assignment['applied_offset'];
+  if($offset>0){
+   if($offset>filesize($file)||fseek($handle,$offset-1)!==0||fread($handle,1)!=="\n")throw new RuntimeException('Invalid saved artifact offset');
+   $seq=(int)$assignment['applied_seq'];
+  }
+  // Legacy rows with no byte position can replay once to rebuild it. New
+  // imports atomically save the next file position with the catalog writes.
   while(($line=fgets($handle,6004097))!==false){
+   $nextOffset=ftell($handle);if($nextOffset===false)throw new RuntimeException('Cannot read artifact position');
    if(!str_ends_with($line,"\n"))throw new RuntimeException('Truncated or oversized artifact command');
    $event=json_decode($line,true,512,JSON_THROW_ON_ERROR);$seq++;
    if(!is_array($event)||($event['seq']??null)!==$seq||!is_array($event['request']??null))throw new RuntimeException('Invalid artifact sequence');
@@ -131,7 +142,7 @@ function pipeline_artifact_import(int $cycle,string $provider,int $slot,string $
     if(($p['slot']??null)!==$slot)throw new RuntimeException('Unassigned retry result');
    }else throw new RuntimeException('Forbidden artifact operation');
    if($seq<=(int)$assignment['applied_seq'])continue;
-   $receipt=v2_atomic($d,function()use($d,$cycle,$provider,$slot,$inputHash,$resultHash,$seq,$p){
+   $receipt=v2_atomic($d,function()use($d,$cycle,$provider,$slot,$inputHash,$resultHash,$seq,$p,$nextOffset){
     $d->query('SELECT id FROM pipeline_control WHERE id=1 FOR UPDATE')->fetchColumn();pipeline_require_active($cycle,$provider);
     $q=$d->prepare('SELECT * FROM pipeline_artifact_slots WHERE cycle_id=? AND provider=? AND slot=? FOR UPDATE');$q->execute([$cycle,$provider,$slot]);$current=$q->fetch();
     if(!$current||!hash_equals((string)$current['input_hash'],$inputHash)||($current['result_hash']!==null&&!hash_equals($current['result_hash'],$resultHash)))throw new RuntimeException('Artifact changed during import');
@@ -140,8 +151,8 @@ function pipeline_artifact_import(int $cycle,string $provider,int $slot,string $
     $reply=pipeline_request($p);
     // Another discovery slot can legitimately resolve an issue before its
     // retry arrives. Canonical supersession is verified by the database.
-    $d->prepare("UPDATE pipeline_artifact_slots SET result_hash=?,applied_seq=?,state='applying',updated_at=? WHERE cycle_id=? AND provider=? AND slot=?")
-      ->execute([$resultHash,$seq,time(),$cycle,$provider,$slot]);
+    $d->prepare("UPDATE pipeline_artifact_slots SET result_hash=?,applied_seq=?,applied_offset=?,state='applying',updated_at=? WHERE cycle_id=? AND provider=? AND slot=?")
+      ->execute([$resultHash,$seq,$nextOffset,time(),$cycle,$provider,$slot]);
     return $reply;
    });
    if(microtime(true)>=$deadline)return ['state'=>'applying','applied_seq'=>$seq,'commands'=>$commands];

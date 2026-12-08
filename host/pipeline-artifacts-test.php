@@ -34,6 +34,17 @@ try{
   }
   $commands=[['seq'=>1,'request'=>$submit],['seq'=>2,'request'=>$base+['action'=>'discovery-page','page'=>$slot,'content_hash'=>hash('sha256',''),'total'=>0,'packages'=>[]]]];
   file_put_contents($file,implode("\n",array_map(fn($x)=>json_encode($x,JSON_THROW_ON_ERROR),$commands))."\n");$hash=hash_file('sha256',$file);
+  if($provider==='google_play'){
+   // Seed the state left by one committed command, then resume from its exact
+   // byte boundary. This tests seek recovery; process-kill atomicity is a
+   // separate integration check and must not be inferred from this fixture.
+   pipeline_request($submit);
+   $offset=strlen(json_encode($commands[0],JSON_THROW_ON_ERROR)."\n");
+   $d->prepare("UPDATE pipeline_artifact_slots SET result_hash=?,applied_seq=1,applied_offset=1,state='applying' WHERE cycle_id=? AND provider=? AND slot=?")->execute([$hash,$cycle,$provider,$slot]);
+   try{pipeline_artifact_import($cycle,$provider,$slot,$inputHash,$hash,$file,2);throw new LogicException('Invalid offset accepted');}
+   catch(RuntimeException $e){artifact_check(str_contains($e->getMessage(),'offset'),'Unexpected offset rejection');}
+   $d->prepare('UPDATE pipeline_artifact_slots SET applied_offset=? WHERE cycle_id=? AND provider=? AND slot=?')->execute([$offset,$cycle,$provider,$slot]);
+  }
   $result=pipeline_artifact_import($cycle,$provider,$slot,$inputHash,$hash,$file,2);
   artifact_check($result['state']==='done'&&$result['applied_seq']===2,'Import did not finish');
   artifact_check(pipeline_artifact_import($cycle,$provider,$slot,$inputHash,$hash,$file,2)===$result,'Replay changed receipt');
