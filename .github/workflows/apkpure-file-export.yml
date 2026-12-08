@@ -1,8 +1,14 @@
 name: APKPure file export
 on:
   workflow_dispatch:
+    inputs:
+      retry_run:
+        description: Previous export run; retry only its error records
+        type: string
+        default: ""
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: apkpure-file-export
   cancel-in-progress: false
@@ -16,6 +22,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Start sitemap browser (same transport as original)
+        if: inputs.retry_run == ''
         run: |
           docker run -d --name sitemap-browser -p 8191:8191 ghcr.io/flaresolverr/flaresolverr:latest
           for attempt in $(seq 1 30); do
@@ -24,6 +31,25 @@ jobs:
           done
           exit 1
       - run: python -u apkpure/admin_mobile_export.py sitemaps
+        if: inputs.retry_run == ''
+      - uses: actions/download-artifact@v4
+        if: inputs.retry_run != ''
+        with:
+          run-id: ${{ inputs.retry_run }}
+          github-token: ${{ github.token }}
+          pattern: apkpure-games-*
+          path: previous/
+      - name: Extract only previously failed packages
+        if: inputs.retry_run != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          packages = sorted({json.loads(line)["package"] for f in Path("previous").glob("*/errors-*.jsonl") for line in f.read_text().splitlines() if line.strip()})
+          Path("export").mkdir(exist_ok=True)
+          Path("export/packages.json").write_text(json.dumps(packages))
+          print(f"Retrying {len(packages)} failed packages only")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

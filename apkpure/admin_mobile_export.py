@@ -172,7 +172,14 @@ def download_metadata(http, package):
         code = response.get('retcode') if isinstance(response, dict) else None
         suffix = f' (retcode {code})' if type(code) is int else ''
         raise SyncError('Metadata API rejected an ordinary single-app request' + suffix, 'tapi.pureapk.com')
-    return metadata_detail(response['app_detail_map'].get(package), package)
+    detail = response['app_detail_map'].get(package)
+    if isinstance(detail, dict) and detail.get('package_name', package) != package:
+        returned = detail.get('package_name')
+        if not isinstance(returned, str) or not PACKAGE.fullmatch(returned):
+            raise SyncError('Invalid returned package identity', 'tapi.pureapk.com')
+        return {'status': 'package_mismatch', 'requested_package': package,
+                'returned_package': returned, 'provider_detail': metadata_detail(detail, returned)}
+    return metadata_detail(detail, package)
 
 def parse_play_metrics(body, packages, checked_at):
     """Only matching RPC identities and explicit not-found results are completed."""
@@ -232,7 +239,7 @@ def fetch_play_metrics(http, packages):
         raise SyncError('Google Play returned an invalid batch', 'play.google.com') from None
 
 def attach_play_metrics(http, details):
-    packages = [p for p, detail in details.items() if isinstance(detail, dict)]
+    packages = [p for p, detail in details.items() if isinstance(detail, dict) and detail.get('status') != 'package_mismatch']
     try:
         results = fetch_play_metrics(http, packages)
     except SyncError:
@@ -342,13 +349,22 @@ def export_sitemaps(out, workers):
     (out/'sitemap-errors.json').write_text(json.dumps(failures))
     if failures: raise RuntimeError(f'{len(failures)} sitemaps failed; partial files retained')
 
+def download_export_metadata(http, package):
+    for attempt in range(3):
+        try:
+            return download_metadata(http, package)
+        except SyncError as error:
+            if attempt == 2 or (error.status is not None and error.status not in (408, 425, 429) and error.status < 500):
+                raise
+            time.sleep(2 ** attempt)
+
 def export_metadata(out, source, slot, slots, workers):
     packages=json.loads(Path(source).read_text())[slot::slots]
     http=Http(19000);completed=0;errors=0
     with (out/f'games-{slot:02}.jsonl').open('w') as f, (out/f'errors-{slot:02}.jsonl').open('w') as err, ThreadPoolExecutor(max_workers=workers) as pool:
         for start in range(0,len(packages),50):
             batch=packages[start:start+50];details={}
-            futures={pool.submit(download_metadata,http,p):p for p in batch}
+            futures={pool.submit(download_export_metadata,http,p):p for p in batch}
             for future in as_completed(futures):
                 p=futures[future]
                 try: details[p]=future.result()
