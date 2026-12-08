@@ -6,6 +6,10 @@ try{
  case 'status':
   $out=$d->query('SELECT active_cycle,paused FROM pipeline_control WHERE id=1')->fetch();if($out['active_cycle']!==null){$id=(int)$out['active_cycle'];$q=$d->prepare('SELECT id,state,created_at FROM pipeline_cycles WHERE id=?');$q->execute([$id]);$out['cycle']=$q->fetch();$provider=$out['cycle']['state']==='play'?'google_play':($out['cycle']['state']==='steam'?'steam':null);if($provider){$out['provider']=$provider;$out['progress']=pipeline_stage_status($id,$provider);$q=$d->prepare('SELECT expected_sha,run_id,run_attempt,dispatched_at,LEFT(ticket_hash,12) dispatch_key FROM pipeline_runs WHERE cycle_id=? AND provider=?');$q->execute([$id,$provider]);$out['run']=$q->fetch()?:null;}}break;
  case 'start':$out=pipeline_start_cycle();break;
+ case 'supersede-paused':
+  if(!is_int($request['cycle']??null))throw new InvalidArgumentException('Missing expected cycle');
+  require_once __DIR__.'/pipeline-control-state.php';
+  $out=pipeline_supersede_paused_cycle($d,$request['cycle']);break;
  case 'dispatch-ticket':
   if(!is_int($request['cycle']??null)||!is_string($request['provider']??null)||!is_string($request['sha']??null))throw new InvalidArgumentException('Invalid dispatch');$ticket=pipeline_register_dispatch($request['cycle'],$request['provider'],$request['sha'],$request['ticket']??null);$out=['ticket'=>$ticket,'dispatch_key'=>substr(hash('sha256',$ticket),0,12)];break;
  case 'reject-dispatch':

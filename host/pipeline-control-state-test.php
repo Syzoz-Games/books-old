@@ -34,6 +34,15 @@ control_check((int)$db->query('SELECT COUNT(*) FROM pipeline_cycles')->fetchColu
 $db->exec('UPDATE pipeline_control SET active_cycle=999,paused=1');
 try{management_pipeline_action($db,['action'=>'resume']);throw new LogicException('Missing cycle resumed');}catch(DomainException $expected){}
 control_check((int)$db->query('SELECT paused FROM pipeline_control')->fetchColumn()===1,'Invalid resume mutated control');
+$db->exec('UPDATE pipeline_control SET active_cycle=123,paused=0');
+try{pipeline_supersede_paused_cycle($db,123);throw new LogicException('Running cycle replaced');}catch(DomainException $expected){}
+$db->exec('UPDATE pipeline_control SET paused=1');
+try{pipeline_supersede_paused_cycle($db,999);throw new LogicException('Wrong cycle replaced');}catch(DomainException $expected){}
+control_check(pipeline_supersede_paused_cycle($db,123)['state']==='superseded','Paused replacement failed');
+control_check(pipeline_supersede_paused_cycle($db,123)['state']==='superseded','Replacement replay failed');
+control_check($db->query('SELECT active_cycle FROM pipeline_control')->fetchColumn()===null,'Old cycle remains active');
+control_check($db->query('SELECT * FROM pipeline_runs')->fetchAll()===$originalRuns,'Replacement deleted old receipts');
+control_check((int)$db->query('SELECT paused FROM pipeline_control')->fetchColumn()===1,'Replacement resumed dispatch');
 $db->exec('DELETE FROM pipeline_control');
 try{management_pipeline_action($db,['action'=>'pause']);throw new LogicException('Missing control accepted');}catch(DomainException $expected){}
 echo json_encode(['ok'=>true,'temporary_tables_only'=>true,'pause_resume'=>true,'idempotent'=>true,'checkpoints_preserved'=>true,'no_dispatch_or_reset'=>true,'invalid_actions_rejected'=>true,'missing_state_fails_closed'=>true]),PHP_EOL;
