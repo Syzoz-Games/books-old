@@ -51,7 +51,9 @@ def tags():
 
 def bind_run(cycle, provider, deadline=None):
     worker = Worker(cycle, rpc)
-    deadline = min(deadline, time.monotonic()+300) if deadline is not None else time.monotonic()+300
+    # Give transient host blocks time to clear, while reserving time for the
+    # caller to checkpoint before GitHub's hard job timeout.
+    deadline = min(deadline, time.monotonic()+1200) if deadline is not None else time.monotonic()+1200
     payload = {'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}
     while True:
         try:
@@ -296,7 +298,9 @@ def finalize(cycle, provider, reports=None):
     def call(action, **fields):
         if time.monotonic() > deadline-5:
             raise BudgetExhausted('Finalizer checkpointed before runtime limit')
-        return worker.request({'schema': 2, 'cycle': cycle, 'provider': provider, 'action': action, **fields}, min(deadline,time.monotonic()+90))
+        # Keep the identical request through transport retries for the remaining
+        # finalizer budget; a 90-second connection outage is not lost work.
+        return worker.request({'schema': 2, 'cycle': cycle, 'provider': provider, 'action': action, **fields}, deadline-5)
     if reports is not None and any(report['state']=='checkpointed' for report in reports):
         status = call('status')
         print(json.dumps({'provider':provider,'cycle':cycle,'state':'checkpointed','ready':False,'status':status}), flush=True)

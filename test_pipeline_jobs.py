@@ -81,8 +81,8 @@ class JobsTests(unittest.TestCase):
         clock=FakeClock()
         with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',side_effect=OSError('connection_timeout')),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
             with self.assertRaises(CheckpointUnavailable):jobs.bind_run(54,'google_play',1000)
-        self.assertLessEqual(clock.time(),400)
-        self.assertGreaterEqual(clock.time(),399)
+        self.assertLessEqual(clock.time(),1000)
+        self.assertGreaterEqual(clock.time(),999)
 
     def test_parallel_startup_time_is_deducted_from_work_budget(self):
         clock=FakeClock()
@@ -114,8 +114,37 @@ class JobsTests(unittest.TestCase):
             def worker(cycle,rpc):return Worker(cycle,rpc,clock=clock.time,sleep=clock.sleep)
             with patch.object(jobs,'Worker',side_effect=worker),patch.object(jobs,'rpc',side_effect=error),patch('time.monotonic',side_effect=clock.time):
                 with self.assertRaises(RuntimeError):jobs.bind_run(50,'google_play')
-            if isinstance(error,CheckpointBusy):self.assertLessEqual(clock.time(),400)
+            if isinstance(error,CheckpointBusy):
+                self.assertLessEqual(clock.time(),1300)
+                self.assertGreaterEqual(clock.time(),1299)
             else:self.assertEqual(clock.time(),100)
+
+    def test_startup_recovers_after_ten_minute_host_outage(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock();requests=[]
+        def rpc(payload,timeout):
+            requests.append(payload)
+            if clock.time()<700:raise OSError('host temporarily unreachable')
+            return {'state':'bound'}
+        with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',rpc),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
+            self.assertEqual(jobs.bind_run(54,'steam',2000),{'state':'bound'})
+        self.assertGreaterEqual(clock.time(),700)
+        self.assertLess(clock.time(),1300)
+        self.assertTrue(all(p is requests[0] for p in requests))
+
+    def test_finalizer_retries_outage_longer_than_ninety_seconds(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock();requests=[]
+        def rpc(payload,timeout):
+            requests.append(payload)
+            if clock.time()<400:raise OSError('connection interrupted')
+            return {'state':'done'} if payload['action']=='discovery-finish' else {'ready':True}
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={}),patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',rpc),patch('time.monotonic',side_effect=clock.time),patch('builtins.print') as output:
+            jobs.finalize(54,'google_play')
+        self.assertTrue(json.loads(output.call_args.args[0])['ready'])
+        replay=[p for p in requests if p['action']=='discovery-finish']
+        self.assertGreater(len(replay),1)
+        self.assertTrue(all(p is replay[0] for p in replay))
 
     def test_host_interruptions_keep_retrying_page_past_three_attempts(self):
         clock=FakeClock();discovery=Mock();worker=Mock()
