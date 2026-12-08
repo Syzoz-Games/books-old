@@ -15,6 +15,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Start sitemap browser (same transport as original)
+        run: |
+          docker run -d --name sitemap-browser -p 8191:8191 ghcr.io/flaresolverr/flaresolverr:latest
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8191/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - run: python -u apkpure/admin_mobile_export.py sitemaps
       - uses: actions/upload-artifact@v4
         if: always()

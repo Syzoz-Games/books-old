@@ -241,13 +241,79 @@ def attach_play_metrics(http, details):
         details[package].update(metrics)
     print(json.dumps({'phase': 'play_metrics', 'requested': len(packages), 'received': len(results), 'release_dates': sum(r.get('release_ts') is not None for r in results.values())}), flush=True)
 
+class SitemapBrowser:
+    """One local browser session, restricted to APKPure's published game maps."""
+    ENDPOINT = 'http://127.0.0.1:8191/v1'
+
+    def __init__(self, http):
+        self.http, self.session = http, None
+
+    def command(self, payload):
+        raw = self.http.request(self.ENDPOINT, 'flaresolverr', payload, maximum=32_000_000)
+        try:
+            result = json.loads(raw)
+        except ValueError:
+            raise SyncError('FlareSolverr returned invalid JSON', 'flaresolverr') from None
+        if not isinstance(result, dict) or result.get('status') != 'ok':
+            raise SyncError('FlareSolverr could not complete the sitemap request', 'flaresolverr')
+        return result
+
+    def fetch(self, url, root_name):
+        if url != INDEX and not GAME.fullmatch(url):
+            raise SyncError('Browser request is outside the APKPure sitemap allowlist', 'configuration')
+        if not self.session:
+            self.session = self.command({'cmd': 'sessions.create'}).get('session')
+            if not isinstance(self.session, str) or not self.session:
+                raise SyncError('FlareSolverr did not create a session', 'flaresolverr')
+        remaining = self.http.deadline - time.monotonic()
+        if remaining <= 12:
+            raise SyncError('Time budget reached; saved checkpoints are retained', 'apkpure.net')
+        result = self.command({'cmd': 'request.get', 'url': url, 'session': self.session,
+                               'maxTimeout': int(min(35, remaining - 10) * 1000)})
+        solution = result.get('solution') or {}
+        if not isinstance(solution, dict) or solution.get('status') != 200:
+            raise SyncError('Browser sitemap response was not HTTP 200', 'apkpure.net',
+                            solution.get('status') if isinstance(solution, dict) else None)
+        body = solution.get('response')
+        if not isinstance(body, str):
+            raise SyncError(f'Browser sitemap response is missing (type {type(body).__name__})', 'apkpure.net')
+        body_bytes = len(body.encode('utf-8'))
+        print(json.dumps({'phase': 'sitemap_response', 'document': root_name, 'response_bytes': body_bytes}), flush=True)
+        if body_bytes > 24_000_000:
+            raise SyncError(f'Browser sitemap response exceeds 24000000 bytes (received {body_bytes})', 'apkpure.net')
+        # Chromium wraps rendered XML in HTML; retain only the strict XML document.
+        pattern = rf'<(?:[\w.-]+:)?{root_name}\b.*?</(?:[\w.-]+:)?{root_name}\s*>'
+        for candidate in (body, html.unescape(body)):
+            match = re.search(pattern, candidate, re.S)
+            if match:
+                raw = match.group().encode('utf-8')
+                if len(raw) > 8_000_000:
+                    raise SyncError('Sitemap exceeds the XML size limit', 'apkpure.net')
+                return xml_document(raw, root_name)
+        raise SyncError('Browser did not return sitemap XML', 'apkpure.net')
+
+    def close(self):
+        if not self.session:
+            return
+        # Cleanup has its own short timeout, even when the sync budget has expired.
+        try:
+            request = urllib.request.Request(self.ENDPOINT, compact({'cmd': 'sessions.destroy', 'session': self.session}),
+                                             {'Content-Type': 'application/json'})
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=5) as response:
+                response.read(100_000)
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.session = None
+
 from pathlib import Path
 from urllib.parse import urlsplit
 
 def export_sitemaps(out, workers):
     http = Http(19000)
-    raw = http.request(INDEX, 'apkpure.net')
-    root = xml_document(raw, 'sitemapindex')
+    browser = SitemapBrowser(http)
+    root = browser.fetch(INDEX, 'sitemapindex')
+    raw = ET.tostring(root, encoding='utf-8', xml_declaration=True)
     maps = sorted({e.findtext(f'{{{NS}}}loc') for e in root.findall(f'{{{NS}}}sitemap') if GAME.fullmatch(e.findtext(f'{{{NS}}}loc', ''))})
     if not maps: raise ValueError('No game sitemaps')
     (out/'sitemaps').mkdir(exist_ok=True)
@@ -255,15 +321,15 @@ def export_sitemaps(out, workers):
     (out/'manifest.json').write_text(json.dumps(maps))
     packages = set(); failures = []
     def fetch_map(url):
-        raw = http.request(url, 'apkpure.net')
-        root = xml_document(raw, 'urlset')
+        root = browser.fetch(url, 'urlset')
+        raw = ET.tostring(root, encoding='utf-8', xml_declaration=True)
         (out/'sitemaps'/url.rsplit('/',1)[-1]).write_bytes(raw)
         entries=[]
         for e in root.findall(f'{{{NS}}}url'):
             link=e.findtext(f'{{{NS}}}loc',''); package=urlsplit(link).path.rstrip('/').rsplit('/',1)[-1]
             if PACKAGE.fullmatch(package): entries.append({'package':package,'url':link,'lastmod':e.findtext(f'{{{NS}}}lastmod',''),'sitemap':url})
         return entries
-    with (out/'sitemap-games.jsonl').open('w') as f, ThreadPoolExecutor(max_workers=workers) as pool:
+    with (out/'sitemap-games.jsonl').open('w') as f, ThreadPoolExecutor(max_workers=1) as pool:
         futures={pool.submit(fetch_map,u):u for u in maps}
         for number,future in enumerate(as_completed(futures),1):
             try:
@@ -271,6 +337,7 @@ def export_sitemaps(out, workers):
                     packages.add(row['package']);f.write(json.dumps(row,ensure_ascii=False)+'\n')
             except Exception as e: failures.append({'url':futures[future],'error':str(e)})
             if number%25==0: print(json.dumps({'sitemaps_done':number,'total':len(maps),'packages':len(packages),'errors':len(failures)}),flush=True)
+    browser.close()
     (out/'packages.json').write_text(json.dumps(sorted(packages)))
     (out/'sitemap-errors.json').write_text(json.dumps(failures))
     if failures: raise RuntimeError(f'{len(failures)} sitemaps failed; partial files retained')
