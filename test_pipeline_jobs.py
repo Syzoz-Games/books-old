@@ -14,6 +14,35 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_startup_recovers_after_more_than_five_minutes(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock();requests=[]
+        def rpc(payload, timeout):
+            requests.append(payload)
+            if clock.time()<750:raise OSError('SSH connection_timeout')
+            return {'state':'bound'}
+        with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',rpc),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
+            result=jobs.bind_run(54,'google_play',1000)
+        self.assertEqual(result,{'state':'bound'})
+        self.assertGreaterEqual(clock.time(),750)
+        self.assertLess(clock.time(),1000)
+        self.assertTrue(all(p is requests[0] for p in requests))
+
+    def test_startup_persistent_outage_respects_explicit_deadline(self):
+        from catalog_pipeline.worker import Worker
+        clock=FakeClock()
+        with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',side_effect=OSError('connection_timeout')),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
+            with self.assertRaises(CheckpointUnavailable):jobs.bind_run(54,'google_play',1000)
+        self.assertLessEqual(clock.time(),1000)
+        self.assertGreaterEqual(clock.time(),999)
+
+    def test_parallel_startup_time_is_deducted_from_work_budget(self):
+        clock=FakeClock()
+        with patch.dict('os.environ',{'PLAY_REQUEST_PARALLELISM':'50'}),patch.object(jobs,'read_plan',return_value={}),patch.object(jobs,'bind_run',side_effect=lambda *a:clock.sleep(600)) as bind,patch('catalog_pipeline.parallel.run_lanes',return_value={}) as lanes,patch('time.monotonic',side_effect=clock.time):
+            jobs.work(54,'google_play',12,21000)
+        self.assertEqual(bind.call_args.args[2],21030)
+        self.assertEqual(lanes.call_args.args[3],20400)
+
     def test_startup_recovers_upstream_block_beyond_old_ninety_second_window(self):
         from catalog_pipeline.worker import Worker
         from catalog_pipeline.checkpoint_transport import CheckpointBusy

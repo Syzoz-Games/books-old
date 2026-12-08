@@ -49,17 +49,27 @@ def tags():
     return parse_store_tags(json.loads(raw))
 
 
-def bind_run(cycle, provider):
+def bind_run(cycle, provider, deadline=None):
     worker = Worker(cycle, rpc)
-    # A runner can hit a temporary upstream block before any lane starts. Keep
-    # the identical authenticated bind retryable for five minutes; the existing
-    # transport still fails origin authentication/validation errors immediately.
-    worker.request({'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}, time.monotonic()+300)
+    deadline = deadline if deadline is not None else time.monotonic()+300
+    payload = {'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}
+    while True:
+        try:
+            return worker.request(payload, min(deadline, time.monotonic()+90))
+        except (CheckpointWait, CheckpointUnavailable) as error:
+            # Retry transport failures within the job budget, never origin
+            # authentication/validation errors or a superseded run.
+            remaining = deadline-time.monotonic()
+            print(json.dumps({'phase':'startup_pending', 'provider':provider,
+                              'remaining_seconds':max(0, int(remaining)),
+                              'error':str(error)[:250]}), flush=True)
+            if remaining <= 1:
+                raise
 
 
 def prepare(cycle, provider):
     deadline = time.monotonic()+900
-    bind_run(cycle, provider)
+    bind_run(cycle, provider, deadline-300)
     discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc)
     plan = {'cycle': cycle, 'provider': provider, 'github': provenance(), 'workers': WORKERS,
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
@@ -91,22 +101,23 @@ def work(cycle, provider, slot, seconds):
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
     from .parallel import run_lanes
+    deadline = time.monotonic()+seconds
     plan = read_plan(cycle, provider)
-    bind_run(cycle, provider)
+    bind_run(cycle, provider, deadline-70)
     return run_lanes(parallelism, rpc, lambda lane, host_rpc, fetch, deadline:
         work_lane(cycle, provider, slot, seconds, lane=lane, lanes=parallelism,
-                  plan=plan, host_rpc=host_rpc, fetch=fetch, deadline=deadline), seconds)
+                  plan=plan, host_rpc=host_rpc, fetch=fetch, deadline=deadline), max(0, deadline-time.monotonic()))
 
 
 def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
               host_rpc=None, fetch=None, deadline=None):
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
         raise ValueError('Invalid worker bounds')
+    deadline = deadline if deadline is not None else time.monotonic()+seconds
     if plan is None:
         plan = read_plan(cycle, provider)
-        bind_run(cycle, provider)
+        bind_run(cycle, provider, deadline-70)
     host_rpc = host_rpc or rpc
-    deadline = deadline if deadline is not None else time.monotonic()+seconds
     pages = deque(range(slot+WORKERS*lane, plan['discovery']['pages'], WORKERS*lanes))
     page_attempts, exhausted_pages = {}, []
     errors = {}
@@ -247,9 +258,9 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
 
 def finalize(cycle, provider, reports=None):
     plan = read_plan(cycle, provider)
-    bind_run(cycle, provider)
-    worker = Worker(cycle, rpc)
     deadline = time.monotonic()+1500
+    bind_run(cycle, provider, deadline-300)
+    worker = Worker(cycle, rpc)
     def call(action, **fields):
         if time.monotonic() > deadline-5:
             raise BudgetExhausted('Finalizer checkpointed before runtime limit')
