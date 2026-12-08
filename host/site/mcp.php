@@ -55,10 +55,6 @@ try {
         header('WWW-Authenticate: '.$challenge);
         mcp_result($id, ['content'=>[['type'=>'text','text'=>'Connect your Syzoz license through the authorization window. Do not paste the license into chat.']], 'isError'=>true, '_meta'=>['mcp/www_authenticate'=>[$challenge]]]);
     }
-    if (!ai_limit('tools:'.$grant['user_id'], 60, 60)) {
-        header('Retry-After: 60');
-        mcp_result($id, ['content'=>[['type'=>'text','text'=>'Your license has reached 60 requests per minute. Retry in one minute.']], 'isError'=>true]);
-    }
     $name = $m->params->name ?? null; $args = $m->params->arguments ?? (object)[];
     $entry = is_string($name) ? (mcp_tool_registry()[$name] ?? null) : null;
     if (!$entry || !is_object($args) || !mcp_validate($args, $entry['definition']['inputSchema'])) mcp_error($id, -32602, 'Unknown tool or invalid arguments.');
