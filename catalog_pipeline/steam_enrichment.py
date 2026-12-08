@@ -180,9 +180,9 @@ class ListingStatus(FreeStatus):
 
 
 def valid_listing_status(value):
-    if not isinstance(value, dict) or not value or set(value)-{'is_free','coming_soon','release_ts','release_label','genres','categories','achievements'}:
+    if not isinstance(value, dict) or not value or set(value)-{'is_free','iap','coming_soon','release_ts','release_label','genres','categories','achievements'}:
         return False
-    if any(key in value and type(value[key]) is not bool for key in ('is_free','coming_soon')):
+    if any(key in value and type(value[key]) is not bool for key in ('is_free','iap','coming_soon')):
         return False
     if 'release_ts' in value and (type(value['release_ts']) is not int or not 0 < value['release_ts'] < 2**32):
         return False
@@ -206,7 +206,7 @@ def apply_listing_status(row, detail, value):
         value = {'is_free':value}
     if not valid_listing_status(value):
         raise ValueError('Invalid supplemental listing observation')
-    for key in ('is_free','coming_soon','release_ts'):
+    for key in ('is_free','iap','coming_soon','release_ts'):
         if key in value:
             row[key] = value[key]
     for key in ('is_free','release_ts','release_label','genres','categories','achievements'):

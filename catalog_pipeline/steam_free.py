@@ -60,6 +60,11 @@ def listing_status_fields(appid, document):
             and 0 < len(entry['description'].strip()) <= 700 for entry in entries
         ):
             out[field] = list(dict.fromkeys(entry['description'].strip() for entry in entries))
+            # Numeric feature IDs, not translated labels, own the commerce flag.
+            # A complete empty list explicitly clears IAP; missing/partial IDs
+            # cannot prove that a previously saved feature disappeared.
+            if field == 'categories' and all(type(entry.get('id')) is int and entry['id'] >= 0 for entry in entries):
+                out['iap'] = any(entry['id'] == 35 for entry in entries)
     achievements = data.get('achievements')
     total = achievements.get('total') if isinstance(achievements, dict) else None
     if type(total) is int and 0 <= total < 2**32:

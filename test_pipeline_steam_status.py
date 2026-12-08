@@ -18,6 +18,25 @@ def document(coming=False, date='18 Apr, 2011', free=False):
 
 
 class SteamRealStatusCases(unittest.TestCase):
+    def test_iap_mutations_use_complete_category_ids_and_reach_commerce_row(self):
+        for categories,expected in (([],False),([{'id':2,'description':'Single-player'}],False),
+                                    ([{'id':35,'description':'Localized feature name'}],True)):
+            payload=document();payload['10']['data']['categories']=categories
+            row={'iap':not expected};detail={}
+            value=listing_status_fields(10,payload)
+            apply_listing_status(row,detail,value)
+            self.assertIs(row['iap'],expected)
+            self.assertEqual(detail['categories'],[entry['description'] for entry in categories])
+
+    def test_missing_or_partial_categories_do_not_clear_iap(self):
+        for categories in (None,[{'description':'Single-player'}],[{'id':True,'description':'Unknown'}]):
+            payload=document()
+            if categories is not None:payload['10']['data']['categories']=categories
+            value=listing_status_fields(10,payload)
+            self.assertNotIn('iap',value)
+            row={'iap':True};apply_listing_status(row,{},value)
+            self.assertIs(row['iap'],True)
+
     def test_finished_scan_waits_for_existing_leases_before_exiting(self):
         clock=[0];calls=[];counts=iter([1,0])
         def rpc(request,timeout):
