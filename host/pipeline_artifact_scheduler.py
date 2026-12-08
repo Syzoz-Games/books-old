@@ -143,9 +143,15 @@ def publish_inputs(root,cycle,provider,sha,control,github):
     for path in sorted(encrypted.glob('*.enc')):
         if path.name in assets:
             remote=assets[path.name]
-            if remote['size']!=path.stat().st_size or remote.get('digest') not in (None,'sha256:'+digest(path)):
-                raise RuntimeError('Published input differs from immutable snapshot')
-            continue
+            if remote.get('state')=='starter':
+                # GitHub documents an empty starter asset after upstream 502.
+                # Only this unfinished state may be replaced; completed input
+                # snapshots remain immutable and mismatches fail closed.
+                github.call('DELETE','/releases/assets/'+str(int(remote['id'])))
+            else:
+                if remote.get('state')!='uploaded' or remote['size']!=path.stat().st_size or remote.get('digest') not in (None,'sha256:'+digest(path)):
+                    raise RuntimeError('Published input differs from immutable snapshot')
+                continue
         github.upload(release['id'],path)
     atomic_json(directory/'release.json',{'id':release['id'],'tag':tag})
     return tag
@@ -195,14 +201,19 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
     artifacts=github.artifacts(observed['id'])
     available={a['name']:a for a in artifacts if not a.get('expired')}
     plan_name=f'catalog-plan-{cycle}-{provider}'
-    if plan_name not in available:return {'state':'awaiting_plan'}
     plan_dir=directory/'plan'
-    if not (plan_dir/'pipeline-plan.json').exists():
+    required_plan={'pipeline-plan.json'}
+    if provider=='steam':required_plan.add('pipeline-rankings/plan.json')
+    if not all((plan_dir/name).is_file() and not (plan_dir/name).is_symlink() for name in required_plan):
+        if plan_name not in available:
+            if plan_dir.exists():raise RuntimeError('Incomplete cached plan has no delivery artifact')
+            return {'state':'awaiting_plan'}
+        if plan_dir.exists():shutil.rmtree(plan_dir)
         with tempfile.TemporaryDirectory(dir=directory) as temporary:
             archive=Path(temporary)/'plan.zip'
             github.download('/actions/artifacts/'+str(available[plan_name]['id'])+'/zip',archive)
             publish_directory(plan_dir,lambda target:unpack_zip(archive,target,{'pipeline-plan.json','pipeline-rankings/plan.json'}),
-                              {'pipeline-plan.json'})
+                              required_plan)
     plan=json.loads((plan_dir/'pipeline-plan.json').read_text());validate_plan(plan,cycle,provider,observed)
     plan_hash=digest(plan_dir/'pipeline-plan.json')
     control({'action':'plan','cycle':cycle,'provider':provider,'manifest':plan['discovery'],'plan_hash':plan_hash},artifact=True)
@@ -215,14 +226,24 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
             leftover=directory/'queue'/str(slot)
             if leftover.exists():shutil.rmtree(leftover)
         name=f'catalog-result-{cycle}-{provider}-{slot}' if slot<60 else f'catalog-rankings-{cycle}-{provider}'
-        if row['state']!='done' and name in available:pending.append((available[name],row))
-    pending.sort(key=lambda pair:pair[0]['id'])
+        payload=directory/'queue'/str(slot)/'payload'
+        cached=all((payload/name).is_file() and not (payload/name).is_symlink()
+                   for name in ('manifest.json','commands.jsonl'))
+        if row['state']!='done' and (cached or payload.exists() or name in available):
+            pending.append((available.get(name),row))
+    # A cached payload was already admitted to the queue; finish it even if
+    # GitHub has expired/deleted its delivery artifact. Provenance and checksum
+    # are still validated below and by the canonical importer.
+    pending.sort(key=lambda pair:pair[0]['id'] if pair[0] else -1)
     deadline=time.monotonic()+seconds;applied=[]
     for artifact,row in pending:
         if time.monotonic()>=deadline:break
         slot=int(row['slot']);queue=directory/'queue'/str(slot);queue.mkdir(parents=True,exist_ok=True,mode=0o700)
         bundle=queue/'result.enc';payload=queue/'payload'
-        if not (payload/'manifest.json').exists():
+        if not all((payload/name).is_file() and not (payload/name).is_symlink()
+                   for name in ('manifest.json','commands.jsonl')):
+            if artifact is None:raise RuntimeError('Incomplete cached result has no delivery artifact')
+            if payload.exists():shutil.rmtree(payload)
             archive=queue/'download.zip'
             github.download('/actions/artifacts/'+str(artifact['id'])+'/zip',archive)
             unpack_zip(archive,queue,{'result.enc'});archive.unlink()
@@ -236,6 +257,8 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
             raise RuntimeError('Wrong result artifact provenance')
         input_hash=metadata.get('input_sha256') if slot<60 else plan_hash
         if input_hash!=row['input_hash']:raise RuntimeError('Result belongs to another input snapshot')
+        # The PHP importer verifies the complete command-file checksum before
+        # applying any mutation, including cached/replayed artifacts.
         result=control({'action':'import','cycle':cycle,'provider':provider,'slot':slot,'input_hash':input_hash,
                         'result_hash':metadata['sha256'],'file':str(payload/'commands.jsonl'),
                         'commands':metadata['commands'],'seconds':max(1,min(40,int(deadline-time.monotonic())))},artifact=True)
@@ -290,10 +313,24 @@ def retry_failed(directory,observed,github,now=None):
     return {'retry_state':'retrying_failed_jobs'}
 
 
+def safe_error(error):
+    # urllib errors may contain signed storage URLs; never persist those.
+    message=re.sub(r'https?://[^\s]+','<redacted-url>',str(error))
+    return type(error).__name__+': '+message[:1200]
+
+
 def step(root,control,github,ref='main'):
     state=control({'action':'status'})
     if int(state.get('paused',0)):return {'state':'paused'}
-    cleanup_retired(root,control,github)
+    cleanup_error=None
+    try:cleanup_retired(root,control,github)
+    except Exception as error:cleanup_error=safe_error(error)
+    result=active_step(root,control,github,ref,state)
+    if cleanup_error:result['cleanup_error']=cleanup_error
+    return result
+
+
+def active_step(root,control,github,ref,state):
     if state.get('active_cycle') is None:return control({'action':'start'})
     cycle=int(state['active_cycle'])
     if state['cycle']['state']=='index':return control({'action':'index','cycle':cycle})
@@ -333,15 +370,21 @@ def step(root,control,github,ref='main'):
         raise RuntimeError('GitHub run does not match authorized artifact stage')
     identity={'run_id':str(observed['id']),'sha':observed['head_sha'],'attempt':observed['run_attempt'],'dispatch_key':run['dispatch_key']}
     control({'action':'observe','cycle':cycle,'provider':provider,'observed':identity},artifact=True)
-    delivery=consume(root,cycle,provider,observed,control,github)
+    recovery={}
+    if observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out'):
+        # Collection recovery and host imports are independent. A malformed or
+        # temporarily unavailable artifact must not prevent failed runners from
+        # restarting; a rejected retry must not prevent existing imports.
+        try:recovery.update(retry_failed(root/f'{cycle}-{provider}',observed,github))
+        except Exception as error:
+            recovery['retry_error']=safe_error(error)
+    try:delivery=consume(root,cycle,provider,observed,control,github)
+    except Exception as error:
+        delivery={'state':'import_error','import_error':safe_error(error)}
     if observed['status']=='completed' and observed['conclusion']=='success':
         if delivery.get('completion',{}).get('status',{}).get('ready'):
             return control({'action':'advance','cycle':cycle,'provider':provider,'observed':identity})
-    elif observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out'):
-        # Successful collectors and their artifacts stay intact. Failed runners
-        # restore their local journals; no cycle or catalog values are reset.
-        delivery.update(retry_failed(root/f'{cycle}-{provider}',observed,github))
-    return {'cycle':cycle,'provider':provider,'run_status':observed['status'],**delivery}
+    return {'cycle':cycle,'provider':provider,'run_status':observed['status'],**delivery,**recovery}
 
 
 def main():
