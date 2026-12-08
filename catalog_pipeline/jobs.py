@@ -51,7 +51,7 @@ def tags():
 
 def bind_run(cycle, provider, deadline=None):
     worker = Worker(cycle, rpc)
-    deadline = deadline if deadline is not None else time.monotonic()+300
+    deadline = min(deadline, time.monotonic()+300) if deadline is not None else time.monotonic()+300
     payload = {'schema': 2, 'action': 'bind-run', 'cycle': cycle, 'provider': provider}
     while True:
         try:
@@ -70,6 +70,12 @@ def bind_run(cycle, provider, deadline=None):
 def prepare(cycle, provider):
     deadline = time.monotonic()+900
     bind_run(cycle, provider, deadline-300)
+    status = Worker(cycle, rpc).request({'schema':2,'action':'status','cycle':cycle,'provider':provider}, min(deadline,time.monotonic()+90))
+    if status.get('ready') is True:
+        PLAN.write_text(json.dumps({'cycle':cycle,'provider':provider,'github':provenance(),
+                                    'workers':WORKERS,'provider_complete':True,'discovery':{'pages':0}}), encoding='utf8')
+        print(json.dumps({'prepared':provider,'cycle':cycle,'provider_complete':True}), flush=True)
+        return
     discovery = PlayDiscovery(cycle, rpc) if provider == 'google_play' else SteamDiscovery(cycle, rpc)
     plan = {'cycle': cycle, 'provider': provider, 'github': provenance(), 'workers': WORKERS,
             'discovery': discovery.plan(min(deadline,time.monotonic()+300))}
@@ -93,6 +99,10 @@ def read_plan(cycle, provider):
 
 
 def work(cycle, provider, slot, seconds):
+    if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
+        raise ValueError('Invalid worker bounds')
+    if read_plan(cycle, provider).get('provider_complete') is True:
+        return {'state':'complete','discovery_pages':0,'phases':[]}
     parallelism = int(os.environ.get('PLAY_REQUEST_PARALLELISM', '1')) if provider == 'google_play' else 1
     if not 1 <= parallelism <= 100:
         raise ValueError('Play request parallelism must be 1–100')

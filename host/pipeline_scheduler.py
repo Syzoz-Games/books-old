@@ -175,7 +175,7 @@ def step(control, github, ref='main', now=None, outbox=None, only_provider=None)
     # A single unreachable hosted runner must not recreate all sixty jobs.
     # GitHub retains successful job artifacts and schedules failed jobs anew.
     # New source revisions still require a fresh dispatch, never an old-code rerun.
-    if provider == 'steam' and observed.get('conclusion') == 'failure' and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
+    if observed.get('conclusion') == 'failure' and attempt < 4 and observed.get('head_sha') == run['expected_sha']:
         latest = github('GET', '/commits/'+quote(ref, safe=''))['sha']
         if latest == run['expected_sha']:
             github('POST', '/actions/runs/'+str(run['run_id'])+'/rerun-failed-jobs', {})

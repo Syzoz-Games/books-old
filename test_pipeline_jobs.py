@@ -14,6 +14,11 @@ class FakeClock:
 
 
 class JobsTests(unittest.TestCase):
+    def test_completed_provider_workers_need_no_host_connection(self):
+        with patch.object(jobs,'read_plan',return_value={'provider_complete':True}),patch.object(jobs,'bind_run') as bind,patch.object(jobs,'rpc') as rpc:
+            self.assertEqual(jobs.work(54,'google_play',32,21000),{'state':'complete','discovery_pages':0,'phases':[]})
+        bind.assert_not_called();rpc.assert_not_called()
+
     def test_finalizer_recovers_leases_then_waits_for_saved_receipts(self):
         clock=FakeClock();worker=Mock()
         leased={'ready':False,'scan_done':True,'discovery_done':True,'batches':{'leased':4}}
@@ -57,17 +62,17 @@ class JobsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'422'):
                 jobs.recover_refresh(54,'google_play',{},1000)
 
-    def test_startup_recovers_after_more_than_five_minutes(self):
+    def test_startup_recovers_within_five_minutes(self):
         from catalog_pipeline.worker import Worker
         clock=FakeClock();requests=[]
         def rpc(payload, timeout):
             requests.append(payload)
-            if clock.time()<750:raise OSError('SSH connection_timeout')
+            if clock.time()<250:raise OSError('SSH connection_timeout')
             return {'state':'bound'}
         with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',rpc),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
             result=jobs.bind_run(54,'google_play',1000)
         self.assertEqual(result,{'state':'bound'})
-        self.assertGreaterEqual(clock.time(),750)
+        self.assertGreaterEqual(clock.time(),250)
         self.assertLess(clock.time(),1000)
         self.assertTrue(all(p is requests[0] for p in requests))
 
@@ -76,8 +81,8 @@ class JobsTests(unittest.TestCase):
         clock=FakeClock()
         with patch.object(jobs,'Worker',side_effect=lambda c,r:Worker(c,r,clock=clock.time,sleep=clock.sleep)),patch.object(jobs,'rpc',side_effect=OSError('connection_timeout')),patch('time.monotonic',side_effect=clock.time),patch('builtins.print'):
             with self.assertRaises(CheckpointUnavailable):jobs.bind_run(54,'google_play',1000)
-        self.assertLessEqual(clock.time(),1000)
-        self.assertGreaterEqual(clock.time(),999)
+        self.assertLessEqual(clock.time(),400)
+        self.assertGreaterEqual(clock.time(),399)
 
     def test_parallel_startup_time_is_deducted_from_work_budget(self):
         clock=FakeClock()

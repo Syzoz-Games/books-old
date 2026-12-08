@@ -89,8 +89,8 @@ class SchedulerTests(unittest.TestCase):
         def github(method,path,data=None):
             calls.append((method,path,data))
             return self.observed(conclusion='failure') if path.startswith('/actions/runs/') else {'sha':SHA}
-        self.assertEqual(step(self.control,github,now=500,only_provider='google_play')['state'],'dispatched')
-        self.assertIn('catalog-google-play.yml',calls[-1][1])
+        self.assertEqual(step(self.control,github,now=500,only_provider='google_play')['state'],'retrying_failed_jobs')
+        self.assertEqual(calls[-1],('POST','/actions/runs/99/rerun-failed-jobs',{}))
     def test_invalid_provider_restriction_fails_closed(self):
         with self.assertRaises(ValueError):step(self.control,None,only_provider='typo')
         self.assertEqual(self.calls,[])
@@ -113,8 +113,8 @@ class SchedulerTests(unittest.TestCase):
             return self.observed(conclusion='failure') if path.startswith('/actions/runs/') else {'sha':SHA}
         self.assertEqual(step(self.control,github,now=399)['state'],'retry_backoff')
         self.assertEqual(len(requests),1)
-        self.assertEqual(step(self.control,github,now=400)['state'],'dispatched')
-        self.assertEqual(requests[-1][2]['inputs']['cycle'],'7')
+        self.assertEqual(step(self.control,github,now=400)['state'],'retrying_failed_jobs')
+        self.assertEqual(requests[-1],('POST','/actions/runs/99/rerun-failed-jobs',{}))
         self.assertNotIn('advance',[r['action'] for r in self.calls])
         self.assertNotIn('start',[r['action'] for r in self.calls])
     def test_wrong_commit_never_advances_and_waits_for_terminal(self):
