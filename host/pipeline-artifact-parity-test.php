@@ -52,9 +52,19 @@ try {
    'details'=>'SELECT install_display FROM play_details WHERE game_id=?'];
   $out=[];foreach($queries as $name=>$sql){$q=$d->prepare($sql);$q->execute([$id]);$out[$name]=$q->fetchAll(PDO::FETCH_ASSOC);}return $out;
  };
+ // Validate the synthetic record through the same canonical writer before
+ // pipeline record-isolation can convert its exception to a deferred receipt.
+ // Roll back the preflight so both compared paths still start identically.
+ $d->exec('SAVEPOINT parity_preflight');
+ try {
+  $preflight=v2_apply_update_envelope(['schema'=>1,'kind'=>'google_play','details_mode'=>'worker_patch','records'=>[$package=>$record]]);
+  parity_check(($preflight['regional_ratings_deferred']??0)===1,'Expected only DE country observation deferred');
+ } catch(Throwable $error) {
+  throw new LogicException('Parity canonical preflight: '.get_class($error).': '.$error->getMessage().' at '.basename($error->getFile()).':'.$error->getLine(),0,$error);
+ } finally {$d->exec('ROLLBACK TO SAVEPOINT parity_preflight');$d->exec('RELEASE SAVEPOINT parity_preflight');}
  $d->exec('SAVEPOINT parity_baseline');
  $directReceipt=pipeline_request($submit);pipeline_request($page);$direct=$read();
- parity_check(($directReceipt['result']['deferred_observations']??0)===0,'Direct fixture was deferred');
+ parity_check(($directReceipt['result']['deferred_observations']??0)===0,'Direct fixture was deferred: '.json_encode($directReceipt,JSON_THROW_ON_ERROR));
  parity_check($direct['game'][0]['title']==='After parity','Direct title did not update');
  parity_check((int)$direct['game'][0]['release_ts']===$release,'Saved original release changed');
  foreach(['is_free','ads_supported','iap'] as $key)parity_check((int)$direct['commerce'][0][$key]===0,'False commerce flag lost: '.$key);
