@@ -83,7 +83,7 @@
     toggle.textContent=data.paused?'Resume pipeline':'Pause pipeline';toggle.dataset.kind=data.paused?'primary':'pause';
     for(const provider of ['google_play','steam','index']){
       const stage=data.stages[provider]||{state:'pending'},model=stageModel(provider,stage,data.paused),node=byId('pipeline-'+provider);
-      node.dataset.state=model.state;node.dataset.pending=String(stage.state==='pending');node.querySelector('.pipeline-stage-status').textContent=model.label;metrics(node.querySelector('.pipeline-metrics'),model.metrics);
+      node.dataset.state=model.state;node.dataset.pending=String(stage.state==='pending');node.querySelector('.pipeline-stage-status').textContent=model.label;if(provider==='index')metrics(node.querySelector('.pipeline-metrics'),model.metrics);
       if(provider==='index')text(node.querySelector('.pipeline-stage-note'),model.description);
       if(provider!=='index'){
         const delivery=node.querySelector('.pipeline-delivery');delivery.hidden=!model.delivery;
@@ -100,9 +100,6 @@
           text(delivery.querySelector('.pipeline-delivery-help'),model.delivery.observation);
           const ranking=delivery.querySelector('.pipeline-ranking-delivery');ranking.hidden=!model.delivery.rankingNote;text(ranking,model.delivery.rankingNote);
         }
-        const bar=node.querySelector('.pipeline-progress progress'),caption=node.querySelector('.pipeline-progress-caption');
-        bar.hidden=!model.progress;if(model.progress){bar.max=model.progress.max;bar.value=model.progress.value;caption.textContent=model.progress.caption;}else caption.textContent=stage.state==='done'?'Complete':stage.state==='running'?'Awaiting saved results':'Not started';
-        const deferred=node.querySelector('.pipeline-deferred');deferred.hidden=!model.deferred;deferred.textContent=model.deferred?number(model.deferred)+' observations could not be refreshed. Previous values are kept for a later check.':'';
         const run=node.querySelector('.pipeline-run');
         // Keep the same link node while polling so keyboard focus is not discarded.
         if(run.dataset.url!==(model.run||'')){run.dataset.url=model.run||'';run.replaceChildren();if(model.run){const link=document.createElement('a');link.className='pipeline-link';link.href=model.run;link.target='_blank';link.rel='noopener noreferrer';link.textContent='View GitHub run ↗';run.append(link);}}
