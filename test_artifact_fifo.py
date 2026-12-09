@@ -11,6 +11,26 @@ import pipeline_artifact_scheduler as scheduler
 
 
 class ArtifactFIFOTests(unittest.TestCase):
+    def test_repair_payload_uses_repair_identity_and_original_plan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            rows=[{'slot':19,'state':'pending','input_hash':'b'*64,'updated_at':100}]
+            observed,control,imported=self.fixture(root,rows)
+            stage=root/'56-google_play'
+            manifest=stage/'queue/19/payload/manifest.json'
+            metadata=json.loads(manifest.read_text())
+            metadata['github']={'run_id':'456','sha':'c'*40,'attempt':1}
+            manifest.write_text(json.dumps(metadata))
+            repair={'observed':{'id':456,'head_sha':'c'*40,'run_attempt':1},'slots':[19],
+                    'plan_sha256':scheduler.digest(stage/'plan/pipeline-plan.json')}
+            github=Mock();github.artifacts.return_value=[]
+            scheduler.consume(root,56,'google_play',observed,control,github,repair=repair)
+            self.assertEqual(imported,[19])
+            repair['observed']['head_sha']='d'*40
+            with self.assertRaisesRegex(RuntimeError,'provenance'):
+                scheduler.consume(root,56,'google_play',observed,control,github,repair=repair)
+            self.assertEqual(imported,[19])
+
     def fixture(self,root,rows):
         stage=root/'56-google_play';plan_dir=stage/'plan';plan_dir.mkdir(parents=True)
         github_identity={'run_id':'123','sha':'a'*40,'attempt':1}
@@ -56,6 +76,9 @@ class ArtifactFIFOTests(unittest.TestCase):
             github=Mock();github.artifacts.return_value=[]
             scheduler.consume(root,56,'google_play',observed,control,github)
             self.assertEqual(imported,[1])
+            rows[1]['updated_at']=300
+            scheduler.consume(root,56,'google_play',observed,control,github)
+            self.assertEqual(imported,[1,1])
             github.download.assert_not_called()
 
 

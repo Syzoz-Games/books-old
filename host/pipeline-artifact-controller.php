@@ -14,7 +14,11 @@ try{
   // Cleanup is allowed only after the canonical cycle has advanced past this
   // provider. A completed GitHub job alone never authorizes deletion.
   $q=$d->prepare('SELECT state FROM pipeline_cycles WHERE id=?');$q->execute([$cycle]);$state=$q->fetchColumn();
-  $out=['retired'=>in_array($state,$provider==='google_play'?['steam','index','done']:['index','done'],true)];break;
+  $out=['retired'=>in_array($state,$provider==='google_play'?['steam','index','done']:['index','done'],true)];
+  if($out['retired']){
+   $q=$d->prepare('SELECT run_id,expected_sha FROM pipeline_runs WHERE cycle_id=? AND provider=?');$q->execute([$cycle,$provider]);$owner=$q->fetch();
+   $out['runs']=$owner&&$owner['run_id']!==null?[['run_id'=>$owner['run_id'],'sha'=>$owner['expected_sha'],'path'=>'.github/workflows/catalog-artifact-'.$provider.'.yml']]:[];
+  }break;
  case 'export':
   if(!is_string($r['directory']??null))throw new InvalidArgumentException('Missing export directory');
   $out=pipeline_artifact_export($cycle,$provider,$r['directory']);break;

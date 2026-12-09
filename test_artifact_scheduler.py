@@ -170,12 +170,14 @@ class DispatchTests(unittest.TestCase):
             for provider in ('google_play','steam'):
                 stage=root/f'56-{provider}';stage.mkdir()
                 (stage/'release.json').write_text(json.dumps({'id':123,'tag':f'catalog-input-56-{provider}'}))
-            control=Mock(side_effect=lambda request,**kw:{'retired':request['provider']=='google_play'})
-            github=Mock()
+            owner={'run_id':'456','sha':'a'*40,'path':'.github/workflows/catalog-artifact-google_play.yml'}
+            control=Mock(side_effect=lambda request,**kw:{'retired':request['provider']=='google_play','runs':[owner]})
+            github=Mock();github.artifacts.return_value=[]
+            github.call.return_value={'id':456,'head_sha':owner['sha'],'path':owner['path'],'event':'workflow_dispatch','status':'completed'}
             scheduler.cleanup_retired(root,control,github)
             self.assertFalse((root/'56-google_play').exists())
             self.assertTrue((root/'56-steam').exists())
-            self.assertEqual(github.call.call_count,2)
+            self.assertEqual(github.call.call_count,3)
             self.assertEqual(github.call.call_args.args,('DELETE','/git/refs/tags/catalog-input-56-google_play'))
 
     def test_interrupted_extraction_is_not_published_and_can_retry(self):

@@ -20,6 +20,7 @@ import zipfile
 from pipeline_scheduler import GitHub, GitHubRejected, DispatchOutbox, dispatch_key
 from catalog_pipeline.artifact_crypto import transform
 from catalog_pipeline.artifact_jobs import unpack, digest
+from artifact_cleanup import cleanup_stage_artifacts, cleanup_orphan_temporaries
 
 WORKFLOWS={p:'catalog-artifact-'+p+'.yml' for p in ('google_play','steam')}
 
@@ -196,10 +197,23 @@ def publish_directory(destination,extract,required):
         finally:os.close(descriptor)
 
 
-def consume(root,cycle,provider,observed,control,github,seconds=45):
+def consume(root,cycle,provider,observed,control,github,seconds=45,repair=None):
     directory=root/f'{cycle}-{provider}';directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+    cleanup_orphan_temporaries(directory)
     artifacts=github.artifacts(observed['id'])
     available={a['name']:a for a in artifacts if not a.get('expired')}
+    result_sources={}
+    if repair:
+        repaired=github.artifacts(repair['observed']['id'])
+        allowed=set(repair['slots'])|({60} if provider=='steam' else set())
+        for slot in allowed:
+            name=f'catalog-result-{cycle}-{provider}-{slot}' if slot<60 else f'catalog-rankings-{cycle}-{provider}'
+            matches=[a for a in repaired if a.get('name')==name and not a.get('expired')]
+            if len(matches)>1:raise RuntimeError('Ambiguous repaired result')
+            # A repaired slot may only use its authorized repair provenance.
+            available.pop(name,None)
+            if matches:available[name]=matches[0]
+            result_sources[slot]=repair['observed']
     plan_name=f'catalog-plan-{cycle}-{provider}'
     plan_dir=directory/'plan'
     required_plan={'pipeline-plan.json'}
@@ -209,13 +223,14 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
             if plan_dir.exists():raise RuntimeError('Incomplete cached plan has no delivery artifact')
             return {'state':'awaiting_plan'}
         if plan_dir.exists():shutil.rmtree(plan_dir)
-        with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        with tempfile.TemporaryDirectory(dir=directory,prefix='.plan-download-') as temporary:
             archive=Path(temporary)/'plan.zip'
             github.download('/actions/artifacts/'+str(available[plan_name]['id'])+'/zip',archive)
             publish_directory(plan_dir,lambda target:unpack_zip(archive,target,{'pipeline-plan.json','pipeline-rankings/plan.json'}),
                               required_plan)
     plan=json.loads((plan_dir/'pipeline-plan.json').read_text());validate_plan(plan,cycle,provider,observed)
     plan_hash=digest(plan_dir/'pipeline-plan.json')
+    if repair and repair['plan_sha256']!=plan_hash:raise RuntimeError('Repair changed original plan')
     control({'action':'plan','cycle':cycle,'provider':provider,'manifest':plan['discovery'],'plan_hash':plan_hash},artifact=True)
     slots=control({'action':'slots','cycle':cycle,'provider':provider},artifact=True)['slots']
     pending=[]
@@ -240,6 +255,11 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
     # the oldest one deterministically rather than preempting it again.
     pending.sort(key=lambda pair:(0,int(pair[1].get('updated_at') or 0),int(pair[1]['slot']))
                  if pair[1]['state']=='applying' else (1,pair[0]['id'] if pair[0] else -1,int(pair[1]['slot'])))
+    active_file=directory/'active-import.json'
+    if active_file.exists():
+        active=json.loads(active_file.read_text()).get('slot')
+        if type(active) is not int or not 0<=active<=60:raise RuntimeError('Invalid active import pointer')
+        pending.sort(key=lambda pair:0 if int(pair[1]['slot'])==active else 1)
     deadline=time.monotonic()+seconds;applied=[]
     for artifact,row in pending:
         if time.monotonic()>=deadline:break
@@ -255,13 +275,15 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
             publish_directory(payload,lambda target:unpack(bundle,target,f'results/{cycle}/{provider}/{slot}',
                               {'manifest.json','commands.jsonl','rankings.json'}),{'manifest.json','commands.jsonl'})
         metadata=json.loads((payload/'manifest.json').read_text());g=metadata.get('github',{})
+        source=result_sources.get(slot,observed)
         if (metadata.get('cycle')!=cycle or metadata.get('provider')!=provider or metadata.get('slot')!=slot or
             metadata.get('state')!='collected' or metadata.get('plan_sha256')!=plan_hash or
-            g.get('run_id')!=str(observed['id']) or g.get('sha')!=observed['head_sha'] or
-            type(g.get('attempt')) is not int or not 1<=g['attempt']<=observed['run_attempt']):
+            g.get('run_id')!=str(source['id']) or g.get('sha')!=source['head_sha'] or
+            type(g.get('attempt')) is not int or not 1<=g['attempt']<=source['run_attempt']):
             raise RuntimeError('Wrong result artifact provenance')
         input_hash=metadata.get('input_sha256') if slot<60 else plan_hash
         if input_hash!=row['input_hash']:raise RuntimeError('Result belongs to another input snapshot')
+        atomic_json(active_file,{'slot':slot})
         # The PHP importer verifies the complete command-file checksum before
         # applying any mutation, including cached/replayed artifacts.
         result=control({'action':'import','cycle':cycle,'provider':provider,'slot':slot,'input_hash':input_hash,
@@ -270,6 +292,7 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
         if result['state']=='done':
             # SQL is authoritative; deleting cache is safe even after a crash.
             shutil.rmtree(queue);applied.append(slot)
+            active_file.unlink(missing_ok=True)
         else:break  # One FIFO importer; other artifacts remain durably on GitHub.
     finish=control({'action':'finish','cycle':cycle,'provider':provider},artifact=True)
     return {'state':'importing','newly_applied':applied,'waiting_artifacts':len(pending)-len(applied),'completion':finish}
@@ -280,8 +303,19 @@ def cleanup_retired(root,control,github):
         match=re.fullmatch(r'([1-9][0-9]*)-(google_play|steam)',directory.name)
         if not match or not directory.is_dir():continue
         cycle,provider=int(match[1]),match[2]
-        if control({'action':'retired','cycle':cycle,'provider':provider},artifact=True).get('retired') is not True:
+        authorization=control({'action':'retired','cycle':cycle,'provider':provider},artifact=True)
+        if authorization.get('retired') is not True:
             continue
+        repair_path=directory/'repair.json'
+        if repair_path.exists():
+            repair=json.loads(repair_path.read_text())
+            owners=authorization.get('runs',[])
+            if (repair.get('cycle')!=cycle or repair.get('provider')!=provider or len(owners)!=1
+                    or owners[0]['run_id']!=repair.get('original_run_id') or owners[0]['sha']!=repair.get('original_sha')):
+                raise RuntimeError('Retired repair ownership mismatch')
+            authorization={**authorization,'runs':owners+[{'run_id':repair['repair_run_id'],'sha':repair['repair_sha'],'path':repair['repair_path']}]}
+        cleaned=cleanup_stage_artifacts(cycle,provider,lambda *_:authorization,github)
+        if cleaned['state']!='cleaned':continue
         release_file=directory/'release.json'
         if release_file.exists():
             release=json.loads(release_file.read_text())
@@ -376,17 +410,30 @@ def active_step(root,control,github,ref,state):
     identity={'run_id':str(observed['id']),'sha':observed['head_sha'],'attempt':observed['run_attempt'],'dispatch_key':run['dispatch_key']}
     control({'action':'observe','cycle':cycle,'provider':provider,'observed':identity},artifact=True)
     recovery={}
-    if observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out'):
+    directory=root/f'{cycle}-{provider}';repair=None
+    if (directory/'repair.json').exists():
+        try:
+            from artifact_repair_control import verified_repair
+            repair=verified_repair(directory,cycle,provider,observed,github)
+            recovery['repair_run_id']=str(repair['observed']['id'])
+            recovery['repair_status']=repair['observed']['status']
+            if repair['observed']['status']=='completed' and repair['observed']['conclusion'] in ('failure','timed_out'):
+                recovery.update(retry_failed(directory/'repair-retry',repair['observed'],github))
+        except Exception as error:recovery['repair_error']=safe_error(error)
+    if (observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out')
+            and not (directory/'repair.json').exists() and not (directory/'repair-pending.json').exists()):
         # Collection recovery and host imports are independent. A malformed or
         # temporarily unavailable artifact must not prevent failed runners from
         # restarting; a rejected retry must not prevent existing imports.
         try:recovery.update(retry_failed(root/f'{cycle}-{provider}',observed,github))
         except Exception as error:
             recovery['retry_error']=safe_error(error)
-    try:delivery=consume(root,cycle,provider,observed,control,github)
+    try:delivery=consume(root,cycle,provider,observed,control,github,repair=repair)
     except Exception as error:
         delivery={'state':'import_error','import_error':safe_error(error)}
-    if observed['status']=='completed' and observed['conclusion']=='success':
+    successful=(observed['status']=='completed' and observed['conclusion']=='success')
+    if repair:successful=repair['observed']['status']=='completed' and repair['observed']['conclusion']=='success'
+    if successful and 'repair_error' not in recovery:
         if delivery.get('completion',{}).get('status',{}).get('ready'):
             return control({'action':'advance','cycle':cycle,'provider':provider,'observed':identity})
     return {'cycle':cycle,'provider':provider,'run_status':observed['status'],**delivery,**recovery}
