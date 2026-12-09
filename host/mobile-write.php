@@ -7,8 +7,20 @@ function v2_upsert_rows(PDO $d,string $table,array $cols,array $rows):void{
 function v2_resolve_facet_ids(PDO $db,string $kind,array $labels):array {
  if(!$db->inTransaction())throw new LogicException('Facet resolution requires a transaction');
  $labels=array_values(array_unique($labels));sort($labels,SORT_STRING);$ids=[];
- $find=$db->prepare('SELECT id FROM facets WHERE kind=? AND label=?');$insert=$db->prepare('INSERT IGNORE INTO facets(kind,label) VALUES(?,?)');$current=$db->prepare('SELECT id FROM facets WHERE kind=? AND label=? LOCK IN SHARE MODE');
- foreach($labels as $label){$find->execute([$kind,$label]);$id=$find->fetchColumn();if($id===false){$insert->execute([$kind,$label]);$current->execute([$kind,$label]);$id=$current->fetchColumn();if($id===false)throw new RuntimeException('Facet identity unavailable');}$ids[$label]=(int)$id;}
+ if(!$labels)return [];
+ // Keep each original column-versus-parameter comparison: a derived-label
+ // join could change collation rules. Ordinals preserve the requested spelling
+ // when the dictionary matches case/accent variants to the same ID.
+ // Keep the lookup inside this transaction; a cross-transaction cache could
+ // retain an ID whose inserting transaction was subsequently rolled back.
+ $found=[];
+ foreach(array_chunk($labels,200) as $chunk){
+  $parts=[];$params=[];foreach($chunk as $i=>$label){$parts[]='SELECT '.$i.' AS ordinal,(SELECT id FROM facets WHERE kind=? AND label=?) AS id';array_push($params,$kind,$label);}
+  $find=$db->prepare(implode(' UNION ALL ',$parts));$find->execute($params);
+  foreach($find as $row)$found[$chunk[(int)$row['ordinal']]]=$row['id'];
+ }
+ $insert=$db->prepare('INSERT IGNORE INTO facets(kind,label) VALUES(?,?)');$current=$db->prepare('SELECT id FROM facets WHERE kind=? AND label=? LOCK IN SHARE MODE');
+ foreach($labels as $label){$id=$found[$label]??null;if($id===null){$insert->execute([$kind,$label]);$current->execute([$kind,$label]);$id=$current->fetchColumn();if($id===false)throw new RuntimeException('Facet identity unavailable');}$ids[$label]=(int)$id;}
  return $ids;
 }
 function v2_save_play(int $id,array $a,?string $baseDescription,bool $listingOnly=false):int{
