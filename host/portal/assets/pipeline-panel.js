@@ -20,27 +20,30 @@
     const expected=count(collectors.expected),applied=count(collectors.applied);
     const observed=count(delivery.observed_at),observedDate=observed===null?null:new Date(observed*1000);
     const observation=observedDate&&Number.isFinite(observedDate.getTime())?'Uploads checked '+observedDate.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'})+' UTC.':'Upload status has not been checked yet.';
-    const metrics=[['Uploads detected',number(collectors.received)],['Waiting to save',number(collectors.queued)],
-      ['Partly saved',number(collectors.applying)],['Saved',number(collectors.applied)]];
+    const metrics=[['Queued',number(collectors.queued)],['Saving now',number(collectors.applying)],['Saved',number(collectors.applied)]];
+    const received=count(collectors.received);
+    const collected=expected>0&&received!==null&&received>=expected;
+    const collection=stage.state==='pending'?'Not started':collected?'All results received':received===null?'Checking uploads':number(received)+' / '+number(expected)+' received';
     const rankings=delivery.ranking_result;
     let rankingNote='';
     if(rankings){
-      rankingNote=count(rankings.applied)===1?'Ranking results saved.':count(rankings.applying)>0?'Ranking results partly saved.':
-        count(rankings.received)>0?'Ranking results received; waiting to save.':'Ranking results not received yet.';
-      if(count(rankings.received)===null&&count(rankings.applied)!==1&&!(count(rankings.applying)>0))rankingNote='Ranking delivery status is not available yet.';
+      rankingNote=count(rankings.applied)===1?'Rankings · Saved with this cycle':count(rankings.applying)>0?'Rankings · Saving':
+        count(rankings.received)>0?'Rankings · Received, queued for saving':'Rankings · Collected alongside games';
+      if(count(rankings.received)===null&&count(rankings.applied)!==1&&!(count(rankings.applying)>0))rankingNote='Rankings · Included in Steam collection';
     }
-    return {expected,metrics,observation,progress:expected>0&&applied!==null?{value:Math.min(applied,expected),max:expected}:null,
-      caption:number(applied)+' / '+number(expected)+' collector results saved',
+    return {expected,metrics,observation,collected,collection,progress:expected>0&&applied!==null?{value:Math.min(applied,expected),max:expected}:null,
+      caption:number(applied)+' / '+number(expected)+' results saved to database',
       waiting:count(collectors.awaiting_results)===null?'Waiting for the server to detect uploaded results.':
-        number(collectors.awaiting_results)+' collector results not detected yet.',rankingNote};
+        collected?'Collection is complete. Database saving continues independently.':number(collectors.awaiting_results)+' uploads still expected.',rankingNote};
   }
   function stageModel(provider, stage, paused) {
     const state = stageState(stage, paused);
     const model = {state, label:{complete:'Completed',paused:'Paused',running:provider === 'index' ? 'Indexing' : 'Active stage',waiting:'Waiting'}[state],metrics:[],progress:null,run:null,deferred:0,delivery:deliveryModel(stage)};
+    if(provider!=='index'&&stage.state==='running'&&!paused&&model.delivery?.collected)model.label=count(stage.delivery.collectors.applied)===count(stage.delivery.collectors.expected)?'Finishing':'Saving to database';
     if (provider === 'index') {
-      model.metrics.push(['Pending index items',number(stage.pending_items)]);
+      model.metrics.push(['Search remaining',number(stage.search_pending)],['Growth remaining',number(stage.growth_pending)]);
       const work = count(stage.search_pending) > 0 ? 'Updating search' : count(stage.growth_pending) > 0 ? 'Updating install growth' : 'Checking completion';
-      model.metrics.push(['Stage',stage.state === 'done' ? 'Complete' : stage.state === 'running' ? work : 'After Google Play and Steam']);
+      model.description=stage.state==='done'?'Search and growth indexes are up to date.':stage.state==='running'?work:'Starts after Google Play and Steam are saved.';
       return model;
     }
     const discovery = stage.discovery || {}, refresh = stage.refresh || {};
@@ -51,10 +54,7 @@
     model.metrics.push(['Refresh batches remaining',number(refresh.batches_pending)]);
     model.metrics.push(['Refresh assignments',refresh.scan_done ? 'Ready' : !count(refresh.ids_scanned) ? 'Not prepared' : 'Preparing']);
     model.deferred=count(stage.deferred_observations)||0;
-    if(provider === 'steam') {
-      const rankings=stage.rankings||{};
-      model.metrics.push(['Ranking lists',number(rankings.completed)+' / '+number(rankings.total)]);
-    }
+
     model.run=safeRunUrl(stage.run && stage.run.url);
     return model;
   }
@@ -76,24 +76,28 @@
     let label=data.paused?'Paused':cycle&&!['done','superseded'].includes(cycle.state)?'Cycle active':'Ready for next cycle';
     if(!data.paused&&['retry_backoff','awaiting_dispatch_visibility','awaiting_dispatch_registration'].includes(controller.state)){state='waiting';label=controller.state==='retry_backoff'?'Retry scheduled':'Dispatch pending';}
     const retrying=['retrying_failed_jobs','awaiting_retry_acknowledgement'].includes(controller.retry_state);
-    const controllerNote=controller.state==='import_error'?'The server could not apply an uploaded result. Saved progress is retained; it will retry on the next check.':retrying?'Retrying failed GitHub jobs. Successful results and saved database progress are retained.':controller.state==='importing'?'The server is saving received results. Collectors continue independently; catalog totals below increase as results are saved.':controller.state==='awaiting_plan'?'Waiting for GitHub to publish the collection plan.':controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'';
+    const controllerNote=controller.state==='import_error'?'The server could not apply an uploaded result. Saved progress is retained; it will retry on the next check.':retrying?'Retrying failed GitHub jobs. Successful results and saved database progress are retained.':controller.state==='awaiting_plan'?'Waiting for GitHub to publish the collection plan.':controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'';
     notice(byId('pipeline-controller-note'),data.paused?'':controllerNote);
     const badge=byId('pipeline-state');badge.dataset.state=state;text(badge,label);
     byId('pipeline-cycle').textContent=cycle?'Cycle '+number(cycle.id):'No cycle started yet';
     toggle.textContent=data.paused?'Resume pipeline':'Pause pipeline';toggle.dataset.kind=data.paused?'primary':'pause';
     for(const provider of ['google_play','steam','index']){
       const stage=data.stages[provider]||{state:'pending'},model=stageModel(provider,stage,data.paused),node=byId('pipeline-'+provider);
-      node.dataset.state=model.state;node.querySelector('.pipeline-stage-status').textContent=model.label;metrics(node.querySelector('.pipeline-metrics'),model.metrics);
+      node.dataset.state=model.state;node.dataset.pending=String(stage.state==='pending');node.querySelector('.pipeline-stage-status').textContent=model.label;metrics(node.querySelector('.pipeline-metrics'),model.metrics);
+      if(provider==='index')text(node.querySelector('.pipeline-stage-note'),model.description);
       if(provider!=='index'){
         const delivery=node.querySelector('.pipeline-delivery');delivery.hidden=!model.delivery;
         if(model.delivery){
-          text(delivery.querySelector('.pipeline-collectors-count'),number(model.delivery.expected)+' collectors');
+          text(delivery.querySelector('.pipeline-collectors-count'),'Collection');
+          text(delivery.querySelector('.pipeline-collection-state'),model.delivery.collection);
+          delivery.querySelector('.pipeline-collection-state').dataset.complete=String(model.delivery.collected);
+          text(node.querySelector('.pipeline-stage-summary'),stage.state==='pending'?'Starts after '+(provider==='steam'?'Google Play is saved.':'the current cycle finishes.'):stage.state==='done'?'All collected results are saved.':model.delivery.collected?'GitHub collection delivered. The server is saving the queue.':'60 collectors gather data and upload independently.');
           metrics(delivery.querySelector('.pipeline-delivery-metrics'),model.delivery.metrics);
           const saved=delivery.querySelector('progress');saved.hidden=!model.delivery.progress;
           if(model.delivery.progress){saved.max=model.delivery.progress.max;saved.value=model.delivery.progress.value;}
           text(delivery.querySelector('.pipeline-delivery-caption'),model.delivery.caption);
           text(delivery.querySelector('.pipeline-delivery-waiting'),model.delivery.waiting);
-          text(delivery.querySelector('.pipeline-delivery-help'),model.delivery.observation+' Catalog totals below change only as results are saved.');
+          text(delivery.querySelector('.pipeline-delivery-help'),model.delivery.observation);
           const ranking=delivery.querySelector('.pipeline-ranking-delivery');ranking.hidden=!model.delivery.rankingNote;text(ranking,model.delivery.rankingNote);
         }
         const bar=node.querySelector('.pipeline-progress progress'),caption=node.querySelector('.pipeline-progress-caption');
