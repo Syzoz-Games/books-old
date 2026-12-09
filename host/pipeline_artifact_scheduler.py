@@ -234,7 +234,12 @@ def consume(root,cycle,provider,observed,control,github,seconds=45):
     # A cached payload was already admitted to the queue; finish it even if
     # GitHub has expired/deleted its delivery artifact. Provenance and checksum
     # are still validated below and by the canonical importer.
-    pending.sort(key=lambda pair:pair[0]['id'] if pair[0] else -1)
+    # Finish an admitted partial import before taking another upload, even if
+    # GitHub exposes an older artifact after its upload finally completes.
+    # Legacy interrupted ticks may have left several partial imports: drain
+    # the oldest one deterministically rather than preempting it again.
+    pending.sort(key=lambda pair:(0,int(pair[1].get('updated_at') or 0),int(pair[1]['slot']))
+                 if pair[1]['state']=='applying' else (1,pair[0]['id'] if pair[0] else -1,int(pair[1]['slot'])))
     deadline=time.monotonic()+seconds;applied=[]
     for artifact,row in pending:
         if time.monotonic()>=deadline:break
