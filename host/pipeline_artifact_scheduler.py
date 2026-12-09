@@ -232,6 +232,12 @@ def consume(root,cycle,provider,observed,control,github,seconds=45,repair=None):
     plan_hash=digest(plan_dir/'pipeline-plan.json')
     if repair and repair['plan_sha256']!=plan_hash:raise RuntimeError('Repair changed original plan')
     control({'action':'plan','cycle':cycle,'provider':provider,'manifest':plan['discovery'],'plan_hash':plan_hash},artifact=True)
+    receipts=[]
+    for slot in range(61 if provider=='steam' else 60):
+        name=f'catalog-result-{cycle}-{provider}-{slot}' if slot<60 else f'catalog-rankings-{cycle}-{provider}'
+        if name in available:receipts.append({'slot':slot,'artifact_id':available[name]['id']})
+    receipts.sort(key=lambda item:item['artifact_id'])
+    control({'action':'receipts','cycle':cycle,'provider':provider,'artifacts':receipts,'checked_at':int(time.time())},artifact=True)
     slots=control({'action':'slots','cycle':cycle,'provider':provider},artifact=True)['slots']
     pending=[]
     for row in slots:

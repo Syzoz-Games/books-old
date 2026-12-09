@@ -2,14 +2,18 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit(1);
 require __DIR__.'/pipeline-artifacts.php';
+require __DIR__.'/artifact-receipts.php';
 try{
  $r=json_decode(stream_get_contents(STDIN,1000001),true,64,JSON_THROW_ON_ERROR);
  if(!is_array($r))throw new InvalidArgumentException('Invalid controller request');
- $d=catalog_v2_db();pipeline_artifact_schema($d);$action=$r['action']??null;
+ $d=catalog_v2_db();pipeline_artifact_schema($d);pipeline_artifact_receipt_schema($d);$action=$r['action']??null;
  $cycle=$r['cycle']??null;$provider=$r['provider']??null;
  if(!is_int($cycle)||$cycle<1||!is_string($provider))throw new InvalidArgumentException('Missing cycle/provider');
  pipeline_provider($provider);
  switch($action){
+ case 'receipts':
+  if(!is_array($r['artifacts']??null)||!is_int($r['checked_at']??null))throw new InvalidArgumentException('Invalid receipt scan');
+  $out=pipeline_artifact_record_scan($d,$cycle,$provider,$r['artifacts'],$r['checked_at']);break;
  case 'retired':
   // Cleanup is allowed only after the canonical cycle has advanced past this
   // provider. A completed GitHub job alone never authorizes deletion.
