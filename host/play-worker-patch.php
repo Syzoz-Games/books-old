@@ -24,10 +24,10 @@ function v2_validate_play_worker_patch(array $a,string $package):void {
   foreach($a['screenshots'] as $url)if(!is_string($url)||strlen($url)>8192||!filter_var($url,FILTER_VALIDATE_URL)||parse_url($url,PHP_URL_SCHEME)!=='https')throw new InvalidArgumentException('Invalid screenshot URL');
  }
 }
-function v2_save_play_worker_patch(int $id,array $a,bool $catalogApplied):int {
+function v2_save_play_worker_patch(int $id,array $a,bool $catalogApplied,bool $contactsBatched=false):int {
  $d=catalog_v2_db();
  if(!$d->inTransaction())throw new LogicException('Worker patch requires parent transaction');
- $contactsSaved=array_key_exists('contacts',$a)?(int)v2_save_play_contacts($d,$id,$a['contacts'],(int)$a['checked_at']):0;
+ $contactsSaved=!$contactsBatched&&array_key_exists('contacts',$a)?(int)v2_save_play_contacts($d,$id,$a['contacts'],(int)$a['checked_at']):0;
  if(!$catalogApplied)return $contactsSaved;
  $q=$d->prepare("SELECT checked_at FROM store_details WHERE game_id=? AND source='play'");$q->execute([$id]);$siteClock=$q->fetchColumn();
  if($siteClock!==false&&(int)$siteClock>=(int)$a['checked_at'])return $contactsSaved;

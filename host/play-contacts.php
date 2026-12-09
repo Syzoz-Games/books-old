@@ -33,6 +33,26 @@ function v2_save_play_contacts(PDO $db,int $gameId,array $contacts,int $checkedA
  $set=implode(',',array_map(static fn($field)=>'`'.$field.'`=?',v2_play_contact_fields()));
  $query=$db->prepare('UPDATE play_details SET '.$set.',contacts_checked_at=? WHERE game_id=?');$query->execute([...array_values($contacts),$checkedAt,$gameId]);return true;
 }
+/** Batch equivalent of contact writes; clocks remain independent of catalog freshness. */
+function v2_save_play_contacts_batch(PDO $db,array $items):int {
+ if(!$db->inTransaction())throw new LogicException('Contact write requires a transaction');
+ if(!$items)return 0;if(count($items)>500)throw new InvalidArgumentException('Contact batch too large');
+ $rows=[];foreach($items as $item){$id=$item['id'];$at=$item['checked_at'];
+  if(!is_int($id)||$id<1||isset($rows[$id])||!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid contact observation');
+  $rows[$id]=['contacts'=>v2_validate_play_contacts($item['contacts']),'at'=>$at];
+ }
+ ksort($rows,SORT_NUMERIC);$ids=array_keys($rows);$marks=implode(',',array_fill(0,count($ids),'?'));
+ $q=$db->prepare("SELECT id,platform FROM games WHERE id IN ($marks) ORDER BY id FOR UPDATE");$q->execute($ids);$parents=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+ if(count($parents)!==count($ids)||array_diff($parents,['mobile']))throw new InvalidArgumentException('Unknown mobile game');
+ $db->prepare('INSERT IGNORE INTO play_details(game_id,listing_only) VALUES '.implode(',',array_fill(0,count($ids),'(?,1)')))->execute($ids);
+ $q=$db->prepare("SELECT game_id,contacts_checked_at FROM play_details WHERE game_id IN ($marks) ORDER BY game_id FOR UPDATE");$q->execute($ids);$clocks=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+ $values=[];$count=0;foreach($rows as $id=>$row){if($clocks[$id]!==null&&(int)$clocks[$id]>=$row['at'])continue;array_push($values,$id,...array_values($row['contacts']));$values[]=$row['at'];$count++;}
+ if($count){$cols=['game_id',...v2_play_contact_fields(),'contacts_checked_at'];$updates=implode(',',array_map(static fn($c)=>"`$c`=VALUES(`$c`)",array_slice($cols,1)));
+  $db->prepare('INSERT INTO play_details (`'.implode('`,`',$cols).'`) VALUES '.implode(',',array_fill(0,$count,'('.implode(',',array_fill(0,count($cols),'?')).')')).' ON DUPLICATE KEY UPDATE '.$updates)->execute($values);
+ }
+ return $count;
+}
+
 /** Existing developer API shape, deriving identity from the canonical game rather than copying it. */
 function v2_read_play_contacts(PDO $db,string $package):?array {
  $query=$db->prepare("SELECT g.developer,p.publisher_url,p.website,p.support_email,p.developer_email,p.phone,p.address,p.contacts_checked_at FROM games g JOIN play_details p ON p.game_id=g.id WHERE g.package=? AND g.platform='mobile'");$query->execute([$package]);$row=$query->fetch(PDO::FETCH_ASSOC);if(!$row||$row['contacts_checked_at']===null)return null;

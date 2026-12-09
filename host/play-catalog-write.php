@@ -36,7 +36,7 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
  ksort($prepared,SORT_STRING);$db=catalog_v2_db();return v2_atomic($db,function()use($db,$prepared,$history,$workerPatch){$out=['created'=>0,'metadata_updated'=>0,'removed_observations'=>0,'metric_fields_updated'=>0,'details_saved'=>0,'regional_ratings_saved'=>0,'regional_ratings_deferred'=>0,'contacts_deferred'=>0];
   // Existing games can initialize their one-to-one child rows as a batch.
   // Lock parents in package order, matching the normal canonical writer.
-  $existingChildren=[];$preserveRelease=[];$packages=array_keys($prepared);
+  $contactBatch=[];$existingChildren=[];$preserveRelease=[];$packages=array_keys($prepared);
   $q=$db->prepare('SELECT id,package,catalog_checked_at FROM games WHERE package IN ('.implode(',',array_fill(0,count($packages),'?')).') ORDER BY package FOR UPDATE');$q->execute($packages);$existingIds=[];foreach($q->fetchAll() as $row){if($workerPatch)$preserveRelease[(int)$row['id']]=true;$record=$prepared[$row['package']];if(!isset($record['removed_at'])&&$record['core']['checked_at']>(int)($row['catalog_checked_at']??0))$existingIds[]=(int)$row['id'];}
   if($existingIds){foreach(['game_details','game_commerce','game_metrics'] as $table)$db->prepare('INSERT INTO '.$table.'(game_id) VALUES '.implode(',',array_fill(0,count($existingIds),'(?)')).' ON DUPLICATE KEY UPDATE game_id=VALUES(game_id)')->execute($existingIds);$existingChildren=array_fill_keys($existingIds,true);}
   foreach($prepared as $package=>$record){if(isset($record['removed_at'])){$q=$db->prepare("SELECT id FROM games WHERE package=? AND platform='mobile'");$q->execute([$package]);$id=$q->fetchColumn();if($id===false)throw new InvalidArgumentException('Unknown removed game');$r=v2_update_play_metrics((int)$id,['checked_at'=>$record['removed_at'],'availability'=>'removed']);$out['removed_observations']+=(int)in_array('availability',$r['applied'],true);continue;}
@@ -47,14 +47,16 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
    if($workerPatch&&!$r['created'])foreach(['release_ts','release_date','release_source','release_fallback_ts','appstorespy_check'] as $key)unset($record['play'][$key]);
    if($r['created']&&isset($record['play']['appstorespy_check']))spy_record_check($db,(int)$r['id'],$package,$record['play']['appstorespy_check']);
    if($r['applied']){$db->prepare('DELETE FROM game_categories WHERE game_id=?')->execute([$r['id']]);v2_upsert_rows($db,'game_categories',['game_id','category'],array_map(fn($cat)=>[$r['id'],$cat],$record['categories']));}
-   if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts','release_source']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied']);}
+   if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts','release_source']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied'],true);}
    else $metrics=v2_apply_play_observation($package,$record['play']);
+   if($workerPatch&&array_key_exists('contacts',$record['play']))$contactBatch[]=['id'=>(int)$r['id'],'contacts'=>$record['play']['contacts'],'checked_at'=>(int)$record['play']['checked_at']];
    if($workerPatch&&$r['created']){
     $out['metric_fields_updated']+=(int)v2_resolve_play_release($db,(int)$r['id'],$record['play']['release_fallback_ts']??null);
    }
   if($record['marketRows']){$regional=v2_apply_market_rows($db,(int)$r['id'],$record['marketRows'],true);$out['regional_ratings_saved']+=$regional['saved'];$out['regional_ratings_deferred']+=$regional['deferred'];$out['details_saved']+=$regional['saved'];}
   $out['metric_fields_updated']+=count($metrics['applied']);$out['details_saved']+=$metrics['details_saved'];
   }
+  if($contactBatch)$out['details_saved']+=v2_save_play_contacts_batch($db,$contactBatch);
   if($history!==null)$out['history']=v2_history_receive($history,null,$preserveRelease);return $out;
  });
 }
