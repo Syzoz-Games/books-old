@@ -6,6 +6,8 @@ function management_pipeline_controller_report(string $root):array {
     $path=$root.'/pipeline-controller-last.log';
     if(!is_file($path))return ['state'=>'waiting','last_checked_at'=>null];
     $mtime=filemtime($path);$raw=file_get_contents($path,false,null,0,8193);
+    // Cron opens the log before a bounded pass finishes; empty is not a failure.
+    if(is_string($raw)&&trim($raw)==='')return ['state'=>'checking','last_checked_at'=>$mtime===false?null:$mtime];
     $result=is_string($raw)&&strlen($raw)<=8192?json_decode(trim($raw),true):null;
     $states=['busy','paused','started','dispatched','running','retry_backoff','awaiting_dispatch_visibility','awaiting_run_attempt','pending','ready','done','play','steam','index','attached','awaiting_dispatch','awaiting_plan','importing','import_error'];
     $state=is_array($result)&&in_array($result['state']??null,$states,true)?$result['state']:'unavailable';
