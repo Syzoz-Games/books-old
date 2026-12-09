@@ -419,7 +419,12 @@ def active_step(root,control,github,ref,state):
             recovery['repair_status']=repair['observed']['status']
             if repair['observed']['status']=='completed' and repair['observed']['conclusion'] in ('failure','timed_out'):
                 recovery.update(retry_failed(directory/'repair-retry',repair['observed'],github))
-        except Exception as error:recovery['repair_error']=safe_error(error)
+        except Exception as error:
+            # Never reinterpret cached repair payloads as original-run results
+            # when GitHub is temporarily unavailable. Keep the durable cursor
+            # and let the next scheduler tick verify the same repair again.
+            return {'cycle':cycle,'provider':provider,'state':'awaiting_repair_verification',
+                    'repair_error':safe_error(error)}
     if (observed['status']=='completed' and observed['conclusion'] in ('failure','timed_out')
             and not (directory/'repair.json').exists() and not (directory/'repair-pending.json').exists()):
         # Collection recovery and host imports are independent. A malformed or

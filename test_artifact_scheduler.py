@@ -10,6 +10,21 @@ import pipeline_artifact_scheduler as scheduler
 
 
 class DispatchTests(unittest.TestCase):
+    def test_repair_api_failure_does_not_reinterpret_cached_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);stage=root/'56-google_play';stage.mkdir()
+            (stage/'repair.json').write_text('{}')
+            observed={'id':123,'head_sha':'a'*40,'path':'.github/workflows/catalog-artifact-google_play.yml',
+                      'event':'workflow_dispatch','run_attempt':1,'status':'completed','conclusion':'failure'}
+            state={'active_cycle':56,'cycle':{'state':'play'},'provider':'google_play',
+                   'run':{'run_id':'123','expected_sha':'a'*40,'dispatch_key':'b'*12}}
+            github=Mock();github.call.return_value=observed;control=Mock()
+            with patch('artifact_repair_control.verified_repair',side_effect=RuntimeError('GitHub HTTP 502')),patch.object(scheduler,'consume') as consume:
+                result=scheduler.active_step(root,control,github,'main',state)
+            self.assertEqual(result['state'],'awaiting_repair_verification')
+            consume.assert_not_called()
+            self.assertEqual([c.args[0]['action'] for c in control.call_args_list],['observe'])
+
     def test_artifact_download_uses_api_media_type_and_strips_redirect_credentials(self):
         import io
         from urllib.error import HTTPError
