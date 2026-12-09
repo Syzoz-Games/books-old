@@ -26,8 +26,14 @@ try{
  $empty=$partial;$empty['play']['checked_at']=$now-30;$empty['play']['screenshots']=[];$empty['play']['video']=null;v2_apply_play_catalog_batch([$package=>$empty],null,true);check(v2_detail($package)['play']['screenshots']===[]&&v2_detail($package)['play']['video']===null,'Explicit media removals failed');
  try{v2_apply_update_payload(['schema'=>1,'kind'=>'google_play','details_mode'=>'invalid','records'=>[$package=>$partial]]);throw new RuntimeException('Invalid details mode accepted');}catch(InvalidArgumentException $expected){}
  $before=getRow($d,$id);try{v2_apply_play_catalog_batch([$package=>['availability'=>'removed','checked_at'=>$now-20]],null,true);throw new RuntimeException('Single-country worker removal accepted');}catch(InvalidArgumentException $expected){}
- v2_apply_play_catalog_batch([$package=>['availability'=>'removed','checked_at'=>$now-20]],null,false);$removed=getRow($d,$id);check($removed['availability']==='removed'&&$removed['installs']===$before['installs']&&$removed['rating']===$before['rating'],'Removal erased saved metrics');
+ $config=json_decode(file_get_contents(__DIR__.'/play-release-regions.json'),true);$markets=[];foreach(array_unique(array_merge(['US','GB','IN','BR','DE','JP','KR','ID','CA','AU'],$config['regions'])) as $code)$markets[$code]=['state'=>'not_found','checked_at'=>$now-20];
+ $removal=['availability'=>'removed','checked_at'=>$now-20,'evidence'=>'play_rpc_not_found','country_availability'=>['schema'=>1,'package'=>$package,'version'=>$config['source_version'],'markets'=>$markets]];
+ v2_apply_play_catalog_batch([$package=>$removal],null,true);$removed=getRow($d,$id);check($removed['availability']==='removed'&&$removed['installs']===$before['installs']&&$removed['rating']===$before['rating'],'Removal erased saved metrics');
  $relisted=$partial;$relisted['play']['checked_at']=$now-10;v2_apply_play_catalog_batch([$package=>$relisted],null,true);check(getRow($d,$id)['availability']==='live','Relisting failed');
+ check(getRow($d,$id)['country_availability']===null,'Relisting retained old removal proof');
+ $foreign=$partial;$foreign['play']['checked_at']=$now-9;$foreign['play']['rating']=4.7;$foreign['play']['rating_count']=29;$foreign['play']['source']='Google Play · GB';$foreign['storefront']='GB';$foreign['country_availability']=['schema'=>1,'package'=>$package,'version'=>$config['source_version'],'markets'=>['GB'=>['state'=>'live','checked_at'=>$now-9]]];
+ v2_apply_play_catalog_batch([$package=>$foreign],null,true);$scope=$d->prepare('SELECT rating_scope FROM game_metrics WHERE game_id=?');$scope->execute([$id]);check($scope->fetchColumn()==='GB','Foreign rating mislabeled US');
+ $sparse=v2_update_play_metrics($id,['checked_at'=>$now-8,'rating_scope'=>'IN','rating_count'=>1000]);check(!in_array('rating_count',$sparse['applied'],true),'Mixed foreign count with old score');
  $bad=$make($now-5);$bad['play']['description']='Must not write';try{v2_apply_play_catalog_batch([$package=>$bad],null,true);throw new RuntimeException('Worker description accepted');}catch(InvalidArgumentException $expected){}
  $preferred=$make($now-3);$preferred['play']+=['release_source'=>'appstorespy','appstorespy_check'=>['state'=>'found','reason'=>'released','checked_at'=>$now-3]];$preferred['play']['release_ts']=1541030400;
  v2_apply_play_catalog_batch([$package=>$preferred],null,true);
@@ -52,10 +58,12 @@ try{
  // On-demand observations and recovery append exact timestamps, preserving every prior day.
  $observed=$site;$observed['checked_at']=$now+2;$observed['install_count']=350;
  v2_apply_play_observation($package,$observed);$q->execute([$id,$now+2]);check((int)$q->fetchColumn()===350,'On-demand history missing');
+ $supplement=$partial;$supplement['play']['checked_at']=$now+3;$supplement['play']['install_count']=360;$supplement['install_storefront']='IN';$supplement['install_checked_at']=$now+4;$supplement['country_availability']=['schema'=>1,'package'=>$package,'version'=>$config['source_version'],'markets'=>['US'=>['state'=>'live','checked_at'=>$now+3],'IN'=>['state'=>'live','checked_at'=>$now+4]]];
+ v2_apply_play_catalog_batch([$package=>$supplement],null,true);$q->execute([$id,$now+4]);check((int)$q->fetchColumn()===360,'Foreign supplemental install timestamp lost');
  $old=['package'=>$package,'revision'=>$now-86400,'points'=>[['observed_at'=>$now-86400,'total_installs'=>80,'period'=>1]]];
  $r=v2_history_append_observations([$old]);check($r['saved_observations']===1,'Older recovery was skipped');
  $r=v2_history_append_observations([$old]);check($r['saved_observations']===0&&$r['existing_observations']===1,'Recovery replay duplicated');
- $q->execute([$id,$now+2]);check((int)$q->fetchColumn()===350,'Recovery erased recent sample');
+ $q->execute([$id,$now+4]);check((int)$q->fetchColumn()===360,'Recovery erased recent sample');
  $old['points'][0]['total_installs']=81;try{v2_history_append_observations([$old]);throw new RuntimeException('Conflict overwritten');}catch(DomainException $expected){}
  echo json_encode(['ok'=>true,'created'=>true,'description_preserved'=>true,'on_demand_description'=>true,'renames_and_media'=>true,'late_site_and_worker_protected'=>true,'replay'=>true,'missing_vs_empty'=>true,'removed_relisted'=>true,'daily_observation_unique'=>true,'writes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}

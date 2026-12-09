@@ -1,9 +1,9 @@
 /* Country comparisons are fetched on intent, never for every catalog tile. */
 (()=>{const memory=new Map(),pending=new Map(),canonical=new Map();let panel=null,anchor=null,openTimer=0,closeTimer=0,sequence=0;
  const key=p=>'syzoz-ratings:v2:'+p;
- function cacheMatchesCanonical(data,state){if(!state||state.source!=='google_play'||state.scope!=='US'||!(state.at>0)||(state.score==null&&state.count!==0))return true;const us=data?.markets?.find(row=>row.code==='US');return !!us&&Number(us.checked_at)>=state.at;}
+ function cacheMatchesCanonical(data,state){if(!state||state.source!=='google_play'||!/^[A-Z]{2}$/.test(state.scope||'')||!(state.at>0)||(state.score==null&&state.count!==0))return true;const us=data?.markets?.find(row=>row.code===state.scope);return !!us&&Number(us.checked_at)>=state.at;}
  function cached(pkg){let d=memory.get(pkg);if(!d){try{d=JSON.parse(sessionStorage.getItem(key(pkg))||'null')}catch{}}if(d&&cacheMatchesCanonical(d,canonical.get(pkg))&&Date.now()/1000-d.checked_at<(!d.stale&&d.market_count===d.market_total?21600:900)){memory.set(pkg,d);return d;}return null;}
- if(typeof module!=='undefined'&&module.exports){module.exports={cacheMatchesCanonical};if(typeof document==='undefined')return;}
+ if(typeof module!=='undefined'&&module.exports){module.exports={cacheMatchesCanonical,scopeLabel};if(typeof document==='undefined')return;}
  function label(d){return d?.average!=null?Number(d.average).toFixed(1):'—';}
  function ratingLabel(score,interactive=false){return (score==null?'Rating unavailable':Number(score).toFixed(1)+' out of 5 stars')+(interactive?' · Rating by country':'');}
  function tone(score){return score!=null&&Number.isFinite(Number(score))&&Number(score)<2.5?'rating-negative':'';}
@@ -22,7 +22,7 @@
    for(const row of games)if(row.package===g.package){row.rating=next.score;row.rating_source=next.source;row.rating_scope=next.scope;row.rating_checked_at=next.at;}
   }return next;
  }
- function scopeLabel(s){return s.score==null?'…':s.scope==='market_average'?'AVG':s.source==='apkpure'?'APK':s.scope==='global'?'/5':'US';}
+ function scopeLabel(s){return s.score==null?'…':s.scope==='market_average'?'AVG':s.source==='apkpure'?'APK':s.scope==='global'?'/5':/^[A-Z]{2}$/.test(s.scope||'')?s.scope:'…';}
  function markup(g,large=false){const s=remember(g),score=s.score,isSteam=g.platform==='windows',label=ratingLabel(score,!isSteam);
   const content=`<span class="rating-score-line">${large?'':'<span class="rating-star" aria-hidden="true">★</span>'}<b class="market-rating-value">${score==null?'—':score.toFixed(1)}</b><small class="market-rating-scope">${isSteam?'/5':scopeLabel(s)}</small></span>${large?stars(score):''}`;
   return isSteam?`<div class="market-rating ${tone(score)} ${large?'market-rating-large':''}" data-canonical-rating="${esc(g.package)}" role="img" aria-label="${label}">${content}</div>`:`<button type="button" class="market-rating ${tone(score)} ${large?'market-rating-large':''}" data-canonical-rating="${esc(g.package)}" data-ratings-package="${esc(g.package)}" aria-label="${label}" aria-haspopup="dialog" aria-expanded="false">${content}</button>`;

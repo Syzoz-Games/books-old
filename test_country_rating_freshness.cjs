@@ -12,3 +12,9 @@ assert.equal(cacheMatchesCanonical(snapshot,{...canonical,scope:'market_average'
 assert.equal(cacheMatchesCanonical({markets:[{code:'GB',checked_at:200}]},canonical),false,'missing US needs current canonical projection');
 assert.equal(cacheMatchesCanonical(snapshot,null),true,'unrelated game observation leaves cache untouched');
 console.log('Country rating freshness: newer canonical US, zero, missing, source and per-game clocks passed');
+const {scopeLabel}=require('./host/site/country-ratings.js');
+assert.equal(scopeLabel({...canonical,scope:'GB'}),'GB','foreign canonical score must not be labelled US');
+assert.equal(scopeLabel({...canonical,scope:'MA'}),'MA','all two-letter storefront labels supported');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,scope:'GB',at:81}),false,'new GB invalidates stale comparison');
+assert.equal(cacheMatchesCanonical(snapshot,{...canonical,scope:'GB',at:80}),true,'same GB timestamp keeps cache');
+console.log('Foreign rating labels and cache freshness passed');

@@ -46,18 +46,20 @@ class PlayDiscoveryRetryTests(unittest.TestCase):
     def not_found_body(self):
         return json.dumps([['wrb.fr','Ws7gDc',None,None,None,[5],self.package]]).encode()
     def test_explicit_not_found_is_skipped_through_real_fetch_and_parser(self):
-        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(self.not_found_body())) as network:
+        with patch('catalog_pipeline.discovery.sitemap',return_value=([self.package],{})),patch('catalog_pipeline.worker.urlopen',side_effect=lambda *a,**k:io.BytesIO(self.not_found_body())) as network:
             self.assertEqual(self.worker().run_page(self.plan,0,200)['processed'],1)
-        self.assertEqual(network.call_count,1)
+        from catalog_pipeline.play_availability import REGIONS
+        self.assertEqual(network.call_count,len(REGIONS))
         submitted=next(p for p in self.calls if p['action']=='discovery-submit')
         self.assertEqual(submitted['records'],{})
         self.assertEqual(submitted['excluded'][self.package]['availability'],'excluded')
         self.assertEqual(submitted['excluded'][self.package]['evidence'],'play_rpc_not_found')
     def test_saved_game_not_found_still_preserves_availability(self):
         with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(self.not_found_body())):
-            records,errors=fetch_play([self.package])
+            records,errors=fetch_play([self.package], timeout=0.5)
         self.assertEqual(records,{})
-        self.assertEqual(errors,{self.package:{'code':'play_country_unconfirmed'}})
+        self.assertEqual(errors[self.package]['code'],'play_country_unconfirmed')
+        self.assertEqual(set(errors[self.package]['country_availability']['markets']),{'US'})
     def test_missing_response_is_not_treated_as_explicit_not_found(self):
         with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(b'[]')):
             records,errors=fetch_play([self.package],discovery=True)

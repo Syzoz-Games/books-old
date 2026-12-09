@@ -93,8 +93,8 @@ function pipeline_artifact_export(int $cycle,string $provider,string $directory)
    $q->execute([$cycle,$provider,$cursor]);$batches=$q->fetchAll();if(!$batches)break;
    $ids=[];foreach($batches as $b)$ids=array_merge($ids,json_decode($b['game_ids'],true,512,JSON_THROW_ON_ERROR));
    $marks=implode(',',array_fill(0,count($ids),'?'));
-   $q=$d->prepare("SELECT id,package,availability FROM games WHERE id IN ($marks) ORDER BY id");$q->execute($ids);$games=[];
-   foreach($q as $game){$game['id']=(int)$game['id'];$games[$game['id']]=$game;}
+   $q=$d->prepare("SELECT id,package,availability,country_availability FROM games WHERE id IN ($marks) ORDER BY id");$q->execute($ids);$games=[];
+   foreach($q as $game){$game['id']=(int)$game['id'];if($game['country_availability']!==null){$game['country_availability']=json_decode($game['country_availability'],true);if(!is_array($game['country_availability']))unset($game['country_availability']);}else unset($game['country_availability']);$games[$game['id']]=$game;}
    if($provider==='google_play'){
     $q=$d->prepare("SELECT game_id,market_code FROM game_market_ratings WHERE game_id IN ($marks) AND market_code<>'US' AND (checked_at IS NULL OR checked_at<=?) ORDER BY game_id,market_code");
     $q->execute([...$ids,$marketCutoff]);foreach($q as $r)$games[(int)$r['game_id']]['market_codes'][]=$r['market_code'];
@@ -116,8 +116,9 @@ function pipeline_artifact_export(int $cycle,string $provider,string $directory)
   }finally{fclose($known);}
   rename($knownPath.'.partial',$knownPath);$knownHash=hash_file('sha256',$knownPath);$files=[];
   for($slot=0;$slot<60;$slot++){
-   $q=$d->prepare('SELECT package FROM pipeline_discovery_issues WHERE provider=? AND retry_slot=? AND last_cycle<? ORDER BY package');$q->execute([$provider,$slot,$cycle]);
-   fwrite($handles[$slot],'],"known_sha256":'.json_encode($knownHash).',"retries":'.json_encode($q->fetchAll(PDO::FETCH_COLUMN),JSON_THROW_ON_ERROR).'}');
+   $q=$d->prepare('SELECT package,evidence FROM pipeline_discovery_issues WHERE provider=? AND retry_slot=? AND last_cycle<? ORDER BY package');$q->execute([$provider,$slot,$cycle]);
+   $retryRows=$q->fetchAll(PDO::FETCH_ASSOC);$checks=[];foreach($retryRows as $retry){$e=json_decode($retry['evidence']??'',true);if(is_array($e['country_availability']??null))$checks[]=['package'=>$retry['package'],'country_availability'=>$e['country_availability']];}
+   fwrite($handles[$slot],'],"known_sha256":'.json_encode($knownHash).',"retries":'.json_encode(array_column($retryRows,'package'),JSON_THROW_ON_ERROR).',"discovery_country_checks":'.json_encode($checks,JSON_THROW_ON_ERROR).'}');
    fflush($handles[$slot]);fsync($handles[$slot]);fclose($handles[$slot]);unset($handles[$slot]);
    $path=$directory.'/slot-'.$slot.'.json';rename($path.'.partial',$path);$hash=hash_file('sha256',$path);
    $files['slot-'.$slot.'.json']=$hash;

@@ -15,7 +15,7 @@ from .checkpoint_transport import CheckpointCapacityBusy, CheckpointLeaseSuperse
 
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
 # Release dates can differ by storefront, including when US has a value.
-# Compare release-only projections; canonical metrics and availability remain US.
+# Release-only enrichment is separate from listing storefront fallback.
 PLAY_RELEASE_MARKETS = ('GB', 'BR', 'IN', 'ID', 'JP', 'KR', 'DE')
 
 
@@ -40,20 +40,19 @@ def fetch_play(packages, timeout=30, discovery=False):
         'User-Agent': 'Mozilla/5.0',
     })
     observed = int(time.time())
-    with urlopen(request, timeout=timeout) as response:
-        body = response.read(8_000_001)
-    if len(body) > 8_000_000:
-        raise ValueError('Play response exceeds limit')
-    records,errors=parse_response(body, packages, observed, discovery=discovery)
-    # Discovery skips explicit not-found sitemap IDs. Saved-game refresh still
-    # preserves availability: one storefront cannot prove worldwide removal.
-    for package, row in list(records.items()):
-        if row.get('availability') == 'removed':
-            if discovery:
-                row['availability'] = 'excluded'
-            else:
-                del records[package]
-                errors[package] = {'code': 'play_country_unconfirmed'}
+    try:
+        with urlopen(request, timeout=min(30,timeout)) as response:
+            body = response.read(8_000_001)
+        if len(body) > 8_000_000:
+            raise ValueError('Play response exceeds limit')
+        records,errors=parse_response(body, packages, observed, discovery=discovery)
+    except (OSError,ValueError,HTTPException):
+        records,errors={},dict.fromkeys(packages,'Provider response unavailable')
+    from .play_availability import resolve
+    records,errors=resolve(packages,records,errors,deadline,PLAY_URL,urlopen,Request,discovery=discovery)
+    if discovery:
+        for row in records.values():
+            if row.get('availability') == 'removed':row['availability'] = 'excluded'
     # Saved-game refresh never reassigns original release dates. Discovery
     # already excludes known database identities before fetching new games.
     if not discovery:
@@ -230,6 +229,9 @@ class Worker:
             packages = [p for p in packages if p not in invalid]
             self.market_codes = {g["package"]: g.get("market_codes", []) for g in claim["games"]}
             self.begin_batch()
+            if self.provider == 'google_play':
+                from .play_availability import seed_checks
+                seed_checks(claim['games'])
             records, remaining = {}, packages
             failures = {}
             # Retry only unresolved provider reads. Never send an incomplete batch.
@@ -239,7 +241,7 @@ class Worker:
                 if self.clock() > deadline - 35:
                     raise PendingWork('Runtime ended with a pending provider batch')
                 try:
-                    found, errors = self.fetch(remaining, timeout=min(30, deadline - self.clock() - 5))
+                    found, errors = self.fetch(remaining, timeout=min(300 if self.provider == 'google_play' else 30, deadline - self.clock() - 5))
                 except (OSError, ValueError, HTTPException) as error:
                     print(json.dumps({'phase':'provider_retry','lane':'refresh','attempt':attempt+1,
                                       'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
@@ -258,7 +260,7 @@ class Worker:
             for package in remaining:
                 reason = failures.get(package)
                 if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','play_category_unavailable','steam_listing_unavailable','steam_ineligible_listing','steam_title_unavailable','steam_platform_unavailable','steam_identity_alias'):
-                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title','canonical_appid','store_url_path')}
+                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title','canonical_appid','store_url_path','country_availability')}
                 else:
                     detail = {'code':'provider_read_failed'}
                 deferred[package] = {**detail, 'checked_at':int(time.time())}

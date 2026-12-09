@@ -1,12 +1,17 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/pipeline-issues.php';
 /** Missing categories are unresolved observations, never removals or non-game evidence. */
 function pipeline_validate_discovery_deferred(array $deferred):void {
  foreach($deferred as $p=>$r){
   if(!is_string($p)||strlen($p)>250||!preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/D',$p)
-     ||!is_array($r)||count($r)!==2||($r['code']??null)!=='play_category_unavailable'
+     ||!is_array($r)||array_diff(array_keys($r),['code','checked_at','country_availability'])||!in_array($r['code']??null,['play_category_unavailable','play_country_unconfirmed'],true)
      ||!is_int($r['checked_at']??null)||$r['checked_at']<1||$r['checked_at']>time()+300)
    throw new InvalidArgumentException('Invalid deferred discovery observation');
+  if(array_key_exists('country_availability',$r)){
+   if($r['code']!=='play_country_unconfirmed')throw new InvalidArgumentException('Country evidence requires country outcome');
+   v2_play_partial_country_evidence($p,$r['country_availability'],$r['checked_at']);
+  }
  }
 }
 function pipeline_save_discovery_outcomes(PDO $d,int $cycle,array $resolved,array $deferred,string $provider='google_play'):void {

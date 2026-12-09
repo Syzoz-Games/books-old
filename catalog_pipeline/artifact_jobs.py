@@ -157,6 +157,9 @@ def work(cycle,provider,slot,seconds):
             shutil.copyfile(Path(temporary)/'collection.sqlite',journal)
     with open('known.jsonl') as source:known={json.loads(line) for line in source}
     rpc=ArtifactRPC(journal,assignment,known)
+    if provider=='google_play':
+        from .play_availability import seed_checks
+        seed_checks(assignment.get('discovery_country_checks',[]))
     jobs.rpc=rpc
     os.environ['PLAY_CHECKPOINT_BATCHING']='0'  # No network queue; SQLite serializes journal commits.
     identity={'cycle':cycle,'provider':provider,'slot':slot,'input_sha256':input_hash,
