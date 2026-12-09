@@ -12,7 +12,8 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
   if($workerPatch&&($record['availability']??null)==='removed')throw new InvalidArgumentException('Worldwide removal requires complete country verification; single-market removals disabled');
   if(($record['availability']??null)==='removed'){$at=$record['checked_at']??null;if(!is_int($at)||$at<1||$at>time()+300)throw new InvalidArgumentException('Invalid removal timestamp');$prepared[$package]=['removed_at'=>$at];continue;}
   $metadata=$record['metadata']??null;$play=$record['play']??null;$commerce=$record['commerce']??[];$categories=$record['categories']??null;
-  if(!is_array($metadata)||!is_array($play)||($play['package']??null)!==$package||!is_array($commerce)||!is_array($categories)||!array_is_list($categories)||!$categories||count($categories)>40)throw new InvalidArgumentException('Incomplete Play listing');
+  if(!is_array($metadata)||!is_array($play)||($play['package']??null)!==$package||!is_array($commerce)||!is_array($categories)||!array_is_list($categories)||(!$categories&&!$workerPatch)||count($categories)>40)throw new InvalidArgumentException('Incomplete Play listing');
+  if(!$categories&&(!is_string($record['existing_non_game_category']??null)||!preg_match('/^[A-Z][A-Z_]+$/D',$record['existing_non_game_category'])||str_starts_with($record['existing_non_game_category'],'GAME_')))throw new InvalidArgumentException('Missing verified non-game category');
   // Old workers can still submit provider-padded versions; normalize at the host too.
   if($workerPatch&&is_string($metadata['version_name']??null))$metadata['version_name']=trim($metadata['version_name']);
   github_metadata_detail($metadata,$package);
@@ -20,7 +21,7 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
   if($workerPatch){if(array_key_exists('description_short',$metadata))throw new InvalidArgumentException('Worker descriptions are excluded');v2_validate_play_worker_patch($play,$package);}
   if(isset($play['release_fallback_ts'])&&(!$workerPatch||!is_string($metadata['update_date']??null)||strtotime($metadata['update_date'])!==$play['release_fallback_ts']))throw new InvalidArgumentException('Fallback must match the verified update date');
   foreach($categories as $cat)if(!is_string($cat)||!preg_match('/^GAME_[A-Z]+(?:_[A-Z]+)*$/D',$cat))throw new InvalidArgumentException('Invalid Play game category');$categories=array_values(array_unique(array_map('strtolower',$categories)));sort($categories,SORT_STRING);
-  $fields=['title'=>$metadata['title']??null,'category'=>$categories[0],'url'=>'https://play.google.com/store/apps/details?id='.$package];
+  $fields=['title'=>$metadata['title']??null,'url'=>'https://play.google.com/store/apps/details?id='.$package];if($categories)$fields['category']=$categories[0];
   foreach(['developer'=>'developer','version_name'=>'version','update_date'=>'updated_date'] as $source=>$target)if(array_key_exists($source,$metadata)&&$metadata[$source]!==null)$fields[$target]=$metadata[$source];
   if(isset($metadata['update_date']))$fields['updated_source']='google_play';
   if(array_key_exists('icon_url',$metadata))$fields['icon']=$metadata['icon_url'];elseif(isset($metadata['icon']['thumbnail']['url']))$fields['icon']=$metadata['icon']['thumbnail']['url'];
@@ -41,12 +42,13 @@ function v2_apply_play_catalog_batch(array $records,?array $history=null,bool $w
   if($existingIds){foreach(['game_details','game_commerce','game_metrics'] as $table)$db->prepare('INSERT INTO '.$table.'(game_id) VALUES '.implode(',',array_fill(0,count($existingIds),'(?)')).' ON DUPLICATE KEY UPDATE game_id=VALUES(game_id)')->execute($existingIds);$existingChildren=array_fill_keys($existingIds,true);}
   foreach($prepared as $package=>$record){if(isset($record['removed_at'])){$q=$db->prepare("SELECT id FROM games WHERE package=? AND platform='mobile'");$q->execute([$package]);$id=$q->fetchColumn();if($id===false)throw new InvalidArgumentException('Unknown removed game');$r=v2_update_play_metrics((int)$id,['checked_at'=>$record['removed_at'],'availability'=>'removed']);$out['removed_observations']+=(int)in_array('availability',$r['applied'],true);continue;}
    $out['contacts_deferred']+=$record['contactsDeferred'];
+   if(!$record['categories']){$q=$db->prepare("SELECT id FROM games WHERE package=? AND platform='mobile' FOR UPDATE");$q->execute([$package]);if($q->fetchColumn()===false)throw new InvalidArgumentException('Non-game refresh requires an existing mobile game');}
    $r=v2_upsert_catalog_record($record['core'],$existingChildren);$out['created']+=(int)$r['created'];$out['metadata_updated']+=(int)$r['applied'];
    // Enforce new-games-only at the durable boundary, including replayed queues
    // and old worker versions which still send release fields for saved games.
    if($workerPatch&&!$r['created'])foreach(['release_ts','release_date','release_source','release_fallback_ts','appstorespy_check'] as $key)unset($record['play'][$key]);
    if($r['created']&&isset($record['play']['appstorespy_check']))spy_record_check($db,(int)$r['id'],$package,$record['play']['appstorespy_check']);
-   if($r['applied']){$db->prepare('DELETE FROM game_categories WHERE game_id=?')->execute([$r['id']]);v2_upsert_rows($db,'game_categories',['game_id','category'],array_map(fn($cat)=>[$r['id'],$cat],$record['categories']));}
+   if($r['applied']&&$record['categories']){$db->prepare('DELETE FROM game_categories WHERE game_id=?')->execute([$r['id']]);v2_upsert_rows($db,'game_categories',['game_id','category'],array_map(fn($cat)=>[$r['id'],$cat],$record['categories']));}
    if($workerPatch){$patch=array_intersect_key($record['play'],array_flip(['checked_at','install_count','rating','rating_count','release_ts','release_source']));$patch['availability']='live';$metrics=v2_update_play_metrics((int)$r['id'],$patch);$metrics['details_saved']=v2_save_play_worker_patch((int)$r['id'],$record['play'],(bool)$r['applied']);}
    else $metrics=v2_apply_play_observation($package,$record['play']);
    if($workerPatch&&$r['created']){

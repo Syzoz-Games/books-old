@@ -226,7 +226,10 @@ class PlayDatabaseContractTests(unittest.TestCase):
         self.assertEqual(records[PACKAGE]['evidence'], 'play_non_game_category')
         self.assertFalse(errors)
         records, errors = parse_response(response(data), [PACKAGE], NOW)
-        self.assertFalse(records);self.assertEqual(errors[PACKAGE],{'code':'play_non_game_category','category':'TOOLS'})
+        self.assertFalse(errors)
+        self.assertEqual(records[PACKAGE]['play']['install_count'], 123)
+        self.assertEqual(records[PACKAGE]['categories'], [])
+        self.assertEqual(records[PACKAGE]['play']['category'], 'Tools')
         data[1][2][79] = None
         records, errors = parse_response(response(data), [PACKAGE], NOW, discovery=True)
         self.assertFalse(records);self.assertIn(PACKAGE, errors)

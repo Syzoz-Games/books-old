@@ -40,6 +40,23 @@ try{
  $missing=$make($now);v2_apply_play_catalog_batch([$package=>$missing],null,true);
  check(getRow($d,$id)['release_ts']===null&&getRow($d,$id)['store_release_ts']===null,'Existing missing date was rewritten by worker/history');
  $q=$d->prepare('SELECT COUNT(*) FROM install_samples WHERE game_id=?');$q->execute([$id]);check((int)$q->fetchColumn()===1,'Duplicate daily observations');
+
+ // Existing identities survive a provider category change; discovery cannot create non-games.
+ $changed=$make($now+1);$changed['categories']=[];$changed['existing_non_game_category']='TOOLS';$changed['play']['category']='Tools';$changed['play']['install_count']=321;
+ v2_apply_play_catalog_batch([$package=>$changed],null,true);
+ check((int)getRow($d,$id)['installs']===321,'Category change blocked current installs');
+ $q=$d->prepare('SELECT total_installs FROM install_samples WHERE game_id=? AND observed_at=?');$q->execute([$id,$now+1]);check((int)$q->fetchColumn()===321,'Category change blocked history');
+ check(getRow($d,$id)['category']==='game_puzzle','Non-game refresh erased catalog classification');
+ $unknown=$package.'.unknown';$new=$changed;$new['metadata']['package_name']=$unknown;$new['play']['package']=$unknown;
+ try{v2_apply_play_catalog_batch([$unknown=>$new],null,true);throw new RuntimeException('Non-game discovery allowed');}catch(InvalidArgumentException $expected){}
+ // On-demand observations and recovery append exact timestamps, preserving every prior day.
+ $observed=$site;$observed['checked_at']=$now+2;$observed['install_count']=350;
+ v2_apply_play_observation($package,$observed);$q->execute([$id,$now+2]);check((int)$q->fetchColumn()===350,'On-demand history missing');
+ $old=['package'=>$package,'revision'=>$now-86400,'points'=>[['observed_at'=>$now-86400,'total_installs'=>80,'period'=>1]]];
+ $r=v2_history_append_observations([$old]);check($r['saved_observations']===1,'Older recovery was skipped');
+ $r=v2_history_append_observations([$old]);check($r['saved_observations']===0&&$r['existing_observations']===1,'Recovery replay duplicated');
+ $q->execute([$id,$now+2]);check((int)$q->fetchColumn()===350,'Recovery erased recent sample');
+ $old['points'][0]['total_installs']=81;try{v2_history_append_observations([$old]);throw new RuntimeException('Conflict overwritten');}catch(DomainException $expected){}
  echo json_encode(['ok'=>true,'created'=>true,'description_preserved'=>true,'on_demand_description'=>true,'renames_and_media'=>true,'late_site_and_worker_protected'=>true,'replay'=>true,'missing_vs_empty'=>true,'removed_relisted'=>true,'daily_observation_unique'=>true,'writes_rolled_back'=>true]),PHP_EOL;
 }finally{$d->rollBack();}
 $q=$d->prepare('SELECT COUNT(*) FROM games WHERE package=?');$q->execute([$package]);check((int)$q->fetchColumn()===0,'Test game escaped rollback');
