@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('host/portal/assets/pipeline-panel.js','utf8');
-const {safeRunUrl,stageModel,stageState}=require('./host/portal/assets/pipeline-panel.js');
+const {safeRunUrl,stageModel,stageState,deliveryModel}=require('./host/portal/assets/pipeline-panel.js');
 assert.equal(safeRunUrl('javascript:alert(1)'),null);
 assert.equal(safeRunUrl('https://github.com.evil.test/Syzoz-Games/books-old/actions/runs/1'),null);
 assert.equal(safeRunUrl('https://x:y@github.com/Syzoz-Games/books-old/actions/runs/1'),null);
@@ -9,9 +9,24 @@ assert.equal(stageState({state:'running'},true),'paused');assert.equal(stageStat
 assert.deepEqual(stageModel('index',{state:'running',pending_items:134842,search_pending:0,growth_pending:134842},false).metrics,[['Pending index items','134,842'],['Stage','Updating install growth']]);
 assert.equal(stageModel('index',{state:'running',search_pending:2,growth_pending:5},false).metrics[1][1],'Updating search');
 assert.equal(stageModel('google_play',{state:'pending',discovery:{pages_total:null,pages_done:0}},false).progress,null);
-assert.equal(stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.find(r=>r[0]==='Saved-game scan')[1],'In progress');
+assert.equal(stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.find(r=>r[0]==='Refresh assignments')[1],'Preparing');
 assert(!stageModel('google_play',{state:'running',refresh:{ids_scanned:100000,max_game_id:1500000}},false).metrics.some(r=>r[1]==='100,000'));
 assert(!stageModel('steam',{state:'running',owners:{state:'pending'},rankings:{completed:3,total:3}},false).metrics.some(row=>row[0]==='Owner estimates'));
+const delivery={mode:'artifact',collectors:{expected:60,assigned:60,received:12,queued:7,applying:1,applied:4,awaiting_results:48},ranking_result:{expected:1,received:1,queued:1,applying:0,applied:0}};
+assert.deepEqual(deliveryModel({delivery}).metrics,[['Uploads detected','12'],['Waiting to save','7'],['Partly saved','1'],['Saved','4']]);
+assert.deepEqual(deliveryModel({delivery}).progress,{value:4,max:60});
+assert.equal(deliveryModel({delivery}).caption,'4 / 60 collector results saved');
+assert.equal(deliveryModel({delivery}).rankingNote,'Ranking results received; waiting to save.');
+assert.equal(deliveryModel({delivery:{mode:'legacy',collectors:null}}),null);
+const unknownDelivery={...delivery,collectors:{expected:60,assigned:60,received:null,queued:null,applying:0,applied:0,awaiting_results:null},ranking_result:null};
+assert.equal(deliveryModel({delivery:unknownDelivery}).metrics[0][1],'—','unknown uploads are never shown as zero');
+assert.equal(deliveryModel({delivery:unknownDelivery}).metrics[1][1],'—','unknown queue is never shown as zero');
+assert.match(deliveryModel({delivery:unknownDelivery}).waiting,/Waiting for the server/);
+assert.equal(deliveryModel({delivery:unknownDelivery}).observation,'Upload status has not been checked yet.');
+assert.match(deliveryModel({delivery:{...delivery,observed_at:1796310000}}).observation,/^Uploads checked .+ UTC\.$/);
+assert(!stageModel('google_play',{state:'running',refresh:{batches_pending:5000}},false).metrics.some(r=>r[0]==='Batches in flight'),'reserved assignments are not presented as active work');
+const view=fs.readFileSync('host/portal/app/sync-view.html','utf8');
+assert.match(view,/Sitemaps saved/);assert(!view.includes('owner estimates'));
 class Element{
  constructor(){this.dataset={};this.textContent='';this.hidden=false;this.disabled=false;this.listeners={};this.children=[];this.parts={};}
  get textContent(){return this.text||'';}set textContent(value){this.text=value;this.textWrites=(this.textWrites||0)+1;}
@@ -49,8 +64,10 @@ async function respond(r,data,ok=true,statusCode=200){r.resolve({ok,status:statu
  assert(f.observers.every(observer=>observer.connected),'embedded observers resume');assert.equal(f.document.documentElement.dataset.theme,'light');assert.equal(f.window.frameElement.style.height,'502px');
  const linked=status(false,49);linked.stages.google_play.run={url:'https://github.com/Syzoz-Games/books-old/actions/runs/47'};
  await respond(f.requests[7],linked);const run=f.elements['pipeline-google_play'].parts['.pipeline-run'],link=run.children[0];
+ linked.stages.google_play.delivery=delivery;
  const liveWrites=f.elements['pipeline-state'].textWrites;
  f.elements['pipeline-refresh'].listeners.click();await respond(f.requests[8],linked);assert.equal(run.children[0],link,'unchanged GitHub run retains focused DOM node');assert.equal(f.elements['pipeline-state'].textWrites,liveWrites,'unchanged live status is not announced every poll');
+ const deliveryNode=f.elements['pipeline-google_play'].parts['.pipeline-delivery'];assert(!deliveryNode.hidden);assert.equal(deliveryNode.parts['.pipeline-delivery-caption'].textContent,'4 / 60 collector results saved');assert.equal(deliveryNode.parts.progress.value,4);assert.equal(deliveryNode.parts.progress.max,60);
  f.window.listeners.pagehide.forEach(fn=>fn());assert(f.observers.every(observer=>!observer.connected),'observers stop on subsequent BFCache leave');
  assert(!/play-history|play-discovery|steam-rankings|CatalogSyncControl|action:['"]reset/.test(source),'no legacy endpoints or reset');
  console.log('Portal UI: safe links, null progress, paused state, bounded polling, hidden abort, stale fencing, explicit CSRF commands, errors, timeout and disposal passed');

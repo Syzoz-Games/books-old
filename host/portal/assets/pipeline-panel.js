@@ -14,9 +14,29 @@
     if (stage.state === 'running') return paused ? 'paused' : 'running';
     return 'waiting';
   }
+  function deliveryModel(stage) {
+    const delivery=stage.delivery||{},collectors=delivery.collectors;
+    if(delivery.mode!=='artifact'||!collectors)return null;
+    const expected=count(collectors.expected),applied=count(collectors.applied);
+    const observed=count(delivery.observed_at),observedDate=observed===null?null:new Date(observed*1000);
+    const observation=observedDate&&Number.isFinite(observedDate.getTime())?'Uploads checked '+observedDate.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'})+' UTC.':'Upload status has not been checked yet.';
+    const metrics=[['Uploads detected',number(collectors.received)],['Waiting to save',number(collectors.queued)],
+      ['Partly saved',number(collectors.applying)],['Saved',number(collectors.applied)]];
+    const rankings=delivery.ranking_result;
+    let rankingNote='';
+    if(rankings){
+      rankingNote=count(rankings.applied)===1?'Ranking results saved.':count(rankings.applying)>0?'Ranking results partly saved.':
+        count(rankings.received)>0?'Ranking results received; waiting to save.':'Ranking results not received yet.';
+      if(count(rankings.received)===null&&count(rankings.applied)!==1&&!(count(rankings.applying)>0))rankingNote='Ranking delivery status is not available yet.';
+    }
+    return {expected,metrics,observation,progress:expected>0&&applied!==null?{value:Math.min(applied,expected),max:expected}:null,
+      caption:number(applied)+' / '+number(expected)+' collector results saved',
+      waiting:count(collectors.awaiting_results)===null?'Waiting for the server to detect uploaded results.':
+        number(collectors.awaiting_results)+' collector results not detected yet.',rankingNote};
+  }
   function stageModel(provider, stage, paused) {
     const state = stageState(stage, paused);
-    const model = {state, label:{complete:'Completed',paused:'Paused',running:provider === 'index' ? 'Indexing' : 'Active stage',waiting:'Waiting'}[state],metrics:[],progress:null,run:null,deferred:0};
+    const model = {state, label:{complete:'Completed',paused:'Paused',running:provider === 'index' ? 'Indexing' : 'Active stage',waiting:'Waiting'}[state],metrics:[],progress:null,run:null,deferred:0,delivery:deliveryModel(stage)};
     if (provider === 'index') {
       model.metrics.push(['Pending index items',number(stage.pending_items)]);
       const work = count(stage.search_pending) > 0 ? 'Updating search' : count(stage.growth_pending) > 0 ? 'Updating install growth' : 'Checking completion';
@@ -26,10 +46,10 @@
     const discovery = stage.discovery || {}, refresh = stage.refresh || {};
     const done=count(discovery.pages_done),total=count(discovery.pages_total);
     if(total !== null && total > 0 && done !== null) model.progress={value:Math.min(done,total),max:total,caption:number(done)+' / '+number(total)};
-    model.metrics.push(['App identities processed',number(discovery.identities_processed)]);
+    model.metrics.push(['Discovery identities saved',number(discovery.identities_processed)]);
     model.metrics.push(['Refresh batches saved',number(refresh.batches_done)]);
-    model.metrics.push(['Batches in flight',number(refresh.batches_pending)]);
-    model.metrics.push(['Saved-game scan',refresh.scan_done ? 'Complete' : !count(refresh.ids_scanned) ? 'Not started' : 'In progress']);
+    model.metrics.push(['Refresh batches remaining',number(refresh.batches_pending)]);
+    model.metrics.push(['Refresh assignments',refresh.scan_done ? 'Ready' : !count(refresh.ids_scanned) ? 'Not prepared' : 'Preparing']);
     model.deferred=count(stage.deferred_observations)||0;
     if(provider === 'steam') {
       const rankings=stage.rankings||{};
@@ -38,7 +58,7 @@
     model.run=safeRunUrl(stage.run && stage.run.url);
     return model;
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports={safeRunUrl,stageModel,stageState};
+  if (typeof module !== 'undefined' && module.exports) module.exports={safeRunUrl,stageModel,stageState,deliveryModel};
   if (typeof document === 'undefined') return;
   const byId=id=>document.getElementById(id);
   if(!byId('pipeline-title')) return;
@@ -56,7 +76,7 @@
     let label=data.paused?'Paused':cycle&&!['done','superseded'].includes(cycle.state)?'Cycle active':'Ready for next cycle';
     if(!data.paused&&['retry_backoff','awaiting_dispatch_visibility','awaiting_dispatch_registration'].includes(controller.state)){state='waiting';label=controller.state==='retry_backoff'?'Retry scheduled':'Dispatch pending';}
     const retrying=['retrying_failed_jobs','awaiting_retry_acknowledgement'].includes(controller.retry_state);
-    const controllerNote=controller.state==='import_error'?'The server could not apply an uploaded result. Saved progress is retained; it will retry on the next check.':retrying?'Retrying failed GitHub jobs. Successful results and saved database progress are retained.':controller.state==='importing'?'Applying uploaded worker results. '+number(controller.waiting_artifacts||0)+' uploaded results remain in the queue. Collectors can continue independently.':controller.state==='awaiting_plan'?'Waiting for GitHub to publish the collection plan.':controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'';
+    const controllerNote=controller.state==='import_error'?'The server could not apply an uploaded result. Saved progress is retained; it will retry on the next check.':retrying?'Retrying failed GitHub jobs. Successful results and saved database progress are retained.':controller.state==='importing'?'The server is saving received results. Collectors continue independently; catalog totals below increase as results are saved.':controller.state==='awaiting_plan'?'Waiting for GitHub to publish the collection plan.':controller.state==='retry_backoff'?'The last GitHub run did not finish successfully. The server will retry from saved checkpoints.':controller.state==='unavailable'?'The host status report is unavailable. The database checkpoints below are still shown; check the linked GitHub run for its current outcome.':'';
     notice(byId('pipeline-controller-note'),data.paused?'':controllerNote);
     const badge=byId('pipeline-state');badge.dataset.state=state;text(badge,label);
     byId('pipeline-cycle').textContent=cycle?'Cycle '+number(cycle.id):'No cycle started yet';
@@ -65,9 +85,20 @@
       const stage=data.stages[provider]||{state:'pending'},model=stageModel(provider,stage,data.paused),node=byId('pipeline-'+provider);
       node.dataset.state=model.state;node.querySelector('.pipeline-stage-status').textContent=model.label;metrics(node.querySelector('.pipeline-metrics'),model.metrics);
       if(provider!=='index'){
-        const bar=node.querySelector('progress'),caption=node.querySelector('.pipeline-progress-caption');
-        bar.hidden=!model.progress;if(model.progress){bar.max=model.progress.max;bar.value=model.progress.value;caption.textContent=model.progress.caption;}else caption.textContent=stage.state==='done'?'Complete':'Not started';
-        const deferred=node.querySelector('.pipeline-deferred');deferred.hidden=!model.deferred;deferred.textContent=model.deferred?number(model.deferred)+' observations need another check. Saved game values are preserved.':'';
+        const delivery=node.querySelector('.pipeline-delivery');delivery.hidden=!model.delivery;
+        if(model.delivery){
+          text(delivery.querySelector('.pipeline-collectors-count'),number(model.delivery.expected)+' collectors');
+          metrics(delivery.querySelector('.pipeline-delivery-metrics'),model.delivery.metrics);
+          const saved=delivery.querySelector('progress');saved.hidden=!model.delivery.progress;
+          if(model.delivery.progress){saved.max=model.delivery.progress.max;saved.value=model.delivery.progress.value;}
+          text(delivery.querySelector('.pipeline-delivery-caption'),model.delivery.caption);
+          text(delivery.querySelector('.pipeline-delivery-waiting'),model.delivery.waiting);
+          text(delivery.querySelector('.pipeline-delivery-help'),model.delivery.observation+' Catalog totals below change only as results are saved.');
+          const ranking=delivery.querySelector('.pipeline-ranking-delivery');ranking.hidden=!model.delivery.rankingNote;text(ranking,model.delivery.rankingNote);
+        }
+        const bar=node.querySelector('.pipeline-progress progress'),caption=node.querySelector('.pipeline-progress-caption');
+        bar.hidden=!model.progress;if(model.progress){bar.max=model.progress.max;bar.value=model.progress.value;caption.textContent=model.progress.caption;}else caption.textContent=stage.state==='done'?'Complete':stage.state==='running'?'Awaiting saved results':'Not started';
+        const deferred=node.querySelector('.pipeline-deferred');deferred.hidden=!model.deferred;deferred.textContent=model.deferred?number(model.deferred)+' observations could not be refreshed. Previous values are kept for a later check.':'';
         const run=node.querySelector('.pipeline-run');
         // Keep the same link node while polling so keyboard focus is not discarded.
         if(run.dataset.url!==(model.run||'')){run.dataset.url=model.run||'';run.replaceChildren();if(model.run){const link=document.createElement('a');link.className='pipeline-link';link.href=model.run;link.target='_blank';link.rel='noopener noreferrer';link.textContent='View GitHub run ↗';run.append(link);}}
