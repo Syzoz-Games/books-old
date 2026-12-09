@@ -197,7 +197,7 @@ def publish_directory(destination,extract,required):
         finally:os.close(descriptor)
 
 
-def consume(root,cycle,provider,observed,control,github,seconds=45,repair=None):
+def consume(root,cycle,provider,observed,control,github,seconds=180,repair=None):
     directory=root/f'{cycle}-{provider}';directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     cleanup_orphan_temporaries(directory)
     artifacts=github.artifacts(observed['id'])
@@ -292,9 +292,10 @@ def consume(root,cycle,provider,observed,control,github,seconds=45,repair=None):
         atomic_json(active_file,{'slot':slot})
         # The PHP importer verifies the complete command-file checksum before
         # applying any mutation, including cached/replayed artifacts.
+        import_seconds=max(1,min(160,int(deadline-time.monotonic())))
         result=control({'action':'import','cycle':cycle,'provider':provider,'slot':slot,'input_hash':input_hash,
                         'result_hash':metadata['sha256'],'file':str(payload/'commands.jsonl'),
-                        'commands':metadata['commands'],'seconds':max(1,min(40,int(deadline-time.monotonic())))},artifact=True)
+                        'commands':metadata['commands'],'seconds':import_seconds},artifact=True,timeout=import_seconds+15)
         if result['state']=='done':
             # SQL is authoritative; deleting cache is safe even after a crash.
             shutil.rmtree(queue);applied.append(slot)
