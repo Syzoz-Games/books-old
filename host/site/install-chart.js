@@ -3,13 +3,15 @@ function chartObservationTotal(point){return point.total??point.total_installs;}
 function installChartSeries(history,days,now=Date.now(),mode='daily'){
  const day=86400000,end=now,start=end-days*day;
  const observations=(history?.points||[]).map(p=>({...p,total_installs:chartObservationTotal(p)})).filter(p=>Number.isSafeInteger(p.observed_at)&&p.observed_at>0&&p.observed_at*1000<=end&&Number.isSafeInteger(p.total_installs)&&p.total_installs>=0);
- const points=[...new Map(observations.map(p=>[p.observed_at,p])).values()].sort((a,b)=>a.observed_at-b.observed_at);
+ const ordered=[...new Map(observations.map(p=>[p.observed_at,p])).values()].sort((a,b)=>a.observed_at-b.observed_at);
  const growth=mode==='daily';
+ // Daily estimates use the latest real reading per UTC day. Keep raw readings in Total mode.
+ const points=growth?[...new Map(ordered.map(p=>[Math.floor(p.observed_at/86400),p])).values()]:ordered;
  return {growth,latest:points.at(-1)||null,points:points.flatMap((p,i)=>{
   const at=p.observed_at*1000;if(at<start||at>end)return [];
   const candidate=points[i-1],sourceChanged=!!candidate&&(p.source??null)!==(candidate.source??null),prev=sourceChanged?null:candidate,elapsed=prev?(p.observed_at-prev.observed_at)/86400:0;
   const change=prev?p.total_installs-prev.total_installs:null;
-  return [{date:new Date(at),total:p.total_installs,value:growth?(elapsed>0&&change>=0?change/elapsed:null):p.total_installs,interval:elapsed,baseline:growth&&!prev,revised:change!==null&&change<0,sourceChanged}];
+  return [{date:new Date(at),total:p.total_installs,value:growth?(elapsed>0&&change>=0?change/elapsed:null):p.total_installs,interval:elapsed,gap:!!candidate&&Math.floor(p.observed_at/86400)-Math.floor(candidate.observed_at/86400)>1,baseline:growth&&!prev,revised:change!==null&&change<0,sourceChanged}];
  }),start,end};
 }
 // Baseline is an observation without a prior total, not a measured zero.
@@ -19,9 +21,9 @@ function installChartGeometry(series,start,end,min,max,width=360,height=104){
  let line='',baselineLine='',pen=false;
  points.forEach(([x,y],i)=>{
   if(y===null||series[i].baseline){pen=false;return;}
-  if(series[i].sourceChanged)pen=false;
+  if(series[i].sourceChanged||series[i].gap)pen=false;
   line+=(pen?'L':'M')+x+','+y;pen=true;
-  if(i>0&&series[i-1].baseline)baselineLine+='M'+points[i-1].join(',')+'L'+x+','+y;
+  if(i>0&&series[i-1].baseline&&!series[i].gap)baselineLine+='M'+points[i-1].join(',')+'L'+x+','+y;
  });
  return {points,line,baselineLine};
 }
@@ -60,7 +62,8 @@ function chartObservationNote(point,players=false,growth=true){
  if(point.sourceChanged)return 'Source changed · new baseline · UTC';
  if(point.baseline)return 'Baseline · daily change unavailable';
  if(point.revised)return growth?'Total revised; growth unavailable':'Reported total revised · UTC';
- if(!growth)return 'Cumulative total · UTC';
+ if(!growth)return point.gap?'Cumulative total · missing days before this reading · UTC':'Cumulative total · UTC';
+ if(point.gap)return 'Missing daily readings · interval average over '+Number(point.interval.toFixed(2))+' days · UTC';
  if(point.interval>0)return 'Average over '+(point.interval<1?Number((point.interval*24).toFixed(2))+' hours':Number(point.interval.toFixed(2))+' days')+' · UTC';
  return 'Daily change unavailable';
 }
@@ -117,7 +120,7 @@ function mountInstallChart(root,history={points:[]}){
   const peak=series.reduce((peak,p)=>Math.max(peak,p.value??0),1),step=10**Math.floor(Math.log10(peak));max=Math.ceil(peak/step)*step;min=0;if(players||!data.growth){const measured=series.filter(p=>p.value!==null).map(p=>p.value);if(measured.length){const low=measured.reduce((a,b)=>Math.min(a,b)),high=measured.reduce((a,b)=>Math.max(a,b)),spread=Math.max(1,high-low,high*.05),unit=10**Math.floor(Math.log10(spread));min=Math.max(0,Math.floor((low-spread*.15)/unit)*unit);max=Math.ceil((high+spread*.15)/unit)*unit;if(max<=min)max=min+unit;}}
   geometry=installChartGeometry(series,data.start,data.end,min,max,chartWidth,chartHeight);const pts=geometry.points,line=geometry.line,bottom=chartHeight-26,right=chartWidth-8;
   const compact=n=>new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(n),axis=d=>new Intl.DateTimeFormat(undefined,players&&data.end-data.start<3*86400000?{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'UTC'}:{month:'short',day:'numeric',timeZone:'UTC'}).format(d);
-  plot.innerHTML=`<svg viewBox="0 0 ${chartWidth} ${chartHeight}" role="slider" tabindex="0" aria-label="${players?'Player':reviews?'Review':'Install'} history. Use arrow keys to explore observations" aria-valuemin="1" aria-valuemax="${series.length}" aria-valuenow="${series.length}" data-start="${data.start}" data-end="${data.end}" data-growth="${data.growth}">${[14,(14+bottom)/2,bottom].map((y,i)=>`<line x1="36" x2="${right}" y1="${y}" y2="${y}"/><text x="0" y="${y+3}">${compact(max-(max-min)*i/2)}</text>`).join('')}<path class="install-line" d="${line}" fill="none"/>${geometry.baselineLine?`<path class="install-baseline-line" d="${geometry.baselineLine}" fill="none"/>`:''}${pts.map((p,i)=>p[1]===null?'':`<circle class="${series[i].baseline?'install-baseline':'install-observation'}" cx="${p[0]}" cy="${p[1]}" r="${series[i].baseline?3.8:data.growth?2.7:4.5}"/>`).join('')}${!data.growth&&series.length===1&&series[0].value!==null?`<text class="first-snapshot-value" x="${pts[0][0]-8}" y="${Math.min(bottom-8,pts[0][1]+18)}" text-anchor="end">${compact(series[0].total)}</text>`:''}<g class="chart-cursor" display="none"><rect y="8" width="18" height="${bottom-8}"/><line y1="8" y2="${bottom}"/><circle r="5"/></g><text x="36" y="${chartHeight-4}">${axis(data.start)}</text><text x="${right}" y="${chartHeight-4}" text-anchor="end">${axis(data.end)}</text></svg><div class="install-tooltip" hidden><time></time><span><i></i><b class="tooltip-label"></b><strong></strong></span><small></small></div>${players?'<p class="install-history-note"></p>':series.some(p=>p.baseline)?'<p class="install-history-note">Hollow marker: baseline total, not zero daily '+(reviews?'reviews':estimated?'owners':'installs')+'.</p>':!data.growth?'<p class="install-history-note">Recorded lifetime totals · only saved observations are shown.</p>':''}`;
+  plot.innerHTML=`<svg viewBox="0 0 ${chartWidth} ${chartHeight}" role="slider" tabindex="0" aria-label="${players?'Player':reviews?'Review':'Install'} history. Use arrow keys to explore observations" aria-valuemin="1" aria-valuemax="${series.length}" aria-valuenow="${series.length}" data-start="${data.start}" data-end="${data.end}" data-growth="${data.growth}">${[14,(14+bottom)/2,bottom].map((y,i)=>`<line x1="36" x2="${right}" y1="${y}" y2="${y}"/><text x="0" y="${y+3}">${compact(max-(max-min)*i/2)}</text>`).join('')}<path class="install-line" d="${line}" fill="none"/>${geometry.baselineLine?`<path class="install-baseline-line" d="${geometry.baselineLine}" fill="none"/>`:''}${pts.map((p,i)=>p[1]===null?'':`<circle class="${series[i].baseline?'install-baseline':'install-observation'}" cx="${p[0]}" cy="${p[1]}" r="${series[i].baseline?3.8:data.growth?2.7:4.5}"/>`).join('')}${!data.growth&&series.length===1&&series[0].value!==null?`<text class="first-snapshot-value" x="${pts[0][0]-8}" y="${Math.min(bottom-8,pts[0][1]+18)}" text-anchor="end">${compact(series[0].total)}</text>`:''}<g class="chart-cursor" display="none"><rect y="8" width="18" height="${bottom-8}"/><line y1="8" y2="${bottom}"/><circle r="5"/></g><text x="36" y="${chartHeight-4}">${axis(data.start)}</text><text x="${right}" y="${chartHeight-4}" text-anchor="end">${axis(data.end)}</text></svg><div class="install-tooltip" hidden><time></time><span><i></i><b class="tooltip-label"></b><strong></strong></span><small></small></div>${players?'<p class="install-history-note"></p>':series.some(p=>p.gap)?'<p class="install-history-note">Gaps are missing readings. Rates across gaps are interval averages, not daily measurements.</p>':series.some(p=>p.baseline)?'<p class="install-history-note">Hollow marker: baseline total, not zero daily '+(reviews?'reviews':estimated?'owners':'installs')+'.</p>':!data.growth?'<p class="install-history-note">Recorded lifetime totals · only saved observations are shown.</p>':''}`;
   if(players)plot.querySelector('.install-history-note').textContent=history.points.length===1?'One saved observation · more uploads will build the trend.':data.grouped?'Concurrent players · bucket peaks · UTC':series.length+' saved observations · available coverage shown · UTC';
   const svg=plot.querySelector('svg');interactionCleanup=bindChartInteraction(svg,pts,chartWidth,{select,hide,getIndex:()=>index});
   if(restoreFocus)svg.focus({preventScroll:true});else if(restoreTooltip)select(index);
