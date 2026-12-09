@@ -29,9 +29,9 @@ def select_checkpoint(artifacts, cycle, provider, slot):
     return None
 
 
-def list_artifacts():
+def list_artifacts(run=None):
     repository = os.environ['GITHUB_REPOSITORY']
-    run = os.environ['GITHUB_RUN_ID']
+    run = os.environ['GITHUB_RUN_ID'] if run is None else str(run)
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository) or not re.fullmatch(r'[1-9][0-9]*', run):
         raise ValueError('Invalid GitHub run identity')
     endpoint = f'/repos/{repository}/actions/runs/{run}/artifacts?per_page=100'
@@ -92,9 +92,10 @@ def restore_completed_result(cycle,provider,slot,destination='result.enc'):
     return download_artifact(repository,matches[0]['id'],destination,'result.enc')
 
 
-def restore_plan(cycle, provider, destination='.'):
+def restore_plan(cycle, provider, destination='.', origin=None):
     """Reuse exact published plan bytes after a prepare upload/reply failure."""
-    repository, artifacts = list_artifacts()
+    repository, artifacts = list_artifacts(origin['run_id']) if origin else list_artifacts()
+    expected=origin or {'run_id':os.environ['GITHUB_RUN_ID'],'sha':os.environ['GITHUB_SHA'],'attempt':int(os.environ['GITHUB_RUN_ATTEMPT'])}
     matches = [a for a in artifacts if a.get('name') == f'catalog-plan-{cycle}-{provider}']
     if not matches:
         return False
@@ -118,9 +119,9 @@ def restore_plan(cycle, provider, destination='.'):
             data={entry.filename:incoming.read(entry) for entry in entries}
         plan=json.loads(data['pipeline-plan.json']);g=plan.get('github',{})
         if (plan.get('cycle')!=cycle or plan.get('provider')!=provider or plan.get('workers')!=60 or
-                plan.get('delivery')!='artifact-v1' or g.get('run_id')!=os.environ['GITHUB_RUN_ID'] or
-                g.get('sha')!=os.environ['GITHUB_SHA'] or type(g.get('attempt')) is not int or
-                not 1<=g['attempt']<=int(os.environ['GITHUB_RUN_ATTEMPT'])):
+                plan.get('delivery')!='artifact-v1' or g.get('run_id')!=expected['run_id'] or
+                g.get('sha')!=expected['sha'] or type(g.get('attempt')) is not int or
+                not 1<=g['attempt']<=expected['attempt']):
             raise ValueError('Published plan provenance mismatch')
         # Validate every member before replacing anything. Preserve original
         # bytes: the host and checkpoints bind to their exact SHA256.

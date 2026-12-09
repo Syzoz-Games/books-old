@@ -1,0 +1,138 @@
+name: Catalog artifact repair
+run-name: Catalog repair · cycle ${{ inputs.cycle }} · ${{ inputs.provider }} · origin ${{ inputs.origin_run }}
+on:
+  workflow_dispatch:
+    inputs:
+      cycle:
+        type: string
+        required: true
+      provider:
+        type: choice
+        options: [google_play, steam]
+        required: true
+      origin_run:
+        type: string
+        required: true
+      origin_sha:
+        type: string
+        required: true
+      input_tag:
+        type: string
+        required: true
+      slots:
+        description: Exact failed collector slots as JSON, for example [19,34,52]
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: catalog-repair-${{ inputs.cycle }}-${{ inputs.provider }}
+  cancel-in-progress: false
+env:
+  PIPELINE_CYCLE: ${{ inputs.cycle }}
+  PROVIDER: ${{ inputs.provider }}
+  ORIGIN_RUN: ${{ inputs.origin_run }}
+  ORIGIN_SHA: ${{ inputs.origin_sha }}
+  INPUT_TAG: ${{ inputs.input_tag }}
+  REPAIR_SLOTS: ${{ inputs.slots }}
+  STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
+  GH_TOKEN: ${{ github.token }}
+  PLAY_REQUEST_PARALLELISM: '50'
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      slots: ${{ steps.slots.outputs.slots }}
+    steps:
+      - id: slots
+        run: |
+          python - <<'PYTHON'
+          import json,os,re
+          slots=json.loads(os.environ['REPAIR_SLOTS'])
+          assert isinstance(slots,list) and 0<len(slots)<=60
+          assert all(type(s) is int and 0<=s<60 for s in slots) and len(set(slots))==len(slots)
+          assert re.fullmatch(r'[1-9][0-9]*',os.environ['PIPELINE_CYCLE'])
+          assert os.environ['INPUT_TAG']==f"catalog-input-{os.environ['PIPELINE_CYCLE']}-{os.environ['PROVIDER']}"
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('slots='+json.dumps(sorted(slots))+'\n')
+          PYTHON
+  workers:
+    name: ${{ inputs.provider }} repair collector ${{ matrix.worker }}
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 60
+      matrix:
+        worker: ${{ fromJSON(needs.validate.outputs.slots) }}
+    env:
+      WORKER_SLOT: ${{ matrix.worker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7 -r requirements.txt
+      - name: Restore original plan and saved collection journal
+        run: python -m catalog_pipeline.artifact_repair --cycle "$PIPELINE_CYCLE" --provider "$PROVIDER" --origin-run "$ORIGIN_RUN" --origin-sha "$ORIGIN_SHA" --slot "$WORKER_SLOT"
+      - name: Download unchanged original assignments
+        run: |
+          gh release download "$INPUT_TAG" --pattern "slot-$WORKER_SLOT.enc" --pattern known.enc
+          python -m catalog_pipeline.artifact_jobs decrypt-inputs --provider "$PROVIDER" --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT"
+      - name: Resume with corrected code
+        run: python -m catalog_pipeline.artifact_jobs work --provider "$PROVIDER" --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 19800
+      - name: Preserve repair checkpoint
+        if: always() && hashFiles('result-restored') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-checkpoint-${{ inputs.cycle }}-${{ inputs.provider }}-${{ matrix.worker }}-attempt-${{ github.run_attempt }}
+          path: checkpoint.enc
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: false
+      - name: Deliver repaired ranking partition
+        if: success() && inputs.provider == 'steam' && hashFiles('result-restored') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-ranking-part-${{ inputs.cycle }}-steam-${{ matrix.worker }}
+          path: ranking.enc
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      - name: Deliver repaired result
+        if: success() && hashFiles('result-restored') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-result-${{ inputs.cycle }}-${{ inputs.provider }}-${{ matrix.worker }}
+          path: result.enc
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false
+  rankings:
+    if: inputs.provider == 'steam'
+    needs: [validate, workers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.7
+      - name: Restore original ranking plan
+        run: python -m catalog_pipeline.artifact_repair --cycle "$PIPELINE_CYCLE" --provider steam --origin-run "$ORIGIN_RUN" --origin-sha "$ORIGIN_SHA"
+      - name: Merge original and repaired partitions
+        run: |
+          python -m catalog_pipeline.artifact_repair --cycle "$PIPELINE_CYCLE" --provider steam --origin-run "$ORIGIN_RUN" --origin-sha "$ORIGIN_SHA" --ranking-slots "$REPAIR_SLOTS"
+          gh release download "$INPUT_TAG" --pattern slot-0.enc --pattern known.enc
+          python -m catalog_pipeline.artifact_jobs decrypt-inputs --provider steam --cycle "$PIPELINE_CYCLE" --slot 0
+          python -m catalog_pipeline.artifact_jobs rankings --provider steam --cycle "$PIPELINE_CYCLE"
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('result-restored') == ''
+        with:
+          name: catalog-rankings-${{ inputs.cycle }}-steam
+          path: result.enc
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false

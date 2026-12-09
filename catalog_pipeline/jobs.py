@@ -94,6 +94,9 @@ def prepare(cycle, provider):
 def read_plan(cycle, provider):
     plan = json.loads(PLAN.read_text())
     current = provenance();saved = plan.get('github')
+    if os.environ.get('CATALOG_REPAIR_ORIGIN_FILE'):
+        from .artifact_repair import read_origin
+        current=read_origin(cycle,provider)['github']
     if plan.get('cycle') != cycle or plan.get('provider') != provider or plan.get('workers') != WORKERS or not isinstance(saved, dict) or saved.get('run_id') != current['run_id'] or saved.get('sha') != current['sha'] or type(saved.get('attempt')) is not int or not 1 <= saved['attempt'] <= current['attempt']:
         raise ValueError('Plan belongs to another run')
     plan['tags'] = {int(k): v for k, v in plan.get('tags', {}).items()}
