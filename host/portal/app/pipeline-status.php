@@ -17,6 +17,58 @@ function management_pipeline_controller_report(string $root):array {
     return $out;
 }
 
+/** At most 122 operational rows, using the (cycle_id,provider,slot) primary key.
+ * A reserved refresh batch is not a running collector or a received upload.
+ */
+function management_pipeline_missing_optional_table(PDO $db,PDOException $error,string $table):bool {
+    if(($error->errorInfo[0]??null)==='42S02'||($error->errorInfo[1]??null)===1146)return true;
+    return $db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'&&str_contains($error->getMessage(),'no such table: '.$table);
+}
+function management_pipeline_artifact_delivery(PDO $db,int $cycle):array {
+    try{
+        // Read the scan marker and its receipts in one statement: a concurrent
+        // scan commit must not pair a new marker with the previous receipt set.
+        $q=$db->prepare('SELECT s.provider,s.slot,s.state,s.artifact_id,s.updated_at,o.checked_at AS observed_at FROM pipeline_artifact_slots s LEFT JOIN pipeline_artifact_observations o ON o.cycle_id=s.cycle_id AND o.provider=s.provider WHERE s.cycle_id=? ORDER BY s.provider,s.slot');
+        $q->execute([$cycle]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+    }catch(PDOException $error){
+        // The status page remains available on installations predating delivery.
+        if(!management_pipeline_missing_optional_table($db,$error,'pipeline_artifact_slots')&&!management_pipeline_missing_optional_table($db,$error,'pipeline_artifact_observations'))throw $error;
+        try{
+            $q=$db->prepare('SELECT provider,slot,state,artifact_id,updated_at FROM pipeline_artifact_slots WHERE cycle_id=? ORDER BY provider,slot');
+            $q->execute([$cycle]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        }catch(PDOException $missingSlots){
+            if(!management_pipeline_missing_optional_table($db,$missingSlots,'pipeline_artifact_slots'))throw $missingSlots;
+            return [];
+        }
+    }
+    if(!$rows)return [];
+    $counter=static fn(int $expected):array=>['expected'=>$expected,'assigned'=>0,'received'=>0,'queued'=>0,'applying'=>0,'applied'=>0,'awaiting_results'=>0];
+    $out=[];
+    foreach(['google_play','steam'] as $provider)$out[$provider]=['mode'=>'artifact','receipts_observed'=>false,'observed_at'=>null,'collectors'=>$counter(60),'ranking_result'=>$provider==='steam'?$counter(1):null,'last_activity_at'=>null];
+    foreach($rows as $row){
+        $provider=$row['provider'];$slot=(int)$row['slot'];$state=$row['state'];
+        if(!isset($out[$provider])||$slot<0||$slot>60||($slot===60&&$provider!=='steam')||!in_array($state,['pending','applying','done'],true))throw new RuntimeException('Unknown artifact delivery state');
+        $delivery=&$out[$provider];$counts=&$delivery[$slot===60?'ranking_result':'collectors'];$counts['assigned']++;
+        if((int)($row['observed_at']??0)>0){$delivery['receipts_observed']=true;$delivery['observed_at']=(int)$row['observed_at'];}
+        $received=$row['artifact_id']!==null||in_array($state,['applying','done'],true);
+        if($received)$counts['received']++;
+        if($state==='done')$counts['applied']++;
+        elseif($state==='applying')$counts['applying']++;
+        elseif($received)$counts['queued']++;
+        else $counts['awaiting_results']++;
+        $delivery['last_activity_at']=max($delivery['last_activity_at']??0,(int)$row['updated_at']);
+        unset($counts,$delivery);
+    }
+    foreach($out as &$delivery){
+        if(!$delivery['receipts_observed'])foreach(['collectors','ranking_result'] as $kind){
+            if($delivery[$kind]===null)continue;
+            foreach(['received','queued','awaiting_results'] as $key)$delivery[$kind][$key]=null;
+        }
+    }
+    unset($delivery);
+    return $out;
+}
+
 /** Indexed, cycle-scoped aggregates. This function never starts work or reads game documents. */
 function management_pipeline_status(PDO $db,?array $controller=null):array {
     $fetch=function(string $sql,array $params=[] )use($db):array{$q=$db->prepare($sql);$q->execute($params);return $q->fetchAll(PDO::FETCH_ASSOC);};
@@ -30,11 +82,13 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     $result=['schema'=>2,'checked_at'=>time(),'paused'=>(bool)$control['paused'],'active_cycle'=>$active,'cycle'=>$cycle,'stage_order'=>['google_play','steam','index'],'stages'=>[],'controller'=>$controller??['state'=>'unknown','last_checked_at'=>null]];
     foreach(['google_play','steam'] as $provider){
         $result['stages'][$provider]=['state'=>'pending','workers'=>60,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
+        $result['stages'][$provider]['delivery']=['mode'=>'legacy','receipts_observed'=>false,'observed_at'=>null,'collectors'=>null,'ranking_result'=>null,'last_activity_at'=>null];
     }
     $result['stages']['steam']['rankings']=['completed'=>0,'total'=>3];
     $result['stages']['index']=['state'=>'pending','pending_items'=>null,'search_pending'=>null,'growth_pending'=>null,'captured_at'=>null,'completed_at'=>null];
     if(!$cycle)return $result;
     $id=$cycle['id'];$position=array_search($cycle['state'],['play','steam','index','done'],true);
+    foreach(management_pipeline_artifact_delivery($db,$id) as $provider=>$delivery)$result['stages'][$provider]['delivery']=$delivery;
     foreach(['google_play','steam','index'] as $i=>$provider)$result['stages'][$provider]['state']=$position>$i?'done':($position===$i?'running':'pending');
     foreach($fetch('SELECT provider,scan_done,cursor_id,max_game_id FROM pipeline_stages WHERE cycle_id=?',[$id]) as $row){
         if(!isset($result['stages'][$row['provider']]['refresh']))continue;
