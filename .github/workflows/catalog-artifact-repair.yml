@@ -63,7 +63,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      max-parallel: 30
+      max-parallel: 20
       matrix:
         worker: ${{ fromJSON(needs.validate.outputs.slots) }}
     env:
