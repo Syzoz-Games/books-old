@@ -217,7 +217,7 @@ def main():
         except BlockingIOError:
             print(json.dumps({'state': 'busy'}));return
         settings_path = root/'pipeline-settings.json'
-        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {'repository': 'Syzoz-Games/books-old', 'ref': 'main'}
+        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {'repository': 'syzozpro/books-old', 'ref': 'main'}
         private = json.loads((root.parent/'apkpure-catalog/play-history-control-private.json').read_text())
         github = GitHub(private['dispatch_token'], settings['repository'])
         def control(request):

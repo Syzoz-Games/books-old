@@ -457,7 +457,7 @@ def main():
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:print('{"state":"busy"}');return
         settings_path=root/'pipeline-settings.json'
-        settings=json.loads(settings_path.read_text()) if settings_path.exists() else {'repository':'Syzoz-Games/books-old','ref':'main'}
+        settings=json.loads(settings_path.read_text()) if settings_path.exists() else {'repository':'syzozpro/books-old','ref':'main'}
         private=json.loads((root.parent/'apkpure-catalog/play-history-control-private.json').read_text())
         sync=json.loads((root.parent/'steam-catalog/private.json').read_text())
         os.environ['STEAM_SYNC_TOKEN']=sync['upload_token']

@@ -109,7 +109,7 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     foreach($fetch('SELECT provider,expected_sha,run_id,run_attempt,dispatched_at FROM pipeline_runs WHERE cycle_id=?',[$id]) as $row){
         if(!isset($result['stages'][$row['provider']]['workers']))continue;
         $run=is_string($row['run_id'])&&preg_match('/^[1-9][0-9]{0,29}$/D',$row['run_id'])?$row['run_id']:null;
-        $result['stages'][$row['provider']]['run']=['id'=>$run,'attempt'=>(int)$row['run_attempt'],'url'=>$run===null?null:'https://github.com/Syzoz-Games/books-old/actions/runs/'.$run,'sha'=>$row['expected_sha'],'dispatched_at'=>(int)$row['dispatched_at']];
+        $result['stages'][$row['provider']]['run']=['id'=>$run,'attempt'=>(int)$row['run_attempt'],'url'=>$run===null?null:'https://github.com/syzozpro/books-old/actions/runs/'.$run,'sha'=>$row['expected_sha'],'dispatched_at'=>(int)$row['dispatched_at']];
     }
     $result['stages']['steam']['rankings']['completed']=(int)($fetch('SELECT COUNT(*) n FROM pipeline_ranking_receipts WHERE cycle_id=?',[$id])[0]['n']??0);
     $index=$fetch('SELECT state,captured_at,completed_at FROM pipeline_index_runs WHERE cycle_id=?',[$id])[0]??null;
