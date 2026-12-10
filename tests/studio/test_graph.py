@@ -23,6 +23,20 @@ class StudioTests(unittest.TestCase):
    sql,args,final,_=compile_plan(p,100,'mariadb');db=sqlite3.connect(':memory:')
    db.executescript('CREATE TABLE catalog_a(id INTEGER,position INTEGER);INSERT INTO catalog_a VALUES(1,1),(2,2),(3,3);CREATE TABLE catalog_b(id INTEGER,position INTEGER);INSERT INTO catalog_b VALUES(2,1),(1,2);')
    self.assertEqual([r[0] for r in db.execute(sql+' SELECT id FROM '+final+' ORDER BY position',args)],expected)
+ def test_merge_deduplicates_and_balances_branches(self):
+  p=plan([node('a','catalog'),node('b','catalog'),node('merged','merge')],[['a','merged'],['b','merged'],['merged','out']])
+  sql,args,final,_=compile_plan(p,100,'mariadb');db=sqlite3.connect(':memory:')
+  db.executescript('CREATE TABLE catalog_a(id INTEGER,position INTEGER);INSERT INTO catalog_a VALUES(1,1),(2,2);CREATE TABLE catalog_b(id INTEGER,position INTEGER);INSERT INTO catalog_b VALUES(3,1),(1,2),(4,3);')
+  self.assertEqual([r[0] for r in db.execute(sql+' SELECT id FROM '+final+' ORDER BY position',args)],[1,3,2,4])
+  p['nodes'][2]['options']['mode']='priority'
+  sql,args,final,_=compile_plan(p,100,'mariadb')
+  self.assertEqual([r[0] for r in db.execute(sql+' SELECT id FROM '+final+' ORDER BY position',args)],[1,2,3,4])
+ def test_groups_do_not_change_analysis_signature(self):
+  p=plan([node('a','catalog')],[['a','out']]);before=entry.compile_request({'plan':p,'now':100})['signature']
+  p['groups']=[dict(id='group_1',name='Steam',color='#83b4ff',members=['a'])]
+  self.assertEqual(before,entry.compile_request({'plan':p,'now':100})['signature'])
+ def test_empty_merge_rejected(self):
+  with self.assertRaises(ValueError):validate(plan([node('a','merge')],[['a','out']]))
  def test_all_orders(self):
   for order in ORDERS:
    r=catalog_request('sort',{'order':order});self.assertEqual(r['order'],order)

@@ -4,7 +4,7 @@ import re
 from datetime import date
 SOURCE_TYPES = {'wishlists','installs','sales','releases','growth','newest','most_rated'}
 CATALOG_TYPES = {'catalog','platform','country','availability','engine','date_range','catalog_category','sort'}
-FILTER_TYPES = {'release_filter','category','keywords','reviews','limit'} | (CATALOG_TYPES - {'catalog'})
+FILTER_TYPES = {'release_filter','category','keywords','reviews','limit','merge'} | (CATALOG_TYPES - {'catalog'})
 ORDERS = {'all','title','title_desc','created','oldest','upcoming','new_free','top_free','new_paid','top_paid','steam_wishlists','steam_new','steam_sales','installs_desc','installs_asc','rating_count_desc','rating_desc','rating_asc','growth','new_growth'}
 
 def validate_options(o):
@@ -59,7 +59,7 @@ def validate(plan):
             if o.get('state','recent') not in ('recent','upcoming','next','released'):raise ValueError('Invalid release window')
         if kind=='category' and (not isinstance(o.get('value',''),str) or len(o.get('value',''))>100):raise ValueError('Invalid category')
         if o.get('order','primary') not in ('primary','secondary') and kind not in CATALOG_TYPES:raise ValueError('Invalid ranking mode')
-        if kind=='output' and (o.get('mode','balanced') not in ('balanced','priority') or o.get('view','groups')!='groups'):raise ValueError('Invalid output settings')
+        if kind in ('output','merge') and (o.get('mode','balanced') not in ('balanced','priority') or o.get('view','groups')!='groups'):raise ValueError('Invalid output settings')
         if kind in CATALOG_TYPES:catalog_request(kind,o)
         nodes[id]=n
     outputs=[id for id,n in nodes.items() if n['type']=='output']

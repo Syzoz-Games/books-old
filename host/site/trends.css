@@ -1339,3 +1339,13 @@ dialog.tg-dialog:focus{outline:none}
 .tg-dialog .tg-delete-saved{flex:0 0 30px;display:grid;place-items:center;padding:5px;color:#efa9b6}
 .tg-delete-saved svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tg-dialog .tg-delete-saved:hover{background:#542d3a;border-color:#cf8295}
+
+/* Named canvas frames stay behind nodes and wires; controls remain compact. */
+.tg-groups{position:absolute;inset:0;pointer-events:none;z-index:0}
+.tg-group{position:absolute;border:1px solid var(--group-color);border-radius:9px;background:color-mix(in srgb,var(--group-color) 8%,transparent);box-sizing:border-box;pointer-events:none}
+.tg-group-head{height:32px;display:flex;align-items:center;gap:6px;padding:4px 7px;background:color-mix(in srgb,var(--group-color) 12%,#142234);border-radius:8px 8px 0 0;pointer-events:auto}
+.tg-group-head input:not([type=color]){min-width:0;flex:1;background:transparent;border:0;color:#edf4ff;font-family:inherit;font-size:12px;font-weight:600;line-height:20px;padding:0 4px;height:24px}
+.tg-group-head input[type=color]{width:23px;height:23px;padding:2px;border:1px solid #61758e;border-radius:4px;background:transparent;cursor:pointer}
+.tg-group-head button{width:24px;height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:#dceaff;cursor:pointer}
+.tg-group-head .tg-group-drag{cursor:grab;touch-action:none}
+.tg-group-head button:hover{background:#ffffff16}

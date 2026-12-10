@@ -114,9 +114,9 @@
       "group": "Catalog",
       "icon": "star",
       "color": "#d4adf2",
-      "description": "Rank games by rating or review count, highest first. Works on its own or reorders games from an earlier block. This ranks counts, not rating scores.",
+      "description": "Start a list ordered by rating or review count, highest first. This ranks counts, not rating scores. To reorder an existing branch, use Sort / ranking.",
       "kind": "source",
-      "acceptsInput": true
+      "acceptsInput": false
     },
     "catalog": {
       "label": "Catalog search",
@@ -189,6 +189,14 @@
       "description": "Apply any catalog ordering to this branch, including its eligibility rules. Steam ranking lists include only ranked Steam games; free and paid lists filter by price.",
       "color": "#8fdbc9",
       "acceptsInput": true
+    },
+    "merge": {
+      "label": "Merge",
+      "group": "Organize",
+      "icon": "layers",
+      "color": "#9bb8e0",
+      "kind": "filter",
+      "description": "Combine connected branches into one list. Duplicate games appear once. Inputs expand automatically as you connect branches."
     }
   },
   "catalogOrders": [

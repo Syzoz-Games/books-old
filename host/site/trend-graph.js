@@ -7,7 +7,7 @@
   "use strict";
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const options = (type) =>
-    ["catalog","platform","country","availability","engine","date_range","catalog_category","sort"].includes(type) ? {platform: type === "engine" ? "windows" : "all", order:"all", availability:"all", category:"game", engine:"", countries:"", from:"", to:"", q:""} : type === "keywords" ? {terms:[""],match:"any",field:"title"} : type === "output"
+    ["catalog","platform","country","availability","engine","date_range","catalog_category","sort"].includes(type) ? {platform: type === "engine" ? "windows" : "all", order:"all", availability:"all", category:"game", engine:"", countries:"", from:"", to:"", q:""} : type === "keywords" ? {terms:[""],match:"any",field:"title"} : ["output","merge"].includes(type)
       ? { mode: "balanced", view: "groups" }
       : type === "release_filter"
         ? { state: "recent", days: 90 }
@@ -85,6 +85,15 @@
       }
       nodes.set(n.id, n);
     }
+    if (graph.groups !== undefined) {
+      if (!Array.isArray(graph.groups) || graph.groups.length>24) throw Error("Use up to 24 groups.");
+      const groupIds=new Set(), members=new Set();
+      for(const group of graph.groups) {
+        if(!group || typeof group.id!=="string" || !/^[a-z][a-z0-9_]{0,39}$/.test(group.id) || groupIds.has(group.id) || typeof group.name!=="string" || group.name.length>80 || !/^#[a-f0-9]{6}$/i.test(group.color) || !Array.isArray(group.members) || !group.members.length) throw Error("Invalid group.");
+        groupIds.add(group.id);
+        for(const id of group.members){if(!nodes.has(id)||members.has(id))throw Error("Invalid group membership.");members.add(id);}
+      }
+    }
     const outputs = graph.nodes.filter((n) => n.type === "output");
     if (outputs.length !== 1)
       throw Error("Keep exactly one Trend results block.");
@@ -158,6 +167,7 @@
       ...g,
       nodes: g.nodes.filter((n) => n.id !== id),
       edges: g.edges.filter((e) => !e.includes(id)),
+      groups: (g.groups||[]).map(group=>({...group,members:group.members.filter(member=>member!==id)})).filter(group=>group.members.length),
     };
   }
   function newId(graph, type) {

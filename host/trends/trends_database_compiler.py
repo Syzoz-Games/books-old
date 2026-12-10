@@ -43,7 +43,7 @@ def compile_plan(plan,now,dialect="duckdb",selection_only=False,indexed_sources=
         return add(name,'select id,row_number() over(order by '+outer_ranked+') position from (select *,row_number() over(partition by id order by '+ranked+') occurrence from ('+union+') branches) occurrences where occurrence=1')
     for id in order:
         n=nodes[id];kind=n['type'];o=n.get('options',{});parents=inputs[id]
-        src=incoming(parents,'input_'+id,o.get('mode','balanced') if kind=='output' else 'balanced') if parents else None
+        src=incoming(parents,'input_'+id,o.get('mode','balanced') if kind in ('output','merge') else 'balanced') if parents else None
         missing='0';values=[]
         if kind in CATALOG_TYPES:
             seed='catalog_'+id
@@ -80,7 +80,7 @@ def compile_plan(plan,now,dialect="duckdb",selection_only=False,indexed_sources=
                 sql="select p.game_id id,p.position from trend_source_order p where p.source='"+kind+"'"
                 missing="(select missing_count from trend_source_state where source='"+kind+"')"
             if dialect=='duckdb' and not parents and kind not in ('newest','most_rated'):sql='select g.id,g.source_'+kind+' position from games g where g.source_'+kind+' is not null'
-        elif kind=='output':sql='select * from '+src
+        elif kind in ('output','merge'):sql='select * from '+src
         else:
             where='true'
             if kind=='limit':where='i.position<=?';values=[int(o.get('count',100))]

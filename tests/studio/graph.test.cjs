@@ -10,11 +10,11 @@ const removed=G.remove(g,g.nodes[3].id);assert.equal(removed.nodes.length,4);ass
 for(const type of Object.keys(schema.nodes)){const o=G.options(type);assert.equal(typeof o,'object')}
 console.log('Graph instance, cycle, isolation and removal checks passed');
 
-for (const type of ["wishlists","sales","releases","installs","growth","newest","catalog"]) {
+for (const type of ["wishlists","sales","releases","installs","growth","newest","catalog","most_rated"]) {
  const board=G.defaults(); board.nodes.push({id:"test_source",type,x:0,y:0,options:G.options(type)});
  assert.throws(()=>G.connect(board,"installs","test_source",schema),/only has an output/);
 }
-assert.equal(schema.nodes.most_rated.acceptsInput,true);
+assert.equal(schema.nodes.most_rated.acceptsInput,false);
 for(const template of G.templates()){
  G.validate(template.graph,schema);
  const arranged=G.arrange(template.graph,schema);
@@ -25,3 +25,13 @@ const base=G.defaults();const pasted=G.paste(base,{nodes:base.nodes.filter(n=>n.
 assert.equal(pasted.graph.nodes.length,5);assert.equal(new Set(pasted.graph.nodes.map(n=>n.id)).size,5);
 assert.equal(base.nodes.length,3);
 console.log('Template, arrangement and duplicate checks passed');
+
+const grouped=G.defaults();grouped.groups=[{id:"group_1",name:"Steam + Mobile",color:"#83b4ff",members:["wishlists","installs"]}];
+G.validate(grouped,schema);
+const once=G.remove(grouped,"wishlists");assert.deepEqual(once.groups[0].members,["installs"]);
+assert.deepEqual(G.remove(once,"installs").groups,[]);
+const bad=G.clone(grouped);bad.groups[0].color="url(bad)";assert.throws(()=>G.validate(bad,schema),/Invalid group/);
+const merged=G.defaults();merged.nodes.push({id:"merge_1",type:"merge",x:300,y:100,options:G.options("merge")});
+let m=G.connect(merged,"wishlists","merge_1",schema);m=G.connect(m,"installs","merge_1",schema);m=G.connect(m,"merge_1","result",schema);
+assert.equal(G.validate(m,schema).inputs.get("merge_1").length,2);assert.throws(()=>G.connect(m,"merge_1","wishlists",schema));
+console.log("Merge and group validation checks passed");

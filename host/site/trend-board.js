@@ -43,7 +43,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   dialog.innerHTML = `<header class="tg-head"><meta charset="utf-8"><div class="tg-brand">✦</div><div><span class="tg-eyebrow">TRENDS STUDIO</span><h2 id="tg-title">Build your discovery flow</h2></div><span class="tg-saved">Local workspace</span><button class="tg-close" type="button" aria-label="Close trend board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
  <div class="tg-work"><aside class="tg-library"><div class="tg-library-title"><strong>Building blocks</strong><small>Drag a block or click to add</small></div><div class="tg-palette"></div><div class="tg-library-help"><b>Make it your own</b><p>Drop onto Trend results to connect. Drop on empty space to place freely.</p><p>Connect the right dot to another block’s left dot to move its wire. Click a wire to remove it. Drag empty space to pan.</p></div></aside>
  <section class="tg-editor" aria-label="Analysis canvas"><div class="tg-toolbar"><span class="tg-flow-label">YOUR FLOW <b></b></span><div><button data-tool="select" title="Box select (Shift + drag). Shift-click adds blocks." aria-label="Box selection mode" aria-pressed="false">▧</button><button data-tool="arrange" title="Auto-arrange blocks" aria-label="Auto-arrange blocks">⇥</button><button data-tool="undo" title="Undo edit" aria-label="Undo edit">↶</button><button data-tool="redo" title="Redo edit" aria-label="Redo edit">↷</button><i></i><button data-tool="out" aria-label="Zoom out">−</button><span class="tg-zoom">100%</span><button data-tool="in" aria-label="Zoom in">+</button><button data-tool="fit" aria-label="Fit board">⊡</button></div></div>
- <div class="tg-viewport" tabindex="0" aria-label="Flow canvas. Drag empty space to pan. Use plus and minus controls to zoom."><div class="tg-world"><svg class="tg-wires"></svg><div class="tg-nodes"></div><svg class="tg-wires tg-wires-front" aria-hidden="true"></svg></div><div class="tg-empty-hint">Drop blocks anywhere • Connect to build a pipeline</div></div><div class="tg-canvas-status" role="status"></div></section></div>
+ <div class="tg-viewport" tabindex="0" aria-label="Flow canvas. Drag empty space to pan. Use plus and minus controls to zoom."><div class="tg-world"><div class="tg-groups"></div><svg class="tg-wires"></svg><div class="tg-nodes"></div><svg class="tg-wires tg-wires-front" aria-hidden="true"></svg></div><div class="tg-empty-hint">Drop blocks anywhere • Connect to build a pipeline</div></div><div class="tg-canvas-status" role="status"></div></section></div>
  <footer class="tg-foot"><div class="tg-plan-summary"></div><button type="button" class="tg-flows-toggle" aria-expanded="false">Flows ▴</button><button class="tg-reset">Reset defaults</button><button class="tg-run">Start analysis <span aria-hidden="true">→</span></button></footer>`;
   document.body.append(dialog);
   const $ = (s) => dialog.querySelector(s),
@@ -122,6 +122,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     drawEdges();
   }
   function drawEdges() {
+    positionGroups();
     svg.replaceChildren();
     frontSvg.replaceChildren();
     for (const [a, b] of graph.edges) {
@@ -131,7 +132,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       const path = document.createElementNS(NS, "path");
       path.setAttribute(
         "d",
-        curve({ x: from.x + 226, y: from.y + 45 }, { x: to.x, y: to.y + 45 }),
+        curve({ x: from.x + 226, y: from.y + 45 }, { x: to.x, y: to.y + 45 + (to.type === "merge" ? 24 * graph.edges.filter(e=>e[1]===b).findIndex(e=>e[0]===a) : 0) }),
       );
       path.style.stroke = schema.nodes[from.type].color;
       path.classList.toggle("selected", edgeSelected === a + ">" + b);
@@ -172,9 +173,11 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     render();
     status("Connection removed. Undo restores it.");
   }
-  function connect(from, to) {
+  function connect(from, to, replaceParent) {
     try {
-      const next = G.connect(graph, from, to, schema);
+      const base=G.clone(graph);
+      if(replaceParent && replaceParent!==from)base.edges=base.edges.filter(e=>!(e[0]===replaceParent&&e[1]===to));
+      const next = G.connect(base, from, to, schema);
       history();
       graph = next;
       port = null;
@@ -237,6 +240,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     if (n.type === "reviews") return "≥ " + o.rating + " stars · ≥ " + o.reviews + " reviews";
     if (n.type === "category") return o.value || "Choose category / tag";
     if (n.type === "keywords") return (o.terms || []).filter(Boolean).join(o.match === "all" ? " + " : " or ") || "Add keywords";
+    if (n.type === "merge") return "Combine branches · Remove duplicates";
     if (n.type === "output") return (o.mode === "priority" ? "Branch priority" : "Balanced branches") + " · Niche groups";
     if (n.type === "sort") return schema.catalogOrders.find(x => x[0] === o.order)?.[1] || "Choose ordering";
     if (n.type === "date_range") return (o.from || "Any start") + " → " + (o.to || "Any end");
@@ -408,7 +412,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       number("Minimum reviews", "reviews", 0, 1000000000, 100);
     }
     if (n.type === "limit") number("Games to keep", "count", 1, 10000000, 100);
-    if (n.type === "output") {
+    if (["output","merge"].includes(n.type)) {
       select(
         "Combine branches",
         "mode",
@@ -493,6 +497,38 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     if (r.left < v.left + 20) view.x += v.left + 20 - r.left;
     transform();
   }
+  function positionGroups() {
+    for(const frame of $(".tg-groups").children) {
+      const group=(graph.groups||[]).find(g=>g.id===frame.dataset.group);
+      if(!group)continue;
+      const nodes=graph.nodes.filter(n=>group.members.includes(n.id));if(!nodes.length)continue;
+      const x=Math.min(...nodes.map(n=>n.x))-18,y=Math.min(...nodes.map(n=>n.y))-52;
+      const right=Math.max(...nodes.map(n=>n.x+226))+18;
+      const bottom=Math.max(...nodes.map(n=>n.y+(layer.querySelector('[data-node="'+n.id+'"]')?.offsetHeight||94)))+18;
+      Object.assign(frame.style,{left:x+"px",top:y+"px",width:(right-x)+"px",height:(bottom-y)+"px"});
+    }
+  }
+  function renderGroups() {
+    const frames=$(".tg-groups");frames.replaceChildren();
+    for(const group of graph.groups||[]) {
+      const frame=el("section","tg-group");frame.dataset.group=group.id;frame.style.setProperty("--group-color",group.color);
+      const header=el("div","tg-group-head");
+      const handle=button("⠿","tg-group-drag",()=>{});handle.title="Drag group";handle.setAttribute("aria-label","Move group "+group.name);
+      handle.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();origin={x:e.clientX,y:e.clientY,moved:false};drag={kind:"group",before:G.clone(graph),group:new Set(group.members),start:point(e)};handle.setPointerCapture(e.pointerId)};
+      const name=el("input");name.value=group.name;name.maxLength=80;name.setAttribute("aria-label","Group name");name.onchange=()=>{history();group.name=name.value.trim()||"Group";updateSummary()};
+      const color=el("input");color.type="color";color.value=group.color;color.title="Group color";color.setAttribute("aria-label","Group color");color.onchange=()=>{history();group.color=color.value;frame.style.setProperty("--group-color",group.color);updateSummary()};
+      const ungroup=button("×","",()=>{history();graph.groups=graph.groups.filter(g=>g.id!==group.id);render()});ungroup.title="Remove frame, keep blocks";ungroup.setAttribute("aria-label","Ungroup "+group.name);
+      header.append(handle,name,color,ungroup);frame.append(header);frames.append(frame);
+    }
+    positionGroups();
+  }
+  function groupSelection() {
+    const members=[...selection].filter(id=>graph.nodes.some(n=>n.id===id));
+    if(!members.length)return status("Choose blocks first: Shift-click or box-select, then Group selection.");
+    history();const groups=(graph.groups||[]).map(g=>({...g,members:g.members.filter(id=>!members.includes(id))})).filter(g=>g.members.length);
+    let i=1;while(groups.some(g=>g.id==="group_"+i))i++;
+    graph.groups=[...groups,{id:"group_"+i,name:"Group "+i,color:"#83b4ff",members}];selected=null;render();
+  }
   function render() {
     layer.replaceChildren();
     $(".tg-palette").replaceChildren();
@@ -562,7 +598,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
         el(
           "small",
           "",
-          s.kind === "output"
+          n.type === "merge" ? "MERGE" : s.kind === "output"
             ? "RESULT"
             : s.kind === "filter"
               ? "FILTER"
@@ -598,17 +634,29 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
           caption(n),
         ),
       );
-      // Existing saved re-ranking connections remain visible and usable.
+      // Legacy ranking flows retain their existing pins; newly added sources are output-only.
       if (s.acceptsInput !== false || graph.edges.some(e => e[1] === n.id)) {
-      const input = button("", "tg-port tg-in", () => {
-        if (port) connect(port, n.id);
-        else status("Choose another block’s right dot first.");
-      });
-      input.title = "Input: " + s.label;
-      input.setAttribute("aria-label", "Connect to " + s.label);
-      input.dataset.input = n.id;
-      input.classList.toggle("tg-connected", graph.edges.some(e=>e[1]===n.id));
-      block.append(input,el("span","tg-pin-label tg-pin-label-in",n.type === "output" ? "Branches" : "Input"));
+        const parents=graph.edges.filter(e=>e[1]===n.id).map(e=>e[0]);
+        const count=n.type==="merge" ? Math.min(24,Math.max(2,parents.length+1)) : 1;
+        if(n.type==="merge") {
+          block.classList.add("tg-merge");
+          block.querySelector(".tg-node-caption").style.paddingTop=(32+24*(count-1))+"px";
+          block.querySelector(".tg-node-caption").style.maxHeight="none";
+        }
+        for(let index=0;index<count;index++) {
+          const parent=n.type==="merge" ? parents[index] : null;
+          const input = button("", "tg-port tg-in", () => {
+            if (port) connect(port,n.id,parent);
+            else status("Choose another block’s output dot first.");
+          });
+          input.title = "Input "+(index+1)+": "+s.label;
+          input.setAttribute("aria-label","Connect to "+s.label+(n.type==="merge" ? " input "+(index+1) : ""));
+          input.dataset.input=n.id;if(parent)input.dataset.parent=parent;
+          input.classList.toggle("tg-connected",n.type==="merge" ? !!parent : parents.length>0);
+          const label=el("span","tg-pin-label tg-pin-label-in",n.type==="merge" ? "Input "+(index+1) : n.type==="output" ? "Branches" : "Input");
+          if(n.type==="merge"){input.style.top=(37+24*index)+"px";label.style.top=(40+24*index)+"px";}
+          block.append(input,label);
+        }
       }
       if (n.type !== "output") block.append(el("span","tg-pin-label tg-pin-label-out","Games"));
       if (n.type !== "output") {
@@ -634,6 +682,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       if (selected === n.id) block.append(settings(n));
       layer.append(block);
     }
+    renderGroups();
     $(".tg-empty-hint").hidden = graph.nodes.length > 1;
     document.dispatchEvent(new Event("catalog-select-sync"));
     drawEdges();
@@ -684,7 +733,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       view.y = drag.view.y + e.clientY - drag.y;
       transform();
     }
-    if (drag.kind === "node") {
+    if (drag.kind === "node" || drag.kind === "group") {
       const p = point(e);
       for(const n of graph.nodes) if(drag.group.has(n.id)) {
         const before=drag.before.nodes.find(x=>x.id===n.id);
@@ -731,6 +780,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
         }
       }
     }
+    if (drag?.kind === "group" && origin?.moved) { undo.push(drag.before); if(undo.length>40)undo.shift(); redo=[]; updateSummary(); }
     if (drag?.kind === "node" && origin?.moved) {
       undo.push(drag.before);
       if (undo.length > 40) undo.shift();
@@ -766,7 +816,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       const target = document
         .elementFromPoint(e.clientX, e.clientY)
         ?.closest("[data-input]");
-      if (target) connect(port, target.dataset.input);
+      if (target) connect(port, target.dataset.input, target.dataset.parent);
       else {
         port = null;
         status("No connection made. Drop on an input dot.");
@@ -779,7 +829,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   dialog.addEventListener("pointercancel", () => {
     drag?.ghost?.remove();
     drag?.rect?.remove();
-    if (drag?.kind === "node") graph = drag.before;
+    if (drag?.kind === "node" || drag?.kind === "group") graph = drag.before;
     drag = null;
     port = null;
     viewport.classList.remove("tg-drop");
@@ -822,8 +872,8 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     history();for(const n of remove)graph=G.remove(graph,n.id);selected=null;selection.clear();port=null;render();
   }
   function clearCanvas() {
-    if(graph.nodes.length===1&&!graph.edges.length)return;
-    history();graph={...graph,nodes:graph.nodes.filter(n=>n.type==="output"),edges:[]};
+    if(graph.nodes.length===1&&!graph.edges.length&&!(graph.groups||[]).length)return;
+    history();graph={...graph,nodes:graph.nodes.filter(n=>n.type==="output"),edges:[],groups:[]};
     selected=null;selection.clear();port=null;frontNode=null;render();fit();
     status("Canvas cleared. Undo restores your blocks.");
   }
@@ -835,6 +885,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   function sceneButton(label,path,fn){const b=button("","",fn);b.title=label;b.setAttribute("aria-label",label);const svg=icon("layers");svg.querySelector("path").setAttribute("d",path);b.append(svg);sceneTools.append(b)}
   sceneButton("Duplicate selection (Ctrl/⌘ D)","M8 8h12v12H8ZM4 16V4h12",()=>{if(copySelection())pasteSelection()});
   sceneButton("Delete selection (Delete)","M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",deleteSelection);
+  sceneButton("Group selection","M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z",groupSelection);
   sceneTools.append(el("i"));
   sceneButton("Frame selection (F)","M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z",()=>fit(true));
   sceneTools.append(el("i"));
