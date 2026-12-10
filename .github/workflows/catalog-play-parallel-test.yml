@@ -27,4 +27,16 @@ jobs:
               records,errors=parse_response(body,packages,int(time.time()),discovery=True)
               print(json.dumps({'records':{p:{'availability':v.get('availability'),'has_play':bool(v.get('play'))} for p,v in records.items()},'errors':errors}),flush=True)
             except Exception as e:print(json.dumps({'country':country,'error_class':type(e).__name__,'http_status':getattr(e,'code',None),'error':str(e)[:500]}),flush=True)
+          from concurrent.futures import ThreadPoolExecutor
+          from collections import Counter
+          def probe(i):
+            try:
+              with urlopen(Request(PLAY_URL,data=request_body(packages),headers={'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'}),timeout=20) as r: body=r.read(8000001)
+              records,errors=parse_response(body,packages,int(time.time()),discovery=True)
+              return 'ok' if not errors else 'parse:'+str(errors)[:100]
+            except Exception as e:return type(e).__name__+':'+str(getattr(e,'code',str(e)))
+          for concurrency in (50,100):
+            started=time.monotonic()
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:outcomes=Counter(pool.map(probe,range(concurrency*2)))
+            print(json.dumps({'concurrency':concurrency,'requests':concurrency*2,'seconds':round(time.monotonic()-started,2),'outcomes':outcomes}),flush=True)
           PYTHON
