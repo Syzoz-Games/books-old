@@ -1,4 +1,3 @@
-from .play_transport import open_play
 """Resumable release-only lookups, inside the normal Google Play worker jobs."""
 import json
 from pathlib import Path
@@ -71,7 +70,7 @@ def fetch_region(packages, region, timeout=20):
     request = Request(PLAY_URL.replace('gl=US', 'gl='+region),
                       data=request_body(packages, fields=(11,)), headers={
                           'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0'})
-    with open_play(request,timeout=timeout,opener=urlopen) as response:
+    with urlopen(request, timeout=timeout) as response:
         body = response.read(1_000_001)
     if len(body) > 1_000_000:
         raise ValueError('Release projection exceeds limit')

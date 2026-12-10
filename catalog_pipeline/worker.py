@@ -4,19 +4,21 @@ from collections import Counter
 import json
 import os
 import random
+from pathlib import Path
 import time
 from http.client import HTTPException
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
 
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
 from .appstorespy import fetch_releases as fetch_appstorespy_releases
 from .checkpoint_transport import CheckpointCapacityBusy, CheckpointLeaseSuperseded
 
+PLAY_AVAILABILITY_VERSION = json.loads((Path(__file__).resolve().parent.parent/'host/play-release-regions.json').read_text())['source_version']
+
 PLAY_URL = 'https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl=US&rt=c'
 # Release dates can differ by storefront, including when US has a value.
-# Release-only enrichment is separate from listing storefront fallback.
+# Compare release-only projections; canonical metrics and availability remain US.
 PLAY_RELEASE_MARKETS = ('GB', 'BR', 'IN', 'ID', 'JP', 'KR', 'DE')
 
 
@@ -40,26 +42,24 @@ def fetch_play(packages, timeout=30, discovery=False):
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': 'Mozilla/5.0',
     })
-    from .play_transport import open_play
-    def listing_open(request, timeout):
-        return open_play(request, timeout, opener=urlopen)
     observed = int(time.time())
-    try:
-        with listing_open(request, timeout=min(90,timeout)) as response:
-            body = response.read(8_000_001)
-        if len(body) > 8_000_000:
-            raise ValueError('Play response exceeds limit')
-        records,errors=parse_response(body, packages, observed, discovery=discovery)
-    except (OSError,ValueError,HTTPException) as error:
-        print(json.dumps({'phase':'play_request_failed','storefront':'US','error_class':type(error).__name__,'http_status':getattr(error,'code',None),'reason':str(error)[:300],'packages':len(packages)}),flush=True)
-        # A throttled or failed service is not a country-specific absence.
-        if isinstance(error,HTTPError) and (error.code==429 or error.code>=500):raise
-        records,errors={},dict.fromkeys(packages,'Provider response unavailable')
-    from .play_availability import resolve
-    records,errors=resolve(packages,records,errors,deadline,PLAY_URL,listing_open,Request,discovery=discovery)
-    if discovery:
-        for row in records.values():
-            if row.get('availability') == 'removed':row['availability'] = 'excluded'
+    with urlopen(request, timeout=timeout) as response:
+        body = response.read(8_000_001)
+    if len(body) > 8_000_000:
+        raise ValueError('Play response exceeds limit')
+    records,errors=parse_response(body, packages, observed, discovery=discovery)
+    # Availability is US-scoped. Only the parser's explicit not-found response
+    # authorizes removal; transport/parse failures remain unresolved.
+    for package, row in records.items():
+        if row.get('availability') == 'removed':
+            if discovery:
+                row['availability'] = 'excluded'
+            else:
+                row['country_availability'] = {
+                    'schema': 1, 'package': package, 'version': PLAY_AVAILABILITY_VERSION,
+                    'scope': 'US',
+                    'markets': {'US': {'state': 'not_found', 'checked_at': observed}},
+                }
     # Saved-game refresh never reassigns original release dates. Discovery
     # already excludes known database identities before fetching new games.
     if not discovery:
@@ -93,7 +93,7 @@ def fetch_play(packages, timeout=30, discovery=False):
                                 data=request_body(candidates,fields=(11,)),headers={
             'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
         try:
-            with listing_open(release_request,timeout=min(5,remaining)) as response:
+            with urlopen(release_request,timeout=min(5,remaining)) as response:
                 release_body=response.read(1_000_001)
             if len(release_body)>1_000_000:
                 raise ValueError('Release projection exceeds limit')
@@ -236,9 +236,6 @@ class Worker:
             packages = [p for p in packages if p not in invalid]
             self.market_codes = {g["package"]: g.get("market_codes", []) for g in claim["games"]}
             self.begin_batch()
-            if self.provider == 'google_play':
-                from .play_availability import seed_checks
-                seed_checks(claim['games'])
             records, remaining = {}, packages
             failures = {}
             # Retry only unresolved provider reads. Never send an incomplete batch.
@@ -248,7 +245,7 @@ class Worker:
                 if self.clock() > deadline - 35:
                     raise PendingWork('Runtime ended with a pending provider batch')
                 try:
-                    found, errors = self.fetch(remaining, timeout=min(300 if self.provider == 'google_play' else 30, deadline - self.clock() - 5))
+                    found, errors = self.fetch(remaining, timeout=min(30, deadline - self.clock() - 5))
                 except (OSError, ValueError, HTTPException) as error:
                     print(json.dumps({'phase':'provider_retry','lane':'refresh','attempt':attempt+1,
                                       'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
@@ -267,7 +264,7 @@ class Worker:
             for package in remaining:
                 reason = failures.get(package)
                 if isinstance(reason, dict) and reason.get('code') in ('play_country_unconfirmed','play_non_game_category','play_category_unavailable','steam_listing_unavailable','steam_ineligible_listing','steam_title_unavailable','steam_platform_unavailable','steam_identity_alias'):
-                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title','canonical_appid','store_url_path','country_availability')}
+                    detail = {k:v for k,v in reason.items() if k in ('code','category','source_result','type','windows','title','canonical_appid','store_url_path')}
                 else:
                     detail = {'code':'provider_read_failed'}
                 deferred[package] = {**detail, 'checked_at':int(time.time())}

@@ -6,7 +6,8 @@ function v2_play_country_evidence(string $package,array $record):?array {
  if($e===null){if($removed||isset($record['storefront'])||isset($record['install_storefront'])||isset($record['install_checked_at']))throw new InvalidArgumentException('Missing storefront evidence');return null;}
  $config=json_decode(file_get_contents(__DIR__.'/play-release-regions.json'),true,512,JSON_THROW_ON_ERROR);
  if(!is_array($e)||($e['schema']??null)!==1||($e['package']??null)!==$package||($e['version']??null)!==$config['source_version']||!is_array($e['markets']??null)||!$e['markets'])throw new InvalidArgumentException('Invalid storefront evidence');
- $required=array_values(array_unique(array_merge(['US','GB','IN','BR','DE','JP','KR','ID','CA','AU'],$config['regions'])));
+ if(isset($e['scope'])&&$e['scope']!=='US')throw new InvalidArgumentException('Invalid availability scope');
+ $required=($e['scope']??null)==='US'?['US']:array_values(array_unique(array_merge(['US','GB','IN','BR','DE','JP','KR','ID','CA','AU'],$config['regions'])));
  $listingAt=$record['play']['checked_at']??null;
  $installAt=$record['install_checked_at']??$listingAt;
  if(isset($record['install_storefront'])&&(!is_int($installAt)||$installAt<(int)$listingAt||$installAt<1||$installAt>time()+300||!in_array($record['install_storefront'],$required,true)))throw new InvalidArgumentException('Invalid install storefront');

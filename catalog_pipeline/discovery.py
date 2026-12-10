@@ -106,7 +106,7 @@ class PlayDiscovery:
             if self.worker.clock() >= deadline-35:
                 raise PendingWork('Discovery listing reads reached deadline')
             try:
-                found, errors = self.fetch(needed, timeout=min(300, deadline-self.worker.clock()-15), discovery=True)
+                found, errors = self.fetch(needed, timeout=min(30, deadline-self.worker.clock()-15), discovery=True)
             except (OSError, ValueError, HTTPException) as error:
                 print(json.dumps({'phase':'provider_retry','lane':'discovery','page':number,'attempt':attempt+1,
                                   'error_class':type(error).__name__,'http_status':getattr(error,'code',None),
@@ -125,14 +125,7 @@ class PlayDiscovery:
                 if self.worker.clock()+delay >= deadline-35:
                     raise PendingWork('Discovery retry reached deadline')
                 self.worker.sleep(delay)
-        deferred = {}
-        for p in needed:
-            error = errors.get(p)
-            if not isinstance(error,dict) or error.get('code') not in ('play_category_unavailable','play_country_unconfirmed'):
-                continue
-            deferred[p] = {'code':error['code'],'checked_at':error.get('checked_at',int(time.time()))}
-            if error['code']=='play_country_unconfirmed' and 'country_availability' in error:
-                deferred[p]['country_availability']=error['country_availability']
+        deferred = {p: errors[p] for p in needed if isinstance(errors.get(p), dict) and errors[p].get('code') == 'play_category_unavailable'}
         needed = [p for p in needed if p not in deferred]
         if needed:
             summary = {p: errors.get(p, 'Missing provider observation') for p in needed[:8]}

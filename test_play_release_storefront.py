@@ -32,13 +32,13 @@ class ReleaseStorefrontTests(unittest.TestCase):
         release=parse_release_response((FIXTURES/'hey-duggee-gb.json').read_bytes(),[PACKAGE])[PACKAGE]
         self.assertEqual(release,{'release_ts':1469802789,'release_date':'Jul 29, 2016'})
 
-    def test_single_market_not_found_is_deferred_not_removed(self):
+    def test_us_not_found_marks_us_removed(self):
         raw=json.dumps([['wrb.fr','Ws7gDc',None,None,None,[5],PACKAGE]]).encode()
         with patch('catalog_pipeline.worker.urlopen',return_value=io.BytesIO(raw)):
-            records,errors=_fetch_play([PACKAGE], timeout=0.5)
-        self.assertEqual(records,{})
-        self.assertEqual(errors[PACKAGE]['code'],'play_country_unconfirmed')
-        self.assertEqual(set(errors[PACKAGE]['country_availability']['markets']),{'US'})
+            records,errors=_fetch_play([PACKAGE])
+        self.assertEqual(errors,{})
+        self.assertEqual(records[PACKAGE]["availability"],"removed")
+        self.assertEqual(records[PACKAGE]["country_availability"]["scope"],"US")
 
     def test_projection_requests_only_release_not_foreign_metrics(self):
         calls=json.loads(parse_qs(request_body([PACKAGE],fields=(11,)).decode())['f.req'][0])
