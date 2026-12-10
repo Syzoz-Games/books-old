@@ -1,3 +1,4 @@
+from .play_transport import open_play
 """Refresh only already saved, due non-US storefront scores in bounded batches."""
 from http.client import HTTPException
 import json
@@ -63,7 +64,7 @@ def fetch_market(packages, code, timeout=10):
     body=urlencode({'f.req':json.dumps([calls],separators=(',',':'))}).encode()
     request=Request('https://play.google.com/_/PlayStoreUi/data/batchexecute?rpcids=Ws7gDc&hl=en&gl='+code+'&rt=c',data=body,headers={'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
     at=int(time.time())
-    with urlopen(request,timeout=timeout) as response:raw=response.read(2_000_001)
+    with open_play(request,timeout=timeout,opener=urlopen) as response:raw=response.read(2_000_001)
     if len(raw)>2_000_000:raise ValueError('Country rating response exceeds limit')
     rows,errors=parse_market_response(raw,packages,code,at)
     return rows,errors,at

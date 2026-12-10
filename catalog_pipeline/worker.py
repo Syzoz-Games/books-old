@@ -7,6 +7,7 @@ import random
 import time
 from http.client import HTTPException
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
@@ -39,17 +40,23 @@ def fetch_play(packages, timeout=30, discovery=False):
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': 'Mozilla/5.0',
     })
+    from .play_transport import open_play
+    def listing_open(request, timeout):
+        return open_play(request, timeout, opener=urlopen)
     observed = int(time.time())
     try:
-        with urlopen(request, timeout=min(30,timeout)) as response:
+        with listing_open(request, timeout=min(90,timeout)) as response:
             body = response.read(8_000_001)
         if len(body) > 8_000_000:
             raise ValueError('Play response exceeds limit')
         records,errors=parse_response(body, packages, observed, discovery=discovery)
-    except (OSError,ValueError,HTTPException):
+    except (OSError,ValueError,HTTPException) as error:
+        print(json.dumps({'phase':'play_request_failed','storefront':'US','error_class':type(error).__name__,'http_status':getattr(error,'code',None),'reason':str(error)[:300],'packages':len(packages)}),flush=True)
+        # A throttled or failed service is not a country-specific absence.
+        if isinstance(error,HTTPError) and (error.code==429 or error.code>=500):raise
         records,errors={},dict.fromkeys(packages,'Provider response unavailable')
     from .play_availability import resolve
-    records,errors=resolve(packages,records,errors,deadline,PLAY_URL,urlopen,Request,discovery=discovery)
+    records,errors=resolve(packages,records,errors,deadline,PLAY_URL,listing_open,Request,discovery=discovery)
     if discovery:
         for row in records.values():
             if row.get('availability') == 'removed':row['availability'] = 'excluded'
@@ -86,7 +93,7 @@ def fetch_play(packages, timeout=30, discovery=False):
                                 data=request_body(candidates,fields=(11,)),headers={
             'Content-Type':'application/x-www-form-urlencoded','User-Agent':'Mozilla/5.0'})
         try:
-            with urlopen(release_request,timeout=min(5,remaining)) as response:
+            with listing_open(release_request,timeout=min(5,remaining)) as response:
                 release_body=response.read(1_000_001)
             if len(release_body)>1_000_000:
                 raise ValueError('Release projection exceeds limit')
