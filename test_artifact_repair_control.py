@@ -40,6 +40,14 @@ class RepairControlTests(unittest.TestCase):
             result=verified_repair(directory,56,'google_play',old,github)
             self.assertEqual(result['slots'],[19,34,52]);self.assertEqual(result['observed'],repair)
 
+    def test_cancelled_origin_keeps_exact_slot_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            mapping,original,repair,jobs,_,github=self.fixture(directory)
+            original['conclusion']='cancelled'
+            for job in jobs:
+                if job['conclusion']=='failure':job['conclusion']='cancelled'
+            self.assertEqual(verified_repair(directory,56,'google_play',original,github)['slots'],mapping['slots'])
+
     def test_uncovered_original_failure_rejects_even_green_repair(self):
         with tempfile.TemporaryDirectory() as directory:
             _,original,_,jobs,_,github=self.fixture(directory);jobs[1]['conclusion']='failure'

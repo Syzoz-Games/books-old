@@ -21,18 +21,15 @@ def run_jobs(github, run):
     raise RuntimeError('Repair job listing exceeds expected size')
 
 
-def original_failed_slots(github, original, provider, cycle=None):
+def original_failed_slots(github, original, provider):
     collectors={};other=[]
-    jobs=run_jobs(github,original)
-    for job in jobs:
+    for job in run_jobs(github,original):
         match=re.fullmatch(re.escape(provider)+r' collector ([0-9]|[1-5][0-9])',str(job.get('name','')))
-        grouped=re.fullmatch(re.escape(provider)+r' worker ([0-9]|1[0-9])',str(job.get('name','')))
         if job.get('status')!='completed':raise RuntimeError('Origin still has unfinished jobs')
-        if match or grouped:
-            assigned=[int(match[1])] if match else [int(grouped[1])+offset for offset in (0,20,40)]
-            for slot in assigned:
-                if slot in collectors:raise RuntimeError('Duplicate original collector job')
-                collectors[slot]=job.get('conclusion')
+        if match:
+            slot=int(match[1])
+            if slot in collectors:raise RuntimeError('Duplicate original collector job')
+            collectors[slot]=job.get('conclusion')
         else:other.append(job)
     if set(collectors)!=set(range(60)):raise RuntimeError('Origin collector coverage is incomplete')
     for job in other:
@@ -43,15 +40,6 @@ def original_failed_slots(github, original, provider, cycle=None):
     failed={slot for slot,conclusion in collectors.items() if conclusion in ('failure','timed_out','cancelled')}
     if any(conclusion not in ('success','failure','timed_out','cancelled') for conclusion in collectors.values()):
         raise RuntimeError('Origin collector has an unsupported outcome')
-    if any(' worker ' in str(j.get('name','')) for j in jobs):
-        published=set()
-        for page in range(1,21):
-            artifacts=github.call('GET',f'/actions/runs/{original["id"]}/artifacts?per_page=100&page={page}').get('artifacts',[])
-            for artifact in artifacts:
-                match=re.fullmatch(r'catalog-result-'+(str(cycle) if cycle is not None else r'[1-9][0-9]*')+'-'+re.escape(provider)+r'-([0-9]|[1-5][0-9])',artifact.get('name',''))
-                if match and not artifact.get('expired'):published.add(int(match[1]))
-            if len(artifacts)<100:break
-        failed-=published
     return failed
 
 
@@ -62,12 +50,7 @@ def verify_repair_jobs(github, run, provider, slots):
         if job.get('status')!='completed':raise RuntimeError('Successful repair still has unfinished jobs')
         name=job.get('name','');conclusion=job.get('conclusion')
         match=re.fullmatch(re.escape(provider)+r' repair collector ([0-9]|[1-5][0-9])',str(name))
-        grouped=re.fullmatch(re.escape(provider)+r' repair worker ([0-9]|1[0-9])',str(name))
-        if grouped:
-            assigned={s for s in slots if s%20==int(grouped[1])}
-            if not assigned or collectors & assigned or conclusion!='success':raise RuntimeError('Repair worker coverage does not match authorization')
-            collectors.update(assigned)
-        elif match:
+        if match:
             slot=int(match[1])
             if slot in collectors or slot not in slots or conclusion!='success':
                 raise RuntimeError('Repair collector coverage does not match authorization')
@@ -113,7 +96,7 @@ def verified_repair(directory,cycle,provider,original,github):
             observed.get('path')!=expected_path or observed.get('event')!='workflow_dispatch' or
             observed.get('display_title')!=title or type(observed.get('run_attempt')) is not int or observed['run_attempt']<1):
         raise RuntimeError('Repair run does not match explicit authorization')
-    if original_failed_slots(github,original,provider,cycle)!=set(slots):
+    if original_failed_slots(github,original,provider)!=set(slots):
         raise RuntimeError('Authorized slots do not exactly cover original failed collectors')
     if observed.get('status')=='completed' and observed.get('conclusion')=='success':
         verify_repair_jobs(github,observed,provider,slots)

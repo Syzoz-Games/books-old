@@ -60,6 +60,10 @@ class RepairRunnerTests(unittest.TestCase):
         self.assertEqual(repair.read_origin(56, 'steam')['github']['run_id'], '123')
         self.assertIn('CATALOG_REPAIR_ORIGIN_FILE=', Path('github-env').read_text())
 
+    def test_cancelled_origin_restores_verified_checkpoint(self):
+        self.origin['conclusion']='cancelled'
+        self.test_original_newest_checkpoint_restored_without_changing_executing_identity()
+
     def test_repair_retry_prefers_own_checkpoint_over_older_origin(self):
         with patch.dict(os.environ, {'GITHUB_RUN_ATTEMPT': '2'}), \
              patch.object(repair.subprocess, 'run', return_value=self.api_response()), \
@@ -72,18 +76,6 @@ class RepairRunnerTests(unittest.TestCase):
         listing.assert_called_once_with()
         restore.assert_called_once_with(56, 'steam', 19)
         download.assert_not_called()
-
-    def test_explicit_prior_repair_resumes_checkpoint_and_rejects_wrong_cycle(self):
-        prior={'id':789,'event':'workflow_dispatch','status':'completed','path':'.github/workflows/catalog-artifact-repair.yml','display_title':'Catalog repair · cycle 56 · steam · origin 123'}
-        for valid in (True,False):
-            row=prior if valid else {**prior,'display_title':'Catalog repair · cycle 57 · steam · origin 123'}
-            with patch.dict(os.environ,REPAIR_CHECKPOINT_RUN='789'),patch.object(repair.subprocess,'run',side_effect=[self.api_response(),self.api_response(row)]),patch.object(repair,'restore_plan',return_value=True),patch.object(repair,'list_artifacts',return_value=('owner/repo',[{'id':99,'name':'catalog-checkpoint-56-steam-19-attempt-2'}])),patch.object(repair,'download_artifact') as download:
-                if valid:
-                    repair.setup(56,'steam','123','a'*40,19)
-                    download.assert_called_once_with('owner/repo',99,'resume.enc','checkpoint.enc')
-                else:
-                    with self.assertRaisesRegex(ValueError,'does not match'):repair.setup(56,'steam','123','a'*40,19)
-                    download.assert_not_called()
 
     def test_published_original_slot_cannot_be_recollected(self):
         with patch.object(repair.subprocess, 'run', return_value=self.api_response()), \

@@ -50,22 +50,6 @@ def setup(cycle,provider,origin_run,origin_sha,slot=None):
         names=[a.get('name','') for a in own]
         if any(name==f'catalog-result-{cycle}-{provider}-{slot}' or name.startswith(f'catalog-checkpoint-{cycle}-{provider}-{slot}-attempt-') for name in names):
             restore(cycle,provider,slot);return
-    previous=os.environ.get('REPAIR_CHECKPOINT_RUN','')
-    if previous:
-        if not re.fullmatch(r'[1-9][0-9]*',previous) or previous in (origin_run,os.environ.get('GITHUB_RUN_ID')):
-            raise ValueError('Invalid previous repair checkpoint run')
-        response=subprocess.run(['gh','api',f'/repos/{repository}/actions/runs/{previous}'],check=True,stdout=subprocess.PIPE,timeout=180)
-        prior=json.loads(response.stdout)
-        if (str(prior.get('id'))!=previous or prior.get('event')!='workflow_dispatch' or
-                prior.get('path')!='.github/workflows/catalog-artifact-repair.yml' or prior.get('status')!='completed' or
-                prior.get('display_title')!=f'Catalog repair · cycle {cycle} · {provider} · origin {origin_run}'):
-            raise ValueError('Previous checkpoint run does not match this repair')
-        repo,artifacts=list_artifacts(previous)
-        checkpoint=select_checkpoint(artifacts,cycle,provider,slot)
-        if checkpoint is not None:
-            download_artifact(repo,checkpoint,'resume.enc','checkpoint.enc')
-            print(json.dumps({'phase':'repair_resume','origin_run':origin_run,'checkpoint_run':previous,'slot':slot,'checkpoint':True}),flush=True)
-            return
     repo,artifacts=list_artifacts(origin_run)
     if any(a.get('name')==f'catalog-result-{cycle}-{provider}-{slot}' for a in artifacts):
         raise RuntimeError('Origin already published this slot; do not recollect it')

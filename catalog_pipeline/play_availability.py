@@ -109,12 +109,10 @@ def resolve(packages, initial, errors, deadline, url, opener, request_class,
                 body=b''.join(chunks)
             found, failed = parse_response(body,batch,at,discovery=discovery)
         except HTTPError as error:
-            print(json.dumps({'phase':'play_request_failed','storefront':region,'error_class':type(error).__name__,'http_status':error.code,'packages':len(batch)}),flush=True)
             # Rate limits and outages are not regional absence; don't amplify them.
             if error.code==429 or error.code>=500:break
             continue
-        except (OSError,HTTPException) as error:
-            print(json.dumps({'phase':'play_request_failed','storefront':region,'error_class':type(error).__name__,'reason':str(error)[:300],'packages':len(batch)}),flush=True)
+        except (OSError,HTTPException):
             break
         except (ValueError,TypeError):
             continue
