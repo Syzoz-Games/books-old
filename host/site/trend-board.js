@@ -821,6 +821,12 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     const remove=graph.nodes.filter(n=>ids.has(n.id)&&n.type!=="output");if(!remove.length)return;
     history();for(const n of remove)graph=G.remove(graph,n.id);selected=null;selection.clear();port=null;render();
   }
+  function clearCanvas() {
+    if(graph.nodes.length===1&&!graph.edges.length)return;
+    history();graph={...graph,nodes:graph.nodes.filter(n=>n.type==="output"),edges:[]};
+    selected=null;selection.clear();port=null;frontNode=null;render();fit();
+    status("Canvas cleared. Undo restores your blocks.");
+  }
   function arrange() { history();selected=null;graph=G.arrange(graph,schema);render();fit(); }
   $("[data-tool=arrange]").onclick=arrange;
   $("[data-tool=select]").onclick=()=>{boxMode=!boxMode;$("[data-tool=select]").setAttribute("aria-pressed",String(boxMode));viewport.classList.toggle("tg-select-mode",boxMode)};
@@ -831,21 +837,39 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   sceneButton("Delete selection (Delete)","M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",deleteSelection);
   sceneTools.append(el("i"));
   sceneButton("Frame selection (F)","M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z",()=>fit(true));
+  sceneTools.append(el("i"));
+  sceneButton("Clear canvas (keep results block) — Undo available","M3 7h18M6 7l1 14h10l1-14M9 3h6l1 4M10 11v6m4-6v6M3 3l18 18",clearCanvas);
   const flows=el("section","tg-flows-menu");flows.hidden=true;flows.setAttribute("aria-label","Saved flows and templates");dialog.append(flows);
   const importFile=el("input");importFile.type="file";importFile.accept=".json,application/json";importFile.hidden=true;dialog.append(importFile);
   function readFlows(){try{const value=JSON.parse(localStorage.getItem("trend-library-v1")||"[]");return Array.isArray(value)?value:[]}catch{return []}}
   function notice(text){let message=flows.querySelector('.tg-flow-notice');if(!message){message=el('p','tg-flow-notice');message.setAttribute('role','status');flows.append(message)}message.textContent=text}
-  function saveFlow(copy=false){
+  function saveFlow(){
     try{
       G.validate(graph,schema,{allowIncomplete:true});
       const name=(flows.querySelector('input[type=text]')?.value||flowName).trim().slice(0,80)||"Untitled flow";
-      const saved=readFlows(), existing=copy?-1:saved.findIndex(f=>f.name===name);
-      let actual=name;if(copy){let i=2;while(saved.some(f=>f.name===actual))actual=name+" ("+(i++)+")";}
+      const saved=readFlows(), existing=saved.findIndex(f=>f.name===name);
+      const actual=name;
       if(existing<0&&saved.length>=30)throw Error("Your library has 30 flows. Export or remove an old flow first.");
       const item={name:actual,graph:G.clone(graph),savedAt:new Date().toISOString()};
       if(existing>=0)saved[existing]=item;else saved.push(item);
       localStorage.setItem("trend-library-v1",JSON.stringify(saved));flowName=actual;$(".tg-saved").textContent="Saved · "+actual;renderFlows();notice("Saved on this browser.");
     }catch(error){notice("Cannot save: "+error.message)}
+  }
+  function readDeletedFlows(){try{const value=JSON.parse(localStorage.getItem("trend-library-trash-v1")||"[]");return Array.isArray(value)?value:[]}catch{return []}}
+  function removeSavedFlow(name){
+    try{const saved=readFlows(),item=saved.find(f=>f.name===name);if(!item)return;
+      localStorage.setItem("trend-library-trash-v1",JSON.stringify([...readDeletedFlows(),item].slice(-30)));
+      localStorage.setItem("trend-library-v1",JSON.stringify(saved.filter(f=>f.name!==name)));
+      renderFlows();notice("Saved flow removed. Use Undo delete to restore it.");
+    }catch(error){notice("Cannot remove: "+error.message)}
+  }
+  function restoreSavedFlow(){
+    try{const deleted=readDeletedFlows(),item=deleted.pop();if(!item)return;
+      const saved=readFlows();if(saved.length>=30)throw Error("Your library is full.");
+      let name=item.name,i=2;while(saved.some(f=>f.name===name))name=item.name+" (restored "+i+++")";
+      localStorage.setItem("trend-library-v1",JSON.stringify([...saved,{...item,name}]));
+      localStorage.setItem("trend-library-trash-v1",JSON.stringify(deleted));renderFlows();notice("Saved flow restored.");
+    }catch(error){notice("Cannot restore: "+error.message)}
   }
   function loadGraph(value,name){
     G.validate(value,schema,{allowIncomplete:true});history();graph=G.clone(value);flowName=name||"Imported flow";selected=null;selection.clear();port=null;frontNode=null;render();fit();flows.hidden=true;$(".tg-flows-toggle").setAttribute("aria-expanded","false");
@@ -853,7 +877,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   function renderFlows(){
     flows.replaceChildren();flows.append(el("strong","","Flows"));
     const name=el("input");name.type="text";name.maxLength=80;name.value=flowName;name.setAttribute("aria-label","Flow name");flows.append(name);
-    const actions=el("div","tg-flow-actions");actions.append(button("Save","",()=>saveFlow()),button("Save copy","",()=>saveFlow(true)),button("Export","",()=>{
+    const actions=el("div","tg-flow-actions");actions.append(button("Save","",()=>saveFlow()),button("Export","",()=>{
       const payload={format:"the-eye-flow",version:1,name:name.value.trim()||flowName,graph};
       const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=el("a");a.href=url;a.download=(payload.name.replace(/[^a-z0-9_-]/gi,"_")||"flow")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }),button("Import","",()=>{importFile.value="";importFile.click()}));flows.append(actions);
@@ -861,8 +885,12 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     templates.onchange=()=>{if(templates.value!==""){const item=G.templates()[+templates.value];loadGraph(G.arrange(item.graph,schema),item.name)}};flows.append(templates,el("small","","Loading a flow or template replaces this canvas. Undo restores it."));
     const list=el("div","tg-saved-list");for(const item of readFlows()){
       const row=el("div","tg-saved-row");row.append(button(item.name,"",()=>{try{loadGraph(item.graph,item.name)}catch(error){notice("Cannot load: "+error.message)}}));
+      const remove=button("","tg-delete-saved",()=>removeSavedFlow(item.name));
+      remove.title="Remove saved flow";remove.setAttribute("aria-label","Remove saved flow: "+item.name);
+      const symbol=icon("layers");symbol.querySelector("path").setAttribute("d","M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7");remove.append(symbol);row.append(remove);
       list.append(row);
-    }flows.append(list,el("small","","Saved in this browser. Export a file to keep a portable backup."));
+    }flows.append(list,el("small","","Save updates this name. Use a new name for a separate flow. Saved in this browser; export for a backup."));
+    if(readDeletedFlows().length)flows.append(button("Undo delete","tg-restore-saved",restoreSavedFlow));
     document.dispatchEvent(new Event("catalog-select-sync"));
   }
   function positionFlows(){const r=$(".tg-flows-toggle").getBoundingClientRect(),d=dialog.getBoundingClientRect();flows.style.top="auto";flows.style.bottom=(d.bottom-r.top+8)+"px";flows.style.right=Math.max(12,d.right-r.right)+"px";}
@@ -949,6 +977,11 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     );
   };
   $(".tg-close").onclick = () => dialog.close();
+  let backdropPress=false;
+  const outsideDialog=e=>{const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
+  dialog.addEventListener("pointerdown",e=>{backdropPress=e.target===dialog&&outsideDialog(e)});
+  dialog.addEventListener("pointercancel",()=>{backdropPress=false});
+  dialog.addEventListener("click",e=>{if(backdropPress&&e.target===dialog&&outsideDialog(e))dialog.close();backdropPress=false});
   dialog.onclose = () => {
     drag = null;
     port = null;

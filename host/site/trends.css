@@ -1334,3 +1334,8 @@ dialog.tg-dialog:focus{outline:none}
 
 .tg-dialog .tg-foot .tg-flows-toggle,.tg-dialog .tg-foot .tg-reset{height:40px;min-width:120px;padding:0 16px;font-size:12px!important;border-radius:9px}
 .tg-dialog .tg-flows-menu{top:auto;bottom:76px}
+
+.tg-dialog .tg-flow-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tg-dialog .tg-delete-saved{flex:0 0 30px;display:grid;place-items:center;padding:5px;color:#efa9b6}
+.tg-delete-saved svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tg-dialog .tg-delete-saved:hover{background:#542d3a;border-color:#cf8295}
