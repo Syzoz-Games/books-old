@@ -39,4 +39,13 @@ jobs:
             started=time.monotonic()
             with ThreadPoolExecutor(max_workers=concurrency) as pool:outcomes=Counter(pool.map(probe,range(concurrency*2)))
             print(json.dumps({'concurrency':concurrency,'requests':concurrency*2,'seconds':round(time.monotonic()-started,2),'outcomes':outcomes}),flush=True)
+          from catalog_pipeline.worker import fetch_play
+          def full_probe(i):
+            try:
+              records,errors=fetch_play(packages[2:],timeout=60,discovery=True)
+              return {'records':len(records),'errors':errors}
+            except Exception as e:return {'error_class':type(e).__name__,'http_status':getattr(e,'code',None),'reason':str(e)[:200]}
+          with ThreadPoolExecutor(max_workers=50) as pool:
+            results=list(pool.map(full_probe,range(50)))
+          print(json.dumps({'full_country_probe':results}),flush=True)
           PYTHON

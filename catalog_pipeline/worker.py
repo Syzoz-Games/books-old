@@ -7,6 +7,7 @@ import random
 import time
 from http.client import HTTPException
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 import ssh_transport
 from .play import request_body, parse_response, parse_release_response
@@ -46,7 +47,10 @@ def fetch_play(packages, timeout=30, discovery=False):
         if len(body) > 8_000_000:
             raise ValueError('Play response exceeds limit')
         records,errors=parse_response(body, packages, observed, discovery=discovery)
-    except (OSError,ValueError,HTTPException):
+    except (OSError,ValueError,HTTPException) as error:
+        print(json.dumps({'phase':'play_request_failed','storefront':'US','error_class':type(error).__name__,'http_status':getattr(error,'code',None),'reason':str(error)[:300],'packages':len(packages)}),flush=True)
+        # A throttled or failed service is not a country-specific absence.
+        if isinstance(error,HTTPError) and (error.code==429 or error.code>=500):raise
         records,errors={},dict.fromkeys(packages,'Provider response unavailable')
     from .play_availability import resolve
     records,errors=resolve(packages,records,errors,deadline,PLAY_URL,urlopen,Request,discovery=discovery)
