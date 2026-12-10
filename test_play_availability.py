@@ -15,6 +15,13 @@ class AvailabilityTests(unittest.TestCase):
    return io.BytesIO(value)
   with patch.object(a,'REGIONS',('US','GB','IN')),patch('catalog_pipeline.worker.urlopen',side_effect=get):
    return fetch_play([PACKAGE])
+ def test_primary_rate_limit_is_retried_not_amplified_across_countries(self):
+  from urllib.error import HTTPError
+  for status in (429,503):
+   error=HTTPError('https://play.google.com',status,'temporary',{},None)
+   with patch('catalog_pipeline.worker.urlopen',side_effect=error) as fetch:
+    with self.assertRaises(HTTPError):fetch_play([PACKAGE])
+   self.assertEqual(fetch.call_count,1)
  def test_all_absent_requires_every_market(self):
   rows,errors=self.run_case(dict.fromkeys(('US','GB','IN'),absent()))
   self.assertFalse(errors);self.assertEqual(rows[PACKAGE]['availability'],'removed')

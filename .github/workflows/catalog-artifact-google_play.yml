@@ -24,7 +24,7 @@ env:
   INPUT_TAG: ${{ inputs.input_tag }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
   GH_TOKEN: ${{ github.token }}
-  PLAY_REQUEST_PARALLELISM: '100'
+  PLAY_REQUEST_PARALLELISM: '50'
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -149,17 +149,39 @@ jobs:
       - name: Set shared worker deadline
         run: echo "CATALOG_JOB_DEADLINE=$(( $(date +%s) + 19800 ))" >> "$GITHUB_ENV"
       - name: Collect partition ${{ matrix.first }}
+        id: partition_first
+        continue-on-error: true
         uses: ./.github/actions/catalog-partition
         with:
           provider: google_play
           slot: ${{ matrix.first }}
+          remaining-partitions: '3'
       - name: Collect partition ${{ matrix.second }}
+        id: partition_second
+        continue-on-error: true
         uses: ./.github/actions/catalog-partition
         with:
           provider: google_play
           slot: ${{ matrix.second }}
+          remaining-partitions: '2'
       - name: Collect partition ${{ matrix.third }}
+        id: partition_third
+        continue-on-error: true
         uses: ./.github/actions/catalog-partition
         with:
           provider: google_play
           slot: ${{ matrix.third }}
+          remaining-partitions: '1'
+      - name: Require every assigned partition to succeed
+        if: ${{ !cancelled() }}
+        env:
+          FIRST: ${{ steps.partition_first.outcome }}
+          SECOND: ${{ steps.partition_second.outcome }}
+          THIRD: ${{ steps.partition_third.outcome }}
+        run: |
+          for outcome in "$FIRST" "$SECOND" "$THIRD"; do
+            if [ "$outcome" = failure ]; then
+              echo 'An assigned partition remains unfinished. Saved checkpoints are retained.'
+              exit 1
+            fi
+          done

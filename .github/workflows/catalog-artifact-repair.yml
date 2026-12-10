@@ -19,6 +19,10 @@ on:
       input_tag:
         type: string
         required: true
+      checkpoint_run:
+        description: Earlier repair run whose saved checkpoints should be resumed
+        type: string
+        default: ''
       slots:
         description: Exact failed collector slots as JSON, for example [19,34,52]
         type: string
@@ -35,10 +39,11 @@ env:
   ORIGIN_RUN: ${{ inputs.origin_run }}
   ORIGIN_SHA: ${{ inputs.origin_sha }}
   INPUT_TAG: ${{ inputs.input_tag }}
+  REPAIR_CHECKPOINT_RUN: ${{ inputs.checkpoint_run }}
   REPAIR_SLOTS: ${{ inputs.slots }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
   GH_TOKEN: ${{ github.token }}
-  PLAY_REQUEST_PARALLELISM: '100'
+  PLAY_REQUEST_PARALLELISM: '50'
   STEAM_REQUEST_PARALLELISM: '3'
 jobs:
   validate:
@@ -76,26 +81,48 @@ jobs:
       - name: Set shared worker deadline
         run: echo "CATALOG_JOB_DEADLINE=$(( $(date +%s) + 19800 ))" >> "$GITHUB_ENV"
       - name: Resume partition ${{ matrix.first }}
+        id: partition_first
+        continue-on-error: true
         if: matrix.first >= 0
         uses: ./.github/actions/catalog-partition
         with:
           provider: ${{ inputs.provider }}
           slot: ${{ matrix.first }}
+          remaining-partitions: '3'
           repair: 'true'
       - name: Resume partition ${{ matrix.second }}
+        id: partition_second
+        continue-on-error: true
         if: matrix.second >= 0
         uses: ./.github/actions/catalog-partition
         with:
           provider: ${{ inputs.provider }}
           slot: ${{ matrix.second }}
+          remaining-partitions: '2'
           repair: 'true'
       - name: Resume partition ${{ matrix.third }}
+        id: partition_third
+        continue-on-error: true
         if: matrix.third >= 0
         uses: ./.github/actions/catalog-partition
         with:
           provider: ${{ inputs.provider }}
           slot: ${{ matrix.third }}
+          remaining-partitions: '1'
           repair: 'true'
+      - name: Require every assigned partition to succeed
+        if: ${{ !cancelled() }}
+        env:
+          FIRST: ${{ steps.partition_first.outcome }}
+          SECOND: ${{ steps.partition_second.outcome }}
+          THIRD: ${{ steps.partition_third.outcome }}
+        run: |
+          for outcome in "$FIRST" "$SECOND" "$THIRD"; do
+            if [ "$outcome" = failure ]; then
+              echo 'An assigned partition remains unfinished. Saved checkpoints are retained.'
+              exit 1
+            fi
+          done
   rankings:
     if: inputs.provider == 'steam'
     needs: [validate, workers]

@@ -7,6 +7,9 @@ inputs:
   provider:
     required: true
     description: Catalog provider
+  remaining-partitions:
+    default: '1'
+    description: Number of partitions sharing the remaining job time
   repair:
     default: 'false'
     description: Resume an explicitly authorized origin
@@ -56,8 +59,10 @@ runs:
         PYTHONPATH: ${{ github.workspace }}
         SLOT: ${{ inputs.slot }}
         PROVIDER: ${{ inputs.provider }}
+        PARTITIONS_LEFT: ${{ inputs.remaining-partitions }}
       run: |
         remaining=$((CATALOG_JOB_DEADLINE - $(date +%s)))
+        remaining=$((remaining / PARTITIONS_LEFT))
         if [ "$remaining" -lt 120 ]; then echo 'Job time budget exhausted; remaining partitions stay unfinished for retry.'; exit 1; fi
         python -m catalog_pipeline.artifact_jobs work --provider "$PROVIDER" --cycle "$PIPELINE_CYCLE" --slot "$SLOT" --seconds "$remaining"
     - name: Preserve resumable collection journal

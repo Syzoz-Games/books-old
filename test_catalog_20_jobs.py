@@ -14,6 +14,17 @@ class TwentyJobsTests(unittest.TestCase):
    actions=[s for s in job['steps'] if s.get('uses')=='./.github/actions/catalog-partition']
    self.assertEqual(len(actions),3)
    self.assertEqual([s['with']['slot'] for s in actions],['${{ matrix.'+k+' }}' for k in ('first','second','third')])
+ def test_failed_partition_does_not_skip_siblings_or_hide_failure(self):
+  for name in ('catalog-artifact-google_play.yml','catalog-artifact-steam.yml','catalog-artifact-repair.yml'):
+   doc=yaml.safe_load((ROOT/'.github/workflows'/name).read_text())
+   steps=doc['jobs']['workers']['steps'];parts=[s for s in steps if s.get('uses')=='./.github/actions/catalog-partition']
+   self.assertTrue(all(s.get('continue-on-error') is True for s in parts))
+   final=next(s for s in steps if s.get('name')=='Require every assigned partition to succeed')
+   self.assertEqual(set(final['env']),{'FIRST','SECOND','THIRD'})
+   import subprocess
+   for outcomes,expected in [(('success','success','success'),0),(('failure','success','success'),1),(('success','failure','success'),1),(('skipped','success','failure'),1)]:
+    result=subprocess.run(['bash','-c',final['run']],env={**os.environ,**dict(zip(('FIRST','SECOND','THIRD'),outcomes))},capture_output=True)
+    self.assertEqual(result.returncode,expected)
  def test_repair_matrix_is_bounded_and_exact(self):
   doc=yaml.safe_load((ROOT/'.github/workflows/catalog-artifact-repair.yml').read_text())
   script=doc['jobs']['validate']['steps'][0]['run'].split("python - <<'PYTHON'\n",1)[1].rsplit('PYTHON',1)[0]

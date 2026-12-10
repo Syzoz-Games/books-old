@@ -73,6 +73,18 @@ class RepairRunnerTests(unittest.TestCase):
         restore.assert_called_once_with(56, 'steam', 19)
         download.assert_not_called()
 
+    def test_explicit_prior_repair_resumes_checkpoint_and_rejects_wrong_cycle(self):
+        prior={'id':789,'event':'workflow_dispatch','status':'completed','path':'.github/workflows/catalog-artifact-repair.yml','display_title':'Catalog repair · cycle 56 · steam · origin 123'}
+        for valid in (True,False):
+            row=prior if valid else {**prior,'display_title':'Catalog repair · cycle 57 · steam · origin 123'}
+            with patch.dict(os.environ,REPAIR_CHECKPOINT_RUN='789'),patch.object(repair.subprocess,'run',side_effect=[self.api_response(),self.api_response(row)]),patch.object(repair,'restore_plan',return_value=True),patch.object(repair,'list_artifacts',return_value=('owner/repo',[{'id':99,'name':'catalog-checkpoint-56-steam-19-attempt-2'}])),patch.object(repair,'download_artifact') as download:
+                if valid:
+                    repair.setup(56,'steam','123','a'*40,19)
+                    download.assert_called_once_with('owner/repo',99,'resume.enc','checkpoint.enc')
+                else:
+                    with self.assertRaisesRegex(ValueError,'does not match'):repair.setup(56,'steam','123','a'*40,19)
+                    download.assert_not_called()
+
     def test_published_original_slot_cannot_be_recollected(self):
         with patch.object(repair.subprocess, 'run', return_value=self.api_response()), \
              patch.object(repair, 'restore_plan', return_value=True), \

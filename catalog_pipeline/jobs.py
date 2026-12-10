@@ -261,6 +261,14 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
                     pages.extend(exhausted_pages);exhausted_pages.clear()
                     final_discovery_attempted = True
                     discover(deadline-5, final=True)
+                if not pages and exhausted_pages and time.monotonic()<deadline-135:
+                    # Transient provider failures must not end a partition hours
+                    # before its budget. Revisit only unfinished pages after a
+                    # cooldown; durable receipts skip everything already saved.
+                    time.sleep(min(60, max(0,deadline-time.monotonic()-75)))
+                    pages.extend(exhausted_pages);exhausted_pages.clear()
+                    page_attempts.clear();final_discovery_attempted=False
+                    continue
                 if not pages:
                     break
             # A source/host may reject immediately. Avoid an unbounded tight

@@ -416,7 +416,19 @@ class JobsTests(unittest.TestCase):
         worker=Mock();worker.run.side_effect=lambda seconds:events.append('refresh') or {'state':'drained'}
         with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':121},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
             with self.assertRaisesRegex(PendingWork,'page:0.*malformed listing'):jobs.work(1,'google_play',0,900)
-        self.assertEqual(pages,[0,60,120,0,0]);self.assertEqual(events,['refresh'])
+        self.assertEqual(pages[:5],[0,60,120,0,0]);self.assertTrue(all(p==0 for p in pages[5:]));self.assertLessEqual(clock.time(),1000);self.assertEqual(events,['refresh'])
+    def test_transient_page_recovers_after_old_three_pass_limit(self):
+        clock=FakeClock();pages=[];discovery=Mock();worker=Mock(pending_payload=None)
+        worker.run.return_value={'state':'drained'}
+        def page(plan,n,deadline):
+            pages.append(n);clock.sleep(1)
+            if n==0 and pages.count(0)<=4:raise PendingWork('Provider response unavailable')
+            return {'page':n}
+        discovery.run_page.side_effect=page
+        with patch.object(jobs,'bind_run'),patch.object(jobs,'read_plan',return_value={'discovery':{'pages':61},'tags':{}}),patch.object(jobs,'PlayDiscovery',return_value=discovery),patch.object(jobs,'Worker',return_value=worker),patch('time.monotonic',side_effect=clock.time),patch('time.sleep',side_effect=clock.sleep),patch('builtins.print'):
+            result=jobs.work(1,'google_play',0,900)
+        self.assertEqual(result['state'],'complete');self.assertEqual(pages.count(0),5);self.assertEqual(pages.count(60),1)
+
     def test_slow_discovery_page_can_borrow_remaining_budget_after_refresh_drains(self):
         clock=FakeClock();deadlines=[];worker=Mock(pending_payload=None);discovery=Mock()
         def refresh(seconds):
