@@ -18,7 +18,7 @@ function categoryLabels(g){let tags=g.tags;if(typeof tags==='string'){try{tags=J
 function categoryOptionMarkup(items){const groups=new Map();for(const item of items){const name=item.group||'';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(item);}return Array.from(groups,([group,rows])=>{const options=rows.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');return group?`<optgroup label="${esc(group)}">${options}</optgroup>`:options}).join('');}
 function cardCategoryBadges(g){const labels=categoryLabels(g);return `<div class="card-icon-tags" title="${esc(labels.join(' · '))}">${labels.slice(0,2).map(label=>`<span class="card-icon-category">${esc(label)}</span>`).join('')}</div>`;}
 function cardArtwork(game){return game.platform==='windows'?safeUrl(game.card_image)||safeUrl(game.artwork_fallback):safeUrl(game.icon);}
-// Request CDN derivatives only for list thumbnails; saved URLs and popup artwork stay intact.
+// Use responsive CDN display derivatives without changing saved or full-size URLs.
 function catalogIconVariants(source,widths){
  try{
   const url=new URL(source);
@@ -46,12 +46,23 @@ function embeddedIconFallback(source){
 function iconAttributes(game,card=false,display='original'){
  const saved=card?cardArtwork(game):safeUrl(game.icon),original=embeddedIconFallback(saved);
  const src=original||saved,fallback=safeUrl(game.artwork_fallback)||(original?saved:'');
- const thumbnail=game.platform!=='windows'&&(card||display==='table');
+ const thumbnail=game.platform!=='windows'&&(card||display==='table'||display==='popup');
  const variants=thumbnail?catalogIconVariants(src,display==='table'?[64,128]:[128,256,384,512]):'';
- const sizes=display==='table'?'48px':'auto, (max-width: 650px) calc((100vw - 66px) / 2), 220px';
+ const sizes=display==='table'?'48px':display==='popup'?'(max-width: 650px) 104px, 152px':'(max-width: 650px) calc((100vw - 66px) / 2), 220px';
  return 'data-lazy-src="'+esc(src)+'" decoding="async"'+
   (variants?' data-lazy-srcset="'+esc(variants)+'" data-lazy-sizes="'+esc(sizes)+'" data-icon-original="'+esc(src)+'"':'')+
   (fallback&&fallback!==src?' data-artwork-fallback="'+esc(fallback)+'"':'');
+}
+// The strip uses small derivatives; the viewer requests a large display derivative.
+// Keep saved/export URLs untouched. Google unsized URLs can default to only 512px.
+function screenshotViewerUrl(source){
+ const url=safeUrl(source),variants=catalogIconVariants(url,[1920]);
+ return variants?variants.split(' ')[0]:url;
+}
+function screenshotAttributes(source){
+ const src=safeUrl(source),variants=catalogIconVariants(src,[540,1080,1620]);
+ return 'data-lazy-src="'+esc(src)+'" decoding="async"'+
+  (variants?' data-lazy-srcset="'+esc(variants)+'" data-lazy-sizes="(max-width: 650px) calc(100vw - 80px), 540px" data-icon-original="'+esc(src)+'"':'');
 }
 const art=(g,index)=>`<div class="art"><span>${esc((g.title||'?').slice(0,1).toUpperCase())}</span>${cardArtwork(g)?`<img loading="${index===0?'eager':'lazy'}"${index===0?' fetchpriority="high"':''} ${iconAttributes(g,true)} alt="">`:''}</div>`;
 function catalogRetryPause(milliseconds,signal){
@@ -261,7 +272,7 @@ function platformSelection(value){
  return Array.from($('platform').options).some(option=>option.value===value)?value:null;
 }
 function catalogParams(target){return {...($('platform').value==='mobile'&&window.catalogCountries?.value()?{countries:window.catalogCountries.value()}:{}),...($('availability').value!=='all'?{availability:$('availability').value}:{}),platform:$('platform').value,...($('platform').value==='windows'&&$('engine').value?{engine:$('engine').value}:{}),category:$('category').value,order:$('order').value,q:$('search').value.trim(),from:$('from').value,to:$('to').value,page:target};}
-function catalogCacheKey(params,revision=catalogGeneration){return detailCacheScope+':'+(revision??'unverified')+':'+new URLSearchParams(params);}
+function catalogCacheKey(params,revision=catalogGeneration){return detailCacheScope+':'+catalogCacheEpoch+':'+new URLSearchParams(params);}
 function rememberCatalogPlatform(platform){
  try{localStorage.setItem('catalog-platform',platform);}catch{}
  document.cookie='catalog-platform='+encodeURIComponent(platform)+'; Path=/chart/; Max-Age=31536000; SameSite=Lax; Secure';
@@ -290,7 +301,7 @@ function observeCatalogGeneration(value,source='response'){
   if(!/^v2:[0-9]+$/.test(next))return false;
   if(BigInt(next.slice(3))<=BigInt(catalogGeneration.slice(3)))return false;
   catalogGeneration=next;
-  catalogMemory.clear();detailMemory.clear();
+  detailMemory.clear();
   if(source!=='storage')try{localStorage.setItem(catalogGenerationStorageKey,next)}catch{}
   return false;
  }
@@ -313,12 +324,10 @@ function applyCatalog(d){games=d.games;for(const game of games)checkedMetrics.se
 async function cachedCatalog(params,force=false){
  const epoch=catalogCacheEpoch;let key=catalogCacheKey(params);
  if(catalogController&&activeCatalogKey!==key)catalogController.abort();
+ if(force)catalogMemory.clear();
  const hit=catalogMemory.get(key);
  if(!force&&hit&&Date.now()-hit.saved<30000){
-  await ensureCatalogGeneration();
-  if(epoch!==catalogCacheEpoch)throw new DOMException('Catalog changed','AbortError');
-  if(key===catalogCacheKey(params))return hit.data;
-  key=catalogCacheKey(params);
+  return hit.data;
  }
  const existing=catalogPending.get(key);if(existing&&!existing.controller.signal.aborted)return existing.promise;
  const controller=new AbortController();catalogController=controller;activeCatalogKey=key;
@@ -440,14 +449,14 @@ function detailIdentity(d,model){
  const url=model.isSteam?(/^[1-9]\d*$/.test(id)?'https://store.steampowered.com/app/'+id+'/':''):(id?'https://play.google.com/store/apps/details?id='+encodeURIComponent(id):'');
  const apk=model.apk;
  return `<div class="game-identity">
-   ${safeUrl(d.icon)?`<div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(d)} alt="">${typeof apk.is_free==='boolean'?`<span class="price-badge ${apk.is_free?'is-free':'is-paid'}">${apk.is_free?'FREE':'PAID'}</span>`:''}</div>`:''}
+   ${safeUrl(d.icon)?`<div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(d,false,'popup')} alt="">${typeof apk.is_free==='boolean'?`<span class="price-badge ${apk.is_free?'is-free':'is-paid'}">${apk.is_free?'FREE':'PAID'}</span>`:''}</div>`:''}
    <div class="identity-actions">
      <button class="button small copy-id" id="copy-package" title="${esc(id)}">Copy ID</button>
      ${url ? `<a class="detail-store-link ${model.isSteam ? 'store-steam' : 'store-play'}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="View on ${store} (opens in a new tab)">${store}<span aria-hidden="true">↗</span></a>` : ''}
    </div>
  </div>`;
 }
-function detailPlaceholder(g){return `<div class="detail-pending"><div class="game-heading"><div class="game-identity"><div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(g)} alt=""></div></div><div><div class="game-eyebrow">${g.platform==='windows'?'PC GAME':'ANDROID GAME'} ${detailTagMarkup(g)}</div><h2>${esc(g.title||g.package)}</h2><div class="app-badges">${cardFlags(g)}</div>${publisherLink(g)}</div></div><div class="game-stats"><div title="${esc(installCountTitle(g))}"><small>INSTALLS</small><strong>${g.installs==null?'—':num(g.installs)}</strong></div><div><small>RATING</small>${marketRatingMarkup(g,true)}</div><div><small>${esc(detailReleaseInfo(g).label)}</small><strong class="release-value">${esc(cardReleaseAge(g.release_ts).label)}</strong></div></div><div class="detail-pending-status">${loadingDots('Loading screenshots and details')}</div><div class="skeleton-shots" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(6)}</div><div class="skeleton pending-description" aria-hidden="true"></div><div class="skeleton pending-description" aria-hidden="true"></div></div>`;}
+function detailPlaceholder(g){return `<div class="detail-pending"><div class="game-heading"><div class="game-identity"><div class="app-icon-wrap"><img class="game-icon" ${iconAttributes(g,false,'popup')} alt=""></div></div><div><div class="game-eyebrow">${g.platform==='windows'?'PC GAME':'ANDROID GAME'} ${detailTagMarkup(g)}</div><h2>${esc(g.title||g.package)}</h2><div class="app-badges">${cardFlags(g)}</div>${publisherLink(g)}</div></div><div class="game-stats"><div title="${esc(installCountTitle(g))}"><small>INSTALLS</small><strong>${g.installs==null?'—':num(g.installs)}</strong></div><div><small>RATING</small>${marketRatingMarkup(g,true)}</div><div><small>${esc(detailReleaseInfo(g).label)}</small><strong class="release-value">${esc(cardReleaseAge(g.release_ts).label)}</strong></div></div><div class="detail-pending-status">${loadingDots('Loading screenshots and details')}</div><div class="skeleton-shots" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(6)}</div><div class="skeleton pending-description" aria-hidden="true"></div><div class="skeleton pending-description" aria-hidden="true"></div></div>`;}
 function detailScreenshotEmpty(d){
  const pending=d._refresh_parts?.some(part=>part==='play'||part==='apk');
  if(pending)return `<p class="detail-screenshot-state" role="status">${loadingDots('Loading screenshots')} Loading screenshots…</p>`;
@@ -555,12 +564,13 @@ async function showDetail(pkg,force=false,navigation={}){
  const versionsExpanded=background&&$('versions-toggle')?.getAttribute('aria-expanded')==='true';
  const screenshotScroll=background?pane.querySelector('.screenshot-strip')?.scrollLeft||0:0;
 const model=gameDetailView(d),p=model.fields,apk=model.apk;const shots=p.screenshots||[],trailer=trailerInfo(p.video);const category=model.category;const versions=d.version_history?.versions||[];const initialVersions=new Set();for(const arch of ['arm64-v8a','armeabi-v7a']){const i=versions.findIndex(v=>(v.architectures||[]).includes(arch));if(i>=0)initialVersions.add(i)}if(!initialVersions.size&&versions.length)initialVersions.add(0);
- const markup=`<div class="game-heading">${detailIdentity(d,model)}<div><div class="game-eyebrow">${model.platformLabel} ${detailTagMarkup(d,model)}</div><h2>${esc(d.title||d.package)}</h2>${detailBadges(d,model)}<p class="publisher">${publisherLink(d)}</p></div>${detailHeaderAside(d,model)}</div>${detailStats(d,model)}${demoRevenueChart(revenueCoin)}${adNetworksMarkup(d)}${d.play_error?`<p class="detail-warning">${esc(d.play_error)} <button class="button small" id="retry-play">Retry</button></p>`:''}${p.warning?`<p class="detail-warning">${esc(p.warning)}</p>`:''}<section class="game-section"><h3>${trailer?'Screenshots &amp; trailer':'Screenshots'} <span>${shots.length?shots.length+' images':''}${trailer?' · trailer':''}</span></h3>${shots.length||trailer?`<div class="screenshot-strip">${trailer?trailerTile(trailer,d.title):''}${shots.map((u,i)=>`<button class="screenshot-open" data-shot="${i}" aria-label="Expand screenshot ${i+1}"><img data-lazy-src="${esc(safeUrl(u))}" loading="lazy" alt="${esc(d.title)} screenshot ${i+1}"></button>`).join('')}</div><input class="screenshot-scroll" id="screenshot-scroll" type="range" min="0" max="1000" value="0" aria-label="Scroll screenshots">`:detailScreenshotEmpty(d)}</section><section class="game-section"><h3>About this game</h3><div class="game-description collapsed" id="game-description"></div><button hidden class="button small description-toggle" id="description-toggle" aria-expanded="false" aria-controls="game-description">Show more</button></section>${detailPlatformContent(d,model,versions,initialVersions)}${detailRecord(d,model)}`;
+ const markup=`<div class="game-heading">${detailIdentity(d,model)}<div><div class="game-eyebrow">${model.platformLabel} ${detailTagMarkup(d,model)}</div><h2>${esc(d.title||d.package)}</h2>${detailBadges(d,model)}<p class="publisher">${publisherLink(d)}</p></div>${detailHeaderAside(d,model)}</div>${detailStats(d,model)}${demoRevenueChart(revenueCoin)}${adNetworksMarkup(d)}${d.play_error?`<p class="detail-warning">${esc(d.play_error)} <button class="button small" id="retry-play">Retry</button></p>`:''}${p.warning?`<p class="detail-warning">${esc(p.warning)}</p>`:''}<section class="game-section"><h3>${trailer?'Screenshots &amp; trailer':'Screenshots'} <span>${shots.length?shots.length+' images':''}${trailer?' · trailer':''}</span></h3>${shots.length||trailer?`<div class="screenshot-strip">${trailer?trailerTile(trailer,d.title):''}${shots.map((u,i)=>`<button class="screenshot-open" data-shot="${i}" aria-label="Expand screenshot ${i+1}"><img ${screenshotAttributes(u)} loading="lazy" alt="${esc(d.title)} screenshot ${i+1}"></button>`).join('')}</div><input class="screenshot-scroll" id="screenshot-scroll" type="range" min="0" max="1000" value="0" aria-label="Scroll screenshots">`:detailScreenshotEmpty(d)}</section><section class="game-section"><h3>About this game</h3><div class="game-description collapsed" id="game-description"></div><button hidden class="button small description-toggle" id="description-toggle" aria-expanded="false" aria-controls="game-description">Show more</button></section>${detailPlatformContent(d,model,versions,initialVersions)}${detailRecord(d,model)}`;
  pane.querySelector('.detail-refresh-error')?.remove();
  const description=p.description || d.description || 'Description unavailable.';
  reconcileDetailSections(pane,markup,sections,JSON.stringify([description,model.isSteam?model.copyId:null]));
- for(const chart of pane.querySelectorAll('.interactive-install-chart,.revenue-demo-chart'))if(!mountedCharts.has(chart)){
-  if(chart.matches('.interactive-install-chart'))mountInstallChart(chart,d.review_history||d.install_history||{points:[]});else mountRevenueDemo(chart);
+ for(const chart of pane.querySelectorAll('.interactive-install-chart,.revenue-demo-chart')){
+  if(mountedCharts.has(chart)){chart.chartContextUpdate?.(d);continue;}
+  if(chart.matches('.interactive-install-chart'))mountInstallChart(chart,d.review_history||d.install_history||{points:[]},d);else mountRevenueDemo(chart);
   mountedCharts.add(chart);
  }
  mountAdNetworks(pane.querySelector('.ad-networks-panel'));
@@ -578,7 +588,7 @@ const model=gameDetailView(d),p=model.fields,apk=model.apk;const shots=p.screens
  if($('screenshot-scroll')){const bar=$('screenshot-scroll'),strip=$('detail-body').querySelector('.screenshot-strip');bar.oninput=()=>{strip.scrollLeft=(strip.scrollWidth-strip.clientWidth)*Number(bar.value)/1000;};strip.onscroll=()=>{const max=strip.scrollWidth-strip.clientWidth;bar.value=max>0?String(Math.round(strip.scrollLeft/max*1000)):'0';};}
  if($('copy-package'))$('copy-package').onclick=e=>copyDetailPackage(e.currentTarget,model.copyId);
  const nextViewerKey=JSON.stringify([shots,d.title]);
- if(nextViewerKey!==viewerKey){dialog.querySelector('.image-viewer')?.remove();showShot=createScreenshotViewer(dialog,shots,d.title);viewerKey=nextViewerKey;}
+ if(nextViewerKey!==viewerKey){dialog.querySelector('.image-viewer')?.remove();showShot=createScreenshotViewer(dialog,shots.map(screenshotViewerUrl),d.title,i=>pane.querySelector(`[data-shot="${i}"] img`));viewerKey=nextViewerKey;}
  for(const button of $('detail-body').querySelectorAll('[data-shot]'))button.onclick=()=>showShot(Number(button.dataset.shot));
  if(descriptionNode!==$('game-description')){descriptionNode=$('game-description');mountGameDescription(descriptionNode,$('description-toggle'),description,model.isSteam?model.copyId:null);}
  window.developerStore?.gameReady(d);
@@ -696,4 +706,4 @@ document.addEventListener('error',e=>{const img=e.target;if(!(img instanceof HTM
  if(original){delete img.dataset.iconOriginal;img.removeAttribute('srcset');img.removeAttribute('sizes');img.src=original;return;}
  const fallback=img.dataset.artworkFallback;
  if(fallback){delete img.dataset.artworkFallback;img.src=fallback;return}
- if(img.closest('.art'))img.remove();},true);
+ if(img.closest('.art,.tf-art,.notice-art'))img.remove();},true);
