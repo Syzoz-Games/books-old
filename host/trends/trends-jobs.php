@@ -11,13 +11,21 @@ function v2_trends_job_read(string $path):array {
 function v2_trends_job_status(string $id,array $plan,bool $retry=false):array {
  if(!preg_match('/^[a-f0-9]{32}$/D',$id))throw new InvalidArgumentException('Invalid analysis');
  $compiled=v2_trends_compile($plan,time());$generation=v2_trends_generation($compiled);$mapping=v2_trends_mapping_generation();
- $found=v2_query('SELECT id FROM trend_flow_state WHERE signature=UNHEX(?) AND generation=? AND niche_generation=? AND index_version=2 AND created_at>=?',[$compiled['signature'],$generation,$mapping,time()-900])->fetchColumn();
- if($found!==false)return ['state'=>'ready','stage'=>'Ready','id'=>$id,'percent'=>100,'at'=>time(),'index_generation'=>v2_catalog_generation(),'refreshing'=>false,'index_stale'=>v2_niche_generation()!==$mapping];
  $root=__DIR__.'/trends-plans';$path=$root.'/'.$id.'.status.json';$state=v2_trends_job_read($path);
+ $saved=v2_trends_job_read($root.'/'.$id.'.json');
+ // A completed job owns a result ID. Source generations cannot invalidate its pages.
+ $flowId=(int)($state['flow_id']??0);
+ $found=$flowId>0?v2_query('SELECT id,created_at FROM trend_flow_state WHERE id=? AND signature=UNHEX(?) AND index_version=2',[$flowId,$compiled['signature']])->fetch():false;
+ if(!$found&&$retry&&empty($saved['fresh']))$found=v2_query('SELECT id,created_at FROM trend_flow_state WHERE signature=UNHEX(?) AND index_version=2 AND created_at>=? ORDER BY id DESC LIMIT 1',[$compiled['signature'],time()-86400])->fetch();
+ if($found){
+  $ready=['state'=>'ready','stage'=>'Ready','id'=>$id,'percent'=>100,'at'=>time(),'flow_id'=>(int)$found['id'],'snapshot_at'=>(int)$found['created_at'],'refreshing'=>false];
+  if($retry)v2_trends_job_write($path,$ready);
+  return $ready;
+ }
  if(($state['state']??null)!=='ready')$state['percent']=null;
  if(!$retry){
   // Status/results are reads: never launch work or rewrite job state here.
-  if(($state['generation']??null)===$generation){
+  {
    if(($state['state']??'')==='error')return $state+['id'=>$id];
    if(in_array($state['state']??'',['starting','running'],true)){
     $last=v2_trends_job_read($root.'/launch.json');

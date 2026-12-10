@@ -16,7 +16,7 @@ function v2_trends_prune_flows(int $keep,int $maxFlows=8,?int $maxMembers=null):
         $seen=[];$kept=0;$members=0;$removed=0;
         foreach($rows as $row){
             $isKeep=(int)$row['id']===$keep;
-            $retain=$isKeep||(!isset($seen[$row['signature']])&&$kept<$maxFlows&&$members+(int)$row['members']<=$maxMembers&&(int)$row['last_used_at']>=time()-86400);
+            $retain=$isKeep||((!isset($seen[$row['signature']])||(int)$row['last_used_at']>=time()-3600)&&$kept<$maxFlows&&$members+(int)$row['members']<=$maxMembers&&(int)$row['last_used_at']>=time()-86400);
             if($retain){$seen[$row['signature']]=true;$kept++;$members+=(int)$row['members'];continue;}
             v2_query('DELETE FROM trend_flow_state WHERE id=?',[$row['id']]);$removed++;
         }
@@ -25,22 +25,23 @@ function v2_trends_prune_flows(int $keep,int $maxFlows=8,?int $maxMembers=null):
 }
 
 /** Persist derived membership/order, never a second copy of game metadata. */
-function v2_trends_build_flow(array $plan,bool $includePreview=false,?callable $progress=null):array {
+function v2_trends_build_flow(array $plan,bool $includePreview=false,?callable $progress=null,bool $fresh=false):array {
     $d=catalog_v2_db();$compiled=v2_trends_compile($plan,time());$lock='trends-flow-'.substr($compiled['signature'],0,40);
     if((int)v2_query('SELECT GET_LOCK(?,0)',[$lock])->fetchColumn()!==1)return ['state'=>'busy'];
     $isolation=null;
     try{
         if(!$d->inTransaction()){$isolation=$d->query('SELECT @@session.tx_isolation')->fetchColumn();$d->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');}
         $existing=v2_query('SELECT id FROM trend_flow_state WHERE signature=UNHEX(?) AND generation=? AND niche_generation=? AND index_version=2 AND created_at>=?',[$compiled['signature'],v2_trends_generation($compiled),v2_trends_mapping_generation(),time()-900])->fetchColumn();
-        if($existing!==false)return ['state'=>'ready','flow_id'=>(int)$existing,'reused'=>true];
+        if(!$fresh&&$existing!==false)return ['state'=>'ready','flow_id'=>(int)$existing,'reused'=>true];
         foreach($plan['nodes'] as &$node)if($node['type']==='output')$node['options']['view']='groups';unset($node);
         $id=null;$buildGeneration=v2_trends_generation($compiled);
         if($progress)$progress('Selecting games and ordering niche groups');
-        $firstPage=v2_trends_results($plan,[],null,function(array $compiled,array $summary)use($d,&$id,$buildGeneration,$progress){
+        $firstPage=v2_trends_results($plan,[],null,function(array $compiled,array $summary)use($d,&$id,$buildGeneration,$progress,$fresh){
             $generation=v2_trends_generation($compiled);$niche=v2_trends_mapping_generation();
             if($generation!==$buildGeneration)throw new DomainException('Catalog changed while building the result index');
+            if($fresh)$generation.=':refresh:'.bin2hex(random_bytes(6));
             $found=v2_query('SELECT id,created_at,index_version FROM trend_flow_state WHERE signature=UNHEX(?) AND generation=? AND niche_generation=?',[$compiled['signature'],$generation,$niche])->fetch();
-            if($found&&(int)$found['index_version']===2&&(int)$found['created_at']>=time()-900){$id=(int)$found['id'];return;}
+            if(!$fresh&&$found&&(int)$found['index_version']===2&&(int)$found['created_at']>=time()-900){$id=(int)$found['id'];return;}
             if($found)v2_query('DELETE FROM trend_flow_state WHERE id=?',[$found['id']]);
             unset($summary['view'],$summary['seconds']);
             v2_query('INSERT INTO trend_flow_state(signature,generation,niche_generation,summary,created_at,last_used_at,index_version) VALUES(UNHEX(?),?,?,?,?,?,2)',[$compiled['signature'],$generation,$niche,json_encode($summary,JSON_THROW_ON_ERROR),time(),time()]);$id=(int)$d->lastInsertId();
@@ -61,16 +62,16 @@ function v2_trends_build_flow(array $plan,bool $includePreview=false,?callable $
 }
 
 /** Pages reuse derived IDs; filters reuse the shared canonical query logic. */
-function v2_trends_cached_page(array $plan,array $options=[]):?array {
+function v2_trends_cached_page(array $plan,array $options=[],?int $flowId=null):?array {
     $start=microtime(true);$options=v2_trends_options($options);
-    $read=function(bool $searchReady)use($plan,$options,$start){
-    return v2_atomic(catalog_v2_db(),function()use($plan,$options,$start){
+    $read=function(bool $searchReady)use($plan,$options,$start,$flowId){
+    return v2_atomic(catalog_v2_db(),function()use($plan,$options,$start,$flowId){
         $d=catalog_v2_db();$compiled=v2_trends_compile($plan,time());
-        $state=v2_query('SELECT * FROM trend_flow_state WHERE signature=UNHEX(?) AND generation=? AND niche_generation=? AND index_version=2 AND created_at>=?',[$compiled['signature'],v2_trends_generation($compiled),v2_trends_mapping_generation(),time()-900])->fetch();
+        $state=$flowId===null?v2_query('SELECT * FROM trend_flow_state WHERE signature=UNHEX(?) AND index_version=2 ORDER BY id DESC LIMIT 1',[$compiled['signature']])->fetch():v2_query('SELECT * FROM trend_flow_state WHERE id=? AND signature=UNHEX(?) AND index_version=2',[$flowId,$compiled['signature']])->fetch();
         if(!$state)return null;
         if((int)$state['last_used_at']<time()-60)v2_query('UPDATE trend_flow_state SET last_used_at=? WHERE id=?',[time(),(int)$state['id']]);
         if($options['q']!==''||$options['category']!==''||$options['release']!=='all'||(($compiled['view']!=='groups'||$options['group']!=='')&&$options['sort']==='latest'))return v2_trends_results($plan,$options,null,null,['id'=>(int)$state['id'],'index_version'=>(int)$state['index_version'],'summary'=>json_decode($state['summary'],true,128,JSON_THROW_ON_ERROR)]);
-        $id=(int)$state['id'];$summary=json_decode($state['summary'],true,128,JSON_THROW_ON_ERROR);$summary['view']=$compiled['view'];$summary['index_generation']=v2_catalog_generation();$offset=$options['offset'];
+        $id=(int)$state['id'];$summary=json_decode($state['summary'],true,128,JSON_THROW_ON_ERROR);$summary['view']=$compiled['view'];$summary['snapshot_at']=(int)$state['created_at'];$summary['snapshot_id']=(int)$state['id'];$offset=$options['offset'];
         $summary['unused']=$compiled['unused'];foreach($summary['trace'] as $i=>&$step)$step['id']=$compiled['trace'][$i]['id'];unset($step);
         if($compiled['view']==='groups'&&$options['group']===''){
             $order=match($options['sort']){'popular'=>'c.popularity DESC,c.position','size'=>'c.game_count DESC,c.position','latest'=>'c.latest IS NULL,c.latest DESC,c.position',default=>'c.position'};

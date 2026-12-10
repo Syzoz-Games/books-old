@@ -9,7 +9,7 @@ try{
  v2_trends_job_write($path,['state'=>'running','stage'=>'Building result order and groups','percent'=>null,'at'=>time(),'generation'=>$generation]);
  $started=time();
  $progress=function(string $stage)use($path,$generation,$started){v2_trends_job_write($path,['state'=>'running','stage'=>$stage,'percent'=>null,'started_at'=>$started,'at'=>time(),'generation'=>$generation]);};
- $result=v2_trends_build_flow($plan,false,$progress);if($result['state']!=='ready')throw new RuntimeException('This analysis is already being built. Start again shortly.');
+ $result=v2_trends_build_flow($plan,false,$progress,!empty($saved['fresh']));if($result['state']!=='ready')throw new RuntimeException('This analysis is already being built. Start again shortly.');
  v2_trends_job_write($path,['state'=>'ready','stage'=>'Ready','percent'=>100,'at'=>time(),'generation'=>$generation,'flow_id'=>$result['flow_id']]);
 }catch(Throwable $error){
  error_log((string)$error);

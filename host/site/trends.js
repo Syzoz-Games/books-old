@@ -76,11 +76,11 @@
     }
     const data = await r.json();
     if(r.status===409&&action==="results"&&data.status){
-      if(data.status.state==="error")throw Error(data.status.stage||data.error);
+      if(!["starting","running"].includes(data.status.state)||attempt>=15)throw Error(data.status.stage||data.error||"Saved results are unavailable. Refresh data to try again.");
       searchStatus.textContent=data.status.stage||"Updating analysis…";
       await new Promise(resolve=>setTimeout(resolve,1800));
       if(signal?.aborted)throw new DOMException("Cancelled","AbortError");
-      return api(action,args,body,signal,attempt);
+      return api(action,args,body,signal,attempt+1);
     }
     if (!r.ok) throw Error(data.error || "Request failed.");
     return data;
