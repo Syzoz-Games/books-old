@@ -40,11 +40,11 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   const dialog = el("dialog", "tg-dialog");
   dialog.setAttribute("aria-labelledby", "tg-title");
   dialog.tabIndex = -1;
-  dialog.innerHTML = `<header class="tg-head"><meta charset="utf-8"><div class="tg-brand">✦</div><div><span class="tg-eyebrow">TRENDS STUDIO</span><h2 id="tg-title">Build your discovery flow</h2></div><span class="tg-saved">Local workspace</span><button type="button" class="tg-flows-toggle" aria-expanded="false">Flows ▾</button><button class="tg-close" type="button" aria-label="Close trend board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  dialog.innerHTML = `<header class="tg-head"><meta charset="utf-8"><div class="tg-brand">✦</div><div><span class="tg-eyebrow">TRENDS STUDIO</span><h2 id="tg-title">Build your discovery flow</h2></div><span class="tg-saved">Local workspace</span><button class="tg-close" type="button" aria-label="Close trend board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
  <div class="tg-work"><aside class="tg-library"><div class="tg-library-title"><strong>Building blocks</strong><small>Drag a block or click to add</small></div><div class="tg-palette"></div><div class="tg-library-help"><b>Make it your own</b><p>Drop onto Trend results to connect. Drop on empty space to place freely.</p><p>Connect the right dot to another block’s left dot to move its wire. Click a wire to remove it. Drag empty space to pan.</p></div></aside>
  <section class="tg-editor" aria-label="Analysis canvas"><div class="tg-toolbar"><span class="tg-flow-label">YOUR FLOW <b></b></span><div><button data-tool="select" title="Box select (Shift + drag). Shift-click adds blocks." aria-label="Box selection mode" aria-pressed="false">▧</button><button data-tool="arrange" title="Auto-arrange blocks" aria-label="Auto-arrange blocks">⇥</button><button data-tool="undo" title="Undo edit" aria-label="Undo edit">↶</button><button data-tool="redo" title="Redo edit" aria-label="Redo edit">↷</button><i></i><button data-tool="out" aria-label="Zoom out">−</button><span class="tg-zoom">100%</span><button data-tool="in" aria-label="Zoom in">+</button><button data-tool="fit" aria-label="Fit board">⊡</button></div></div>
  <div class="tg-viewport" tabindex="0" aria-label="Flow canvas. Drag empty space to pan. Use plus and minus controls to zoom."><div class="tg-world"><svg class="tg-wires"></svg><div class="tg-nodes"></div><svg class="tg-wires tg-wires-front" aria-hidden="true"></svg></div><div class="tg-empty-hint">Drop blocks anywhere • Connect to build a pipeline</div></div><div class="tg-canvas-status" role="status"></div></section></div>
- <footer class="tg-foot"><div class="tg-plan-summary"></div><button class="tg-reset">Reset defaults</button><button class="tg-run">Start analysis <span aria-hidden="true">→</span></button></footer>`;
+ <footer class="tg-foot"><div class="tg-plan-summary"></div><button type="button" class="tg-flows-toggle" aria-expanded="false">Flows ▴</button><button class="tg-reset">Reset defaults</button><button class="tg-run">Start analysis <span aria-hidden="true">→</span></button></footer>`;
   document.body.append(dialog);
   const $ = (s) => dialog.querySelector(s),
     viewport = $(".tg-viewport"),
@@ -865,7 +865,8 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     }flows.append(list,el("small","","Saved in this browser. Export a file to keep a portable backup."));
     document.dispatchEvent(new Event("catalog-select-sync"));
   }
-  $(".tg-flows-toggle").onclick=()=>{flows.hidden=!flows.hidden;$(".tg-flows-toggle").setAttribute("aria-expanded",String(!flows.hidden));if(!flows.hidden)renderFlows()};
+  function positionFlows(){const r=$(".tg-flows-toggle").getBoundingClientRect(),d=dialog.getBoundingClientRect();flows.style.top="auto";flows.style.bottom=(d.bottom-r.top+8)+"px";flows.style.right=Math.max(12,d.right-r.right)+"px";}
+  $(".tg-flows-toggle").onclick=()=>{flows.hidden=!flows.hidden;$(".tg-flows-toggle").setAttribute("aria-expanded",String(!flows.hidden));if(!flows.hidden){renderFlows();positionFlows()}};
   importFile.onchange=async()=>{
     const file=importFile.files[0];if(!file)return;
     try{if(file.size>100000)throw Error("Flow file is too large");const value=JSON.parse(await file.text());if(value.format!=="the-eye-flow"||value.version!==1||typeof value.name!=="string")throw Error("Unsupported flow file");loadGraph(value.graph,value.name.slice(0,80));}

@@ -1331,3 +1331,6 @@ dialog.tg-dialog:focus{outline:none}
 .tg-dialog .custom-select-trigger{height:30px;font-size:11px;padding:0 9px;border-radius:5px}
 .tg-dialog .custom-select-menu{z-index:1000}
 .tg-dialog .tg-saved{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.tg-dialog .tg-foot .tg-flows-toggle,.tg-dialog .tg-foot .tg-reset{height:40px;min-width:120px;padding:0 16px;font-size:12px!important;border-radius:9px}
+.tg-dialog .tg-flows-menu{top:auto;bottom:76px}
