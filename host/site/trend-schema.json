@@ -1,0 +1,272 @@
+{
+  "version": 3,
+  "nodes": {
+    "wishlists": {
+      "label": "Top wishlists",
+      "group": "Steam lists",
+      "icon": "heart",
+      "color": "#83b4ff",
+      "description": "Upcoming Steam games in the published wishlist list. Position is a ranking, never a wishlist count.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "sales": {
+      "label": "Top sales",
+      "group": "Steam lists",
+      "icon": "chart",
+      "color": "#64d6bd",
+      "description": "Steam's public top-seller order. Includes games only; rank does not measure units sold.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "releases": {
+      "label": "Top releases",
+      "group": "Steam lists",
+      "icon": "rocket",
+      "color": "#f2bd68",
+      "description": "Steam's popular-new list, preserving its published order. This is not every new release.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "installs": {
+      "label": "Play installs",
+      "group": "Mobile data",
+      "icon": "download",
+      "color": "#73d9a9",
+      "description": "Mobile games ordered by recorded Google Play lifetime installs. Games without a count stay unranked at the end so related titles can still be found. No Steam counts are inferred.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "growth": {
+      "label": "Install growth",
+      "group": "Mobile data",
+      "icon": "trend",
+      "color": "#f496b9",
+      "description": "Average daily increase between comparable recorded install observations in the last 30 days. Requires at least 24 hours; negative corrections are excluded.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "newest": {
+      "label": "New releases",
+      "group": "Catalog",
+      "icon": "calendar",
+      "color": "#adacff",
+      "description": "Released games ordered by their recorded original release date. APK update dates and record creation dates are not substituted.",
+      "kind": "source",
+      "acceptsInput": false
+    },
+    "release_filter": {
+      "label": "Release window",
+      "group": "Refine",
+      "icon": "clock",
+      "color": "#f0c87b",
+      "description": "Keep upcoming games, released games, or releases in a chosen time window. Unknown dates cannot pass a dated window.",
+      "kind": "filter",
+      "acceptsInput": true
+    },
+    "category": {
+      "label": "Category / tag",
+      "group": "Refine",
+      "icon": "tag",
+      "color": "#79d3e1",
+      "description": "Keep games with an exact catalog category or Steam tag. Matching is case-insensitive.",
+      "kind": "filter",
+      "acceptsInput": true
+    },
+    "keywords": {
+      "label": "Keywords",
+      "group": "Refine",
+      "icon": "search",
+      "color": "#f2a98c",
+      "description": "Keep incoming games matching your keywords or phrases. Add multiple terms in this single block. This filters saved text; it does not infer a genre or clone relationship.",
+      "kind": "filter",
+      "acceptsInput": true
+    },
+    "reviews": {
+      "label": "Rating filter",
+      "group": "Refine",
+      "icon": "star",
+      "color": "#dab0fa",
+      "description": "Keep games with a minimum rating and review count. Unknown values do not pass. Steam scores use the catalog's existing /5 conversion.",
+      "kind": "filter",
+      "acceptsInput": true
+    },
+    "limit": {
+      "label": "Take first",
+      "group": "Refine",
+      "icon": "layers",
+      "color": "#a7bdd7",
+      "description": "Explicitly keep the first N games from the incoming ranked list. This is a visible choice, not a hidden scan limit.",
+      "kind": "filter",
+      "acceptsInput": true
+    },
+    "output": {
+      "label": "Trend results",
+      "group": "Output",
+      "icon": "spark",
+      "color": "#92b7ff",
+      "description": "Combine connected branches without duplicate package IDs. Balanced alternates branch positions; priority places each branch in your selected order. No invented popularity score.",
+      "kind": "output",
+      "acceptsInput": true
+    },
+    "most_rated": {
+      "label": "Most Rated",
+      "group": "Catalog",
+      "icon": "star",
+      "color": "#d4adf2",
+      "description": "Rank games by rating or review count, highest first. Works on its own or reorders games from an earlier block. This ranks counts, not rating scores.",
+      "kind": "source",
+      "acceptsInput": true
+    },
+    "catalog": {
+      "label": "Catalog search",
+      "group": "Catalog",
+      "icon": "search",
+      "kind": "source",
+      "description": "Start a list using the same platform, search, country, category, engine, date, availability and ordering filters as the catalog.",
+      "color": "#87baff",
+      "acceptsInput": false
+    },
+    "platform": {
+      "label": "Platform",
+      "group": "Refine",
+      "icon": "layers",
+      "kind": "filter",
+      "description": "Keep Steam or Google Play games in this branch.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "country": {
+      "label": "Rating countries",
+      "group": "Refine",
+      "icon": "tag",
+      "kind": "filter",
+      "description": "Filter by saved country ratings, just like the catalog country selector. This does not claim store availability.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "availability": {
+      "label": "Availability",
+      "group": "Refine",
+      "icon": "layers",
+      "kind": "filter",
+      "description": "Keep live or confirmed removed entries using the catalog status.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "engine": {
+      "label": "Game engine",
+      "group": "Refine",
+      "icon": "layers",
+      "kind": "filter",
+      "description": "Keep Steam games using the chosen saved engine.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "date_range": {
+      "label": "Release dates",
+      "group": "Refine",
+      "icon": "calendar",
+      "kind": "filter",
+      "description": "Keep original release dates in an inclusive calendar range.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "catalog_category": {
+      "label": "Catalog category",
+      "group": "Refine",
+      "icon": "tag",
+      "kind": "filter",
+      "description": "Use the exact catalog category or Steam tag filter.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    },
+    "sort": {
+      "label": "Sort / ranking",
+      "group": "Refine",
+      "icon": "chart",
+      "kind": "filter",
+      "description": "Apply any catalog ordering to this branch, including its eligibility rules. Steam ranking lists include only ranked Steam games; free and paid lists filter by price.",
+      "color": "#8fdbc9",
+      "acceptsInput": true
+    }
+  },
+  "catalogOrders": [
+    [
+      "all",
+      "Title A\u2013Z"
+    ],
+    [
+      "created",
+      "Newest release"
+    ],
+    [
+      "oldest",
+      "Oldest release"
+    ],
+    [
+      "upcoming",
+      "Upcoming releases"
+    ],
+    [
+      "new_free",
+      "Top new free"
+    ],
+    [
+      "top_free",
+      "Top free"
+    ],
+    [
+      "new_paid",
+      "Top new paid"
+    ],
+    [
+      "top_paid",
+      "Top paid"
+    ],
+    [
+      "steam_wishlists",
+      "Top wishlists"
+    ],
+    [
+      "steam_new",
+      "Top releases"
+    ],
+    [
+      "steam_sales",
+      "Top sales"
+    ],
+    [
+      "installs_desc",
+      "Most installs"
+    ],
+    [
+      "installs_asc",
+      "Fewest installs"
+    ],
+    [
+      "rating_count_desc",
+      "Most rated"
+    ],
+    [
+      "rating_desc",
+      "Highest rating"
+    ],
+    [
+      "rating_asc",
+      "Lowest rating"
+    ],
+    [
+      "title_desc",
+      "Title Z\u2013A"
+    ],
+    [
+      "growth",
+      "Install growth \u00b7 30 days"
+    ],
+    [
+      "new_growth",
+      "Install growth \u00b7 7 days"
+    ]
+  ]
+}
