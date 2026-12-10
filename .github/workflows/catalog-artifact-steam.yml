@@ -24,7 +24,7 @@ env:
   INPUT_TAG: ${{ inputs.input_tag }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
   GH_TOKEN: ${{ github.token }}
-  PLAY_REQUEST_PARALLELISM: '50'
+  STEAM_REQUEST_PARALLELISM: '3'
 jobs:
   prepare:
     runs-on: ubuntu-24.04

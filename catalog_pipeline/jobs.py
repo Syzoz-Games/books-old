@@ -1,6 +1,6 @@
 """GitHub job entry points for the two provider workflows."""
 import argparse
-from contextlib import nullcontext
+from contextlib import nullcontext, ExitStack
 from collections import deque
 import json
 import os
@@ -108,9 +108,10 @@ def work(cycle, provider, slot, seconds, *, rankings_external=False):
         raise ValueError('Invalid worker bounds')
     if read_plan(cycle, provider).get('provider_complete') is True:
         return {'state':'complete','discovery_pages':0,'phases':[]}
-    parallelism = int(os.environ.get('PLAY_REQUEST_PARALLELISM', '1')) if provider == 'google_play' else 1
-    if not 1 <= parallelism <= 100:
-        raise ValueError('Play request parallelism must be 1–100')
+    parallelism = int(os.environ.get('PLAY_REQUEST_PARALLELISM' if provider == 'google_play' else 'STEAM_REQUEST_PARALLELISM', '1'))
+    maximum = 100 if provider == 'google_play' else 8
+    if not 1 <= parallelism <= maximum:
+        raise ValueError(f'{provider} request parallelism must be 1–{maximum}')
     if parallelism == 1:
         return work_lane(cycle, provider, slot, seconds, rankings_external=rankings_external)
     if not 0 <= slot < WORKERS or not 120 <= seconds <= 21000:
@@ -121,7 +122,8 @@ def work(cycle, provider, slot, seconds, *, rankings_external=False):
     bind_run(cycle, provider, deadline-70)
     return run_lanes(parallelism, rpc, lambda lane, host_rpc, fetch, deadline:
         work_lane(cycle, provider, slot, seconds, lane=lane, lanes=parallelism,
-                  plan=plan, host_rpc=host_rpc, fetch=fetch, deadline=deadline), max(0, deadline-time.monotonic()))
+                  plan=plan, host_rpc=host_rpc, fetch=fetch, deadline=deadline,
+                  rankings_external=rankings_external or lane != 0), max(0, deadline-time.monotonic()))
 
 
 def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
@@ -147,12 +149,14 @@ def work_lane(cycle, provider, slot, seconds, *, lane=0, lanes=1, plan=None,
         release_done = False
     ranking_attempts = 0
     final_discovery_attempted = False
-    with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status:
-        discovery = PlayDiscovery(cycle, host_rpc, page_stride=WORKERS*lanes, fetch=fetch) if provider == 'google_play' else SteamDiscovery(cycle, host_rpc, plan['tags'], free_status=free_status)
+    with (ListingStatus(store_listing_status) if provider == 'steam' else nullcontext(None)) as free_status, ExitStack() as resources:
+        discovery = PlayDiscovery(cycle, host_rpc, page_stride=WORKERS*lanes, fetch=fetch) if provider == 'google_play' else SteamDiscovery(cycle, host_rpc, plan['tags'], free_status=free_status, page_stride=WORKERS*lanes)
         if provider == 'steam':
             from .steam_enrichment import PublicBuilds
             from collect import fetch_engines
-            worker = SteamWorker(cycle, host_rpc, plan['tags'], builds=PublicBuilds(), engines_fn=fetch_engines, free_status=free_status)
+            builds = PublicBuilds()
+            resources.callback(builds.close)
+            worker = SteamWorker(cycle, host_rpc, plan['tags'], builds=builds, engines_fn=fetch_engines, free_status=free_status)
         else:
             worker = Worker(cycle, host_rpc, **({'fetch':fetch} if fetch is not None else {}))
         def discover(until, final=False):
