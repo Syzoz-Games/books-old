@@ -57,6 +57,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     selected = null,
     selection = new Set(),
     boxMode = false,
+    groupMode = false,
     clipboard = null,
     flowName = "Untitled flow",
     frontNode = null,
@@ -514,8 +515,16 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       const frame=el("section","tg-group");frame.dataset.group=group.id;frame.style.setProperty("--group-color",group.color);
       const header=el("div","tg-group-head");
       const handle=button("⠿","tg-group-drag",()=>{});handle.title="Drag group";handle.setAttribute("aria-label","Move group "+group.name);
-      handle.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();origin={x:e.clientX,y:e.clientY,moved:false};drag={kind:"group",before:G.clone(graph),group:new Set(group.members),start:point(e)};handle.setPointerCapture(e.pointerId)};
-      const name=el("input");name.value=group.name;name.maxLength=80;name.setAttribute("aria-label","Group name");name.onchange=()=>{history();group.name=name.value.trim()||"Group";updateSummary()};
+      const name=el("input");name.value=group.name;name.maxLength=80;name.readOnly=true;name.setAttribute("aria-label","Group name");
+      name.onchange=()=>{history();group.name=name.value.trim()||"Group";name.value=group.name;updateSummary()};
+      name.onblur=()=>{name.readOnly=true};
+      name.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();name.blur()}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();name.value=group.name;name.blur()}};
+      header.onpointerdown=e=>{
+        if(e.button!==0 || e.target.closest('input[type=color]') || (e.target.closest('button') && !e.target.closest('.tg-group-drag')) || (e.target===name && !name.readOnly))return;
+        e.preventDefault();e.stopPropagation();origin={x:e.clientX,y:e.clientY,moved:false};
+        drag={kind:"group",before:G.clone(graph),group:new Set(group.members),start:point(e),editName:e.target===name?name:null};
+        header.setPointerCapture(e.pointerId);
+      };
       const color=el("input");color.type="color";color.value=group.color;color.title="Group color";color.setAttribute("aria-label","Group color");color.onchange=()=>{history();group.color=color.value;frame.style.setProperty("--group-color",group.color);updateSummary()};
       const ungroup=button("×","",()=>{history();graph.groups=graph.groups.filter(g=>g.id!==group.id);render()});ungroup.title="Remove frame, keep blocks";ungroup.setAttribute("aria-label","Ungroup "+group.name);
       header.append(handle,name,color,ungroup);frame.append(header);frames.append(frame);
@@ -695,8 +704,8 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
     e.preventDefault();
     origin = null;
     port = null;
-    if (e.shiftKey || boxMode) {
-      drag={kind:"select",start:point(e),base:e.shiftKey?new Set(selection):new Set()};
+    if (e.shiftKey || boxMode || groupMode) {
+      drag={kind:"select",start:point(e),base:e.shiftKey?new Set(selection):new Set(),makeGroup:groupMode};
       selected=null;
       const rect=el("div","tg-selection-box");world.append(rect);drag.rect=rect;
     } else {
@@ -733,7 +742,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
       view.y = drag.view.y + e.clientY - drag.y;
       transform();
     }
-    if (drag.kind === "node" || drag.kind === "group") {
+    if (drag.kind === "node" || (drag.kind === "group" && origin?.moved)) {
       const p = point(e);
       for(const n of graph.nodes) if(drag.group.has(n.id)) {
         const before=drag.before.nodes.find(x=>x.id===n.id);
@@ -780,6 +789,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
         }
       }
     }
+    if (drag?.kind === "group" && !origin?.moved && drag.editName) { drag.editName.readOnly=false;drag.editName.focus();drag.editName.select(); }
     if (drag?.kind === "group" && origin?.moved) { undo.push(drag.before); if(undo.length>40)undo.shift(); redo=[]; updateSummary(); }
     if (drag?.kind === "node" && origin?.moved) {
       undo.push(drag.before);
@@ -822,7 +832,7 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
         status("No connection made. Drop on an input dot.");
       }
     }
-    if(drag?.kind === "select") { drag.rect.remove(); render(); }
+    if(drag?.kind === "select") { drag.rect.remove(); if(drag.makeGroup && selection.size){groupMode=false;groupTool.setAttribute("aria-pressed","false");viewport.classList.toggle("tg-select-mode",boxMode);groupSelection();} else render(); }
     drag = null;
     if (completedDrag) drawEdges();
   });
@@ -879,13 +889,17 @@ window.createTrendBoard = function ({ schema, apply, closed }) {
   }
   function arrange() { history();selected=null;graph=G.arrange(graph,schema);render();fit(); }
   $("[data-tool=arrange]").onclick=arrange;
-  $("[data-tool=select]").onclick=()=>{boxMode=!boxMode;$("[data-tool=select]").setAttribute("aria-pressed",String(boxMode));viewport.classList.toggle("tg-select-mode",boxMode)};
+  $("[data-tool=select]").onclick=()=>{groupMode=false;groupTool.setAttribute("aria-pressed","false");boxMode=!boxMode;$("[data-tool=select]").setAttribute("aria-pressed",String(boxMode));viewport.classList.toggle("tg-select-mode",boxMode)};
   const sceneTools=el("div","tg-scene-tools");sceneTools.setAttribute("role","toolbar");sceneTools.setAttribute("aria-label","Canvas editing tools");$(".tg-editor").append(sceneTools);
   sceneTools.append($("[data-tool=select]"),$("[data-tool=arrange]"),el("i"));
-  function sceneButton(label,path,fn){const b=button("","",fn);b.title=label;b.setAttribute("aria-label",label);const svg=icon("layers");svg.querySelector("path").setAttribute("d",path);b.append(svg);sceneTools.append(b)}
+  function sceneButton(label,path,fn){const b=button("","",fn);b.title=label;b.setAttribute("aria-label",label);const svg=icon("layers");svg.querySelector("path").setAttribute("d",path);b.append(svg);sceneTools.append(b);return b}
   sceneButton("Duplicate selection (Ctrl/⌘ D)","M8 8h12v12H8ZM4 16V4h12",()=>{if(copySelection())pasteSelection()});
   sceneButton("Delete selection (Delete)","M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",deleteSelection);
-  sceneButton("Group selection","M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z",groupSelection);
+  const groupTool=sceneButton("Draw group — drag around blocks","M4 8V4h7l2 3h7v13H4Z",()=>{
+    groupMode=!groupMode;boxMode=false;$("[data-tool=select]").setAttribute("aria-pressed","false");
+    groupTool.setAttribute("aria-pressed",String(groupMode));viewport.classList.toggle("tg-select-mode",groupMode);
+    status(groupMode ? "Drag a rectangle around blocks to create a named group." : "Drag empty space to pan.");
+  });groupTool.setAttribute("aria-pressed","false");
   sceneTools.append(el("i"));
   sceneButton("Frame selection (F)","M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z",()=>fit(true));
   sceneTools.append(el("i"));
