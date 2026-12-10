@@ -33,7 +33,7 @@ def setup(cycle,provider,origin_run,origin_sha,slot=None):
     run=json.loads(response.stdout)
     if (str(run.get('id'))!=origin_run or run.get('head_sha')!=origin_sha or run.get('event')!='workflow_dispatch' or
             run.get('path')!=f'.github/workflows/catalog-artifact-{provider}.yml' or
-            run.get('status')!='completed' or run.get('conclusion') not in ('failure','timed_out') or
+            run.get('status')!='completed' or run.get('conclusion') not in ('failure','timed_out','cancelled') or
             type(run.get('run_attempt')) is not int or run['run_attempt']<1):
         raise ValueError('Repair origin is not the expected failed catalog run')
     origin={'run_id':origin_run,'sha':origin_sha,'attempt':run['run_attempt']}

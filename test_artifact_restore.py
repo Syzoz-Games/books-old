@@ -139,14 +139,15 @@ class RestoreTests(unittest.TestCase):
     def test_workflows_publish_checkpoint_before_result(self):
         for provider in ('steam', 'google_play'):
             workflow = (Path(__file__).parent/'.github/workflows'/f'catalog-artifact-{provider}.yml').read_text()
+            self.assertIn("hashFiles('plan-restored')",workflow)
+            workflow=(Path(__file__).parent/'.github/actions/catalog-partition/action.yml').read_text()
             self.assertLess(workflow.index('name: Preserve resumable collection journal'), workflow.index('name: Deliver result immediately'))
             restore_step = workflow.split('name: Restore prior local collection journal when retrying')[1].split('name: Collect assigned games')[0]
             self.assertNotIn('continue-on-error', restore_step)
-            checkpoint_step=workflow.split('name: Preserve resumable collection journal')[1].split('      - name:')[0]
+            checkpoint_step=workflow.split('name: Preserve resumable collection journal')[1].split('    - name:')[0]
             self.assertIn('-attempt-${{ github.run_attempt }}',checkpoint_step)
             self.assertIn('overwrite: false',checkpoint_step)
-            self.assertIn("hashFiles('plan-restored')",workflow)
-            self.assertIn("hashFiles('result-restored')",workflow)
+            self.assertIn("/result-restored",workflow)
             if provider == 'steam':
                 self.assertLess(workflow.index('name: Deliver compact ranking partition'), workflow.index('name: Deliver result immediately'))
 

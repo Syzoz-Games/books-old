@@ -38,7 +38,8 @@ env:
   REPAIR_SLOTS: ${{ inputs.slots }}
   STEAM_SYNC_TOKEN: ${{ secrets.STEAM_SYNC_TOKEN }}
   GH_TOKEN: ${{ github.token }}
-  PLAY_REQUEST_PARALLELISM: '50'
+  PLAY_REQUEST_PARALLELISM: '100'
+  STEAM_REQUEST_PARALLELISM: '3'
 jobs:
   validate:
     runs-on: ubuntu-24.04
@@ -54,10 +55,10 @@ jobs:
           assert all(type(s) is int and 0<=s<60 for s in slots) and len(set(slots))==len(slots)
           assert re.fullmatch(r'[1-9][0-9]*',os.environ['PIPELINE_CYCLE'])
           assert os.environ['INPUT_TAG']==f"catalog-input-{os.environ['PIPELINE_CYCLE']}-{os.environ['PROVIDER']}"
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('slots='+json.dumps(sorted(slots))+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('slots='+json.dumps([{'worker':w,'first':w if w in slots else -1,'second':w+20 if w+20 in slots else -1,'third':w+40 if w+40 in slots else -1} for w in range(20) if any(s%20==w for s in slots)])+'\n')
           PYTHON
   workers:
-    name: ${{ inputs.provider }} repair collector ${{ matrix.worker }}
+    name: ${{ inputs.provider }} repair worker ${{ matrix.worker }}
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -65,50 +66,36 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        worker: ${{ fromJSON(needs.validate.outputs.slots) }}
-    env:
-      WORKER_SLOT: ${{ matrix.worker }}
+        include: ${{ fromJSON(needs.validate.outputs.slots) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install cryptography==46.0.7 -r requirements.txt
-      - name: Restore original plan and saved collection journal
-        run: python -m catalog_pipeline.artifact_repair --cycle "$PIPELINE_CYCLE" --provider "$PROVIDER" --origin-run "$ORIGIN_RUN" --origin-sha "$ORIGIN_SHA" --slot "$WORKER_SLOT"
-      - name: Download unchanged original assignments
-        run: |
-          gh release download "$INPUT_TAG" --pattern "slot-$WORKER_SLOT.enc" --pattern known.enc
-          python -m catalog_pipeline.artifact_jobs decrypt-inputs --provider "$PROVIDER" --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT"
-      - name: Resume with corrected code
-        run: python -m catalog_pipeline.artifact_jobs work --provider "$PROVIDER" --cycle "$PIPELINE_CYCLE" --slot "$WORKER_SLOT" --seconds 19800
-      - name: Preserve repair checkpoint
-        if: always() && hashFiles('result-restored') == ''
-        uses: actions/upload-artifact@v4
+      - name: Set shared worker deadline
+        run: echo "CATALOG_JOB_DEADLINE=$(( $(date +%s) + 19800 ))" >> "$GITHUB_ENV"
+      - name: Resume partition ${{ matrix.first }}
+        if: matrix.first >= 0
+        uses: ./.github/actions/catalog-partition
         with:
-          name: catalog-checkpoint-${{ inputs.cycle }}-${{ inputs.provider }}-${{ matrix.worker }}-attempt-${{ github.run_attempt }}
-          path: checkpoint.enc
-          if-no-files-found: warn
-          retention-days: 14
-          overwrite: false
-      - name: Deliver repaired ranking partition
-        if: success() && inputs.provider == 'steam' && hashFiles('result-restored') == ''
-        uses: actions/upload-artifact@v4
+          provider: ${{ inputs.provider }}
+          slot: ${{ matrix.first }}
+          repair: 'true'
+      - name: Resume partition ${{ matrix.second }}
+        if: matrix.second >= 0
+        uses: ./.github/actions/catalog-partition
         with:
-          name: catalog-ranking-part-${{ inputs.cycle }}-steam-${{ matrix.worker }}
-          path: ranking.enc
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-      - name: Deliver repaired result
-        if: success() && hashFiles('result-restored') == ''
-        uses: actions/upload-artifact@v4
+          provider: ${{ inputs.provider }}
+          slot: ${{ matrix.second }}
+          repair: 'true'
+      - name: Resume partition ${{ matrix.third }}
+        if: matrix.third >= 0
+        uses: ./.github/actions/catalog-partition
         with:
-          name: catalog-result-${{ inputs.cycle }}-${{ inputs.provider }}-${{ matrix.worker }}
-          path: result.enc
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: false
+          provider: ${{ inputs.provider }}
+          slot: ${{ matrix.third }}
+          repair: 'true'
   rankings:
     if: inputs.provider == 'steam'
     needs: [validate, workers]
