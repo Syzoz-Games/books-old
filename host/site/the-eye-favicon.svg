@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <path fill="#fff" fill-rule="evenodd" d="M2 32C13 22 21 11 32 11S51 22 62 32C51 42 43 53 32 53S13 42 2 32ZM12 32C20 25 25 18 32 18S44 25 52 32C44 39 39 46 32 46S20 39 12 32Z"/>
+  <defs><clipPath id="iris"><circle cx="32" cy="32" r="9"/></clipPath></defs>
+  <path clip-path="url(#iris)" fill="#fff" fill-rule="evenodd" d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM41 27a4 4 0 1 0-8 0 4 4 0 1 0 8 0Z"/>
+</svg>

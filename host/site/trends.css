@@ -1353,3 +1353,5 @@ dialog.tg-dialog:focus{outline:none}
 .tg-group-head{cursor:grab;touch-action:none;user-select:none}
 .tg-group-head input[readonly]{cursor:grab;user-select:none}
 .tg-group-head input:not([readonly]):not([type=color]){cursor:text;user-select:text;background:#0c1828;outline:1px solid var(--group-color);border-radius:3px}
+
+.tf-page-label{display:flex;align-items:center;gap:8px;color:#bccbdf;font-size:13px}.tf-page-number{width:68px;height:36px;padding:6px 8px;border:1px solid #425775;border-radius:7px;background:#142030;color:#edf4ff;text-align:center}.tf-page-note{text-align:center;color:#bccbdf;font-size:12px;margin:8px 0 20px}.tf-pagination{flex-wrap:wrap}

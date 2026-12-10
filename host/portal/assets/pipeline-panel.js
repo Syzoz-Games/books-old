@@ -23,7 +23,7 @@
     const metrics=[['Queued',number(collectors.queued)],['Saving now',number(collectors.applying)],['Saved',number(collectors.applied)]];
     const received=count(collectors.received);
     const collected=expected>0&&received!==null&&received>=expected;
-    const collection=stage.state==='pending'?'Not started':collected?'All results received':received===null?'Checking uploads':number(received)+' / '+number(expected)+' received';
+    const collection=stage.state==='pending'?'Not started':collected?'All results received':received===null?'Checking uploads':number(received)+' / '+number(expected)+' partitions received';
     const rankings=delivery.ranking_result;
     let rankingNote='';
     if(rankings){
@@ -32,7 +32,7 @@
       if(count(rankings.received)===null&&count(rankings.applied)!==1&&!(count(rankings.applying)>0))rankingNote='Rankings · Included in Steam collection';
     }
     return {expected,metrics,observation,collected,collection,progress:expected>0&&applied!==null?{value:Math.min(applied,expected),max:expected}:null,
-      caption:number(applied)+' / '+number(expected)+' results saved to database',
+      caption:number(applied)+' / '+number(expected)+' partitions saved to database',
       waiting:count(collectors.awaiting_results)===null?'Waiting for the server to detect uploaded results.':
         collected?'Collection is complete. Database saving continues independently.':number(collectors.awaiting_results)+' uploads still expected.',rankingNote};
   }
@@ -91,7 +91,7 @@
           text(delivery.querySelector('.pipeline-collectors-count'),'Collection');
           text(delivery.querySelector('.pipeline-collection-state'),model.delivery.collection);
           delivery.querySelector('.pipeline-collection-state').dataset.complete=String(model.delivery.collected);
-          text(node.querySelector('.pipeline-stage-summary'),stage.state==='pending'?'Starts after '+(provider==='steam'?'Google Play is saved.':'the current cycle finishes.'):stage.state==='done'?'All collected results are saved.':model.delivery.collected?'GitHub collection delivered. The server is saving the queue.':'60 collectors gather data and upload independently.');
+          text(node.querySelector('.pipeline-stage-summary'),stage.state==='pending'?'Starts after '+(provider==='steam'?'Google Play is saved.':'the current cycle finishes.'):stage.state==='done'?'All collected results are saved.':model.delivery.collected?'GitHub collection delivered. The server is saving the queue.':(count(stage.workers)!==null?number(stage.workers)+' GitHub jobs collect '+number(model.delivery.expected)+' result partitions.':'GitHub jobs collect and upload result partitions.'));
           metrics(delivery.querySelector('.pipeline-delivery-metrics'),model.delivery.metrics);
           const saved=delivery.querySelector('progress');saved.hidden=!model.delivery.progress;
           if(model.delivery.progress){saved.max=model.delivery.progress.max;saved.value=model.delivery.progress.value;}

@@ -82,8 +82,12 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     if($active!==null&&$cycle===null)throw new RuntimeException('Active cycle unavailable');
     if($cycle){foreach(['id','created_at','completed_at'] as $key)$cycle[$key]=$cycle[$key]===null?null:(int)$cycle[$key];if(!in_array($cycle['state'],['play','steam','index','done','superseded'],true))throw new RuntimeException('Unknown cycle state');}
     $result=['schema'=>2,'checked_at'=>time(),'paused'=>(bool)$control['paused'],'active_cycle'=>$active,'cycle'=>$cycle,'stage_order'=>['google_play','steam','index'],'stages'=>[],'controller'=>$controller??['state'=>'unknown','last_checked_at'=>null]];
+    $settingsPath=dirname(__DIR__,2).'/catalog-migration/pipeline-settings.json';
+    $settings=is_file($settingsPath)?json_decode((string)file_get_contents($settingsPath),true):[];
+    $jobs=$settings['collector_jobs']??null;
+    $jobs=is_int($jobs)&&$jobs>0&&$jobs<=60?$jobs:null;
     foreach(['google_play','steam'] as $provider){
-        $result['stages'][$provider]=['state'=>'pending','workers'=>60,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
+        $result['stages'][$provider]=['state'=>'pending','workers'=>$jobs,'discovery'=>['pages_total'=>null,'pages_started'=>0,'pages_done'=>0,'identities_processed'=>0],'refresh'=>['batches_done'=>0,'batches_pending'=>0,'ids_scanned'=>0,'max_game_id'=>0,'scan_done'=>false],'deferred_observations'=>0,'run'=>null];
         $result['stages'][$provider]['delivery']=['mode'=>'legacy','receipts_observed'=>false,'observed_at'=>null,'collectors'=>null,'ranking_result'=>null,'last_activity_at'=>null];
     }
     $result['stages']['steam']['rankings']=['completed'=>0,'total'=>3];
@@ -107,7 +111,7 @@ function management_pipeline_status(PDO $db,?array $controller=null):array {
     }
     foreach($fetch('SELECT provider,COUNT(*) issues FROM pipeline_observation_issues WHERE cycle_id=? GROUP BY provider',[$id]) as $row)if(isset($result['stages'][$row['provider']]['deferred_observations']))$result['stages'][$row['provider']]['deferred_observations']=(int)$row['issues'];
     foreach($fetch('SELECT provider,expected_sha,run_id,run_attempt,dispatched_at FROM pipeline_runs WHERE cycle_id=?',[$id]) as $row){
-        if(!isset($result['stages'][$row['provider']]['workers']))continue;
+        if(!array_key_exists($row['provider'],$result['stages'])||$row['provider']==='index')continue;
         $run=is_string($row['run_id'])&&preg_match('/^[1-9][0-9]{0,29}$/D',$row['run_id'])?$row['run_id']:null;
         $result['stages'][$row['provider']]['run']=['id'=>$run,'attempt'=>(int)$row['run_attempt'],'url'=>$run===null?null:'https://github.com/syzozpro/books-old/actions/runs/'.$run,'sha'=>$row['expected_sha'],'dispatched_at'=>(int)$row['dispatched_at']];
     }
